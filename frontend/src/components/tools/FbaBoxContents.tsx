@@ -1206,6 +1206,12 @@ export default function FbaBoxContents() {
         generate={fbaBoxContentsApi.generateObz}
       />
 
+      <ToolPanel
+        title="OBZ Tool #2"
+        defaultFilename="Box Contents.xlsx"
+        generate={fbaBoxContentsApi.generateObz2}
+      />
+
       <DnkToolPanel />
     </div>
   )
