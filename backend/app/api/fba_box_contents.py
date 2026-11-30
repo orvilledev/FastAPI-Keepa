@@ -46,6 +46,12 @@ from app.services.fba_box_contents_obz2 import (
     generate_fba_box_contents_obz2,
     sanitize_download_filename as sanitize_obz2_download_filename,
 )
+from app.services.fba_box_contents_obz2_compare import (
+    FbaBoxContentsObz2CompareError,
+    generate_obz2_manifest_compare,
+    parse_manifest as parse_obz2_manifest,
+    parse_pack_list_file as parse_obz2_pack_list,
+)
 from app.services.fba_box_contents_tool2 import (
     DEFAULT_OUTPUT_FILENAME as TOOL2_DEFAULT_OUTPUT_FILENAME,
     FbaBoxContentsTool2Error,
@@ -357,6 +363,71 @@ async def generate_fba_box_contents_obz2_file(
         content=result.file_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers=_response_headers(safe_name, result),
+    )
+
+
+@router.post("/fba-box-contents/compare-obz2", response_model=None)
+@limiter.limit(RateLimits.FILE_UPLOAD)
+@handle_api_errors("compare OBZ #2 pack list to manifest")
+async def compare_obz2_pack_list_to_manifest(
+    request: Request,
+    pack_list_file: UploadFile = File(..., description="Oboz Shipment Pack List by Carton"),
+    manifest_file: UploadFile = File(..., description="Amazon Seller Central manifest.xlsx"),
+    current_user=Depends(get_fba_box_contents_user),
+    db: Client = Depends(get_supabase),
+):
+    """OBZ Tool #2 — compare the pack list to the manifest and download the corrected workbook."""
+    _ = current_user
+    _validate_upload(pack_list_file)
+    _validate_upload(manifest_file)
+
+    pack_list_raw = await pack_list_file.read()
+    if not pack_list_raw:
+        raise HTTPException(status_code=400, detail="Pack list file is empty.")
+    if len(pack_list_raw) > _MAX_BYTES:
+        raise HTTPException(status_code=400, detail="Pack list file is too large (max 15 MB).")
+
+    manifest_raw = await manifest_file.read()
+    if not manifest_raw:
+        raise HTTPException(status_code=400, detail="Manifest file is empty.")
+    if len(manifest_raw) > _MAX_BYTES:
+        raise HTTPException(status_code=400, detail="Manifest file is too large (max 15 MB).")
+
+    try:
+        parsed_pack_list = parse_obz2_pack_list(pack_list_raw)
+        parsed_manifest = parse_obz2_manifest(manifest_raw)
+    except FbaBoxContentsObz2CompareError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    pack_list_upcs = sorted({row.upc for row in parsed_pack_list.rows})
+    amz_ids = sorted({row.sku_id for row in parsed_manifest.skus})
+    repo = CatalogOldSkusRepository(db)
+    try:
+        catalog_rows = repo.lookup_by_upcs_and_old_skus(pack_list_upcs, amz_ids)
+    except Exception as exc:
+        logger.error("Old SKUs lookup failed for OBZ #2 compare: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to look up Old SKUs catalog mappings.",
+        ) from exc
+
+    try:
+        result = generate_obz2_manifest_compare(pack_list_raw, manifest_raw, catalog_rows)
+    except FbaBoxContentsObz2CompareError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return Response(
+        content=result.file_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            **_response_headers(result.filename, result),
+            "X-Fba-Remapped-Count": str(result.remapped_count),
+            "X-Fba-Added-Count": str(result.added_count),
+            "X-Fba-Added-Qty": str(result.added_qty),
+            "X-Fba-Removed-Count": str(result.removed_count),
+            "X-Fba-Removed-Qty": str(result.removed_qty),
+            "X-Fba-Last-Box": str(result.last_box),
+        },
     )
 
 

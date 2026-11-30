@@ -40,7 +40,7 @@ from openpyxl.pivot.table import (
     RowColItem,
     TableDefinition,
 )
-from openpyxl.styles import Alignment, Color, Font
+from openpyxl.styles import Alignment, Color, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.dimensions import ColumnDimension
 from openpyxl.worksheet.page import PageMargins
@@ -70,6 +70,10 @@ _THEME_FONT_BOLD = Font(
 )
 _CENTER = Alignment(horizontal="center")
 _LEFT = Alignment(horizontal="left")
+YELLOW_FILL = PatternFill(
+    fill_type="solid", fgColor=Color(rgb="FFFFFF00"), bgColor=Color(indexed=64)
+)
+_LOG_START_COL = 4  # column D
 
 _CARTON_RE = re.compile(r"^carton\s*#?\s*(\d+)$")
 _WEIGHT_RE = re.compile(r"weight\s*:?\s*(\d+(?:\.\d+)?)", re.IGNORECASE)
@@ -322,6 +326,7 @@ def _put(
     *,
     font: Font | None = None,
     alignment: Alignment | None = None,
+    fill: PatternFill | None = None,
     pivot_button: bool = False,
 ) -> None:
     if isinstance(value, bool):
@@ -336,6 +341,8 @@ def _put(
         cell.font = font
     if alignment is not None:
         cell.alignment = alignment
+    if fill is not None:
+        cell.fill = fill
     if pivot_button:
         cell.pivotButton = True
 
@@ -588,7 +595,29 @@ def _add_pivot(sheet: Worksheet, rows: Sequence[ContentRow], last_line: int) -> 
     _set_column(sheet, grand_total_col + 1, 16384, font=_FONT)
 
 
-def _write_box_contents(sheet: Worksheet, rows: Sequence[ContentRow]) -> int | float:
+def _write_adjustment_log(
+    sheet: Worksheet, shipment_id: str, adjustments: Sequence[ContentRow]
+) -> None:
+    """Yellow D:F log of every unit the manifest compare added (+) or removed (-)."""
+    for column, header in enumerate((shipment_id, "Box #", "Qty"), start=_LOG_START_COL):
+        _put(sheet, 1, column, header, font=_FONT_BOLD, fill=YELLOW_FILL)
+    for offset, item in enumerate(adjustments):
+        excel_row = 2 + offset
+        _put(sheet, excel_row, _LOG_START_COL, item.upc, font=_FONT, fill=YELLOW_FILL)
+        _put(sheet, excel_row, _LOG_START_COL + 1, item.box_number, font=_FONT, fill=YELLOW_FILL)
+        _put(sheet, excel_row, _LOG_START_COL + 2, item.qty, font=_FONT, fill=YELLOW_FILL)
+
+
+def _write_box_contents(
+    sheet: Worksheet,
+    rows: Sequence[ContentRow],
+    *,
+    highlighted: frozenset[int] = frozenset(),
+    show_total: bool = True,
+    shipment_id: str = "",
+    adjustments: Sequence[ContentRow] = (),
+) -> int | float:
+    """``highlighted`` holds indexes into ``rows`` whose A:C cells are filled yellow."""
     sheet.sheet_format.defaultRowHeight = 14.4
     for column, header in enumerate(("Box Number", "UPC", "Qty"), start=1):
         _put(sheet, 1, column, header, font=_FONT_BOLD, alignment=_CENTER)
@@ -596,15 +625,17 @@ def _write_box_contents(sheet: Worksheet, rows: Sequence[ContentRow]) -> int | f
     total_qty: int | float = 0
     for offset, row in enumerate(rows):
         excel_row = _LINE_START_ROW + offset
-        _put(sheet, excel_row, 1, row.box_number, font=_FONT, alignment=_CENTER)
-        _put(sheet, excel_row, 2, row.upc, font=_FONT, alignment=_CENTER)
-        _put(sheet, excel_row, 3, row.qty, font=_FONT, alignment=_CENTER)
+        fill = YELLOW_FILL if offset in highlighted else None
+        _put(sheet, excel_row, 1, row.box_number, font=_FONT, alignment=_CENTER, fill=fill)
+        _put(sheet, excel_row, 2, row.upc, font=_FONT, alignment=_CENTER, fill=fill)
+        _put(sheet, excel_row, 3, row.qty, font=_FONT, alignment=_CENTER, fill=fill)
         total_qty += row.qty
 
     last_line = _LINE_START_ROW + len(rows) - 1
-    total_row = last_line + 1
-    _put(sheet, total_row, 2, "Total", font=_FONT_BOLD, alignment=_CENTER)
-    _put(sheet, total_row, 3, total_qty, font=_FONT_BOLD, alignment=_CENTER)
+    if show_total:
+        total_row = last_line + 1
+        _put(sheet, total_row, 2, "Total", font=_FONT_BOLD, alignment=_CENTER)
+        _put(sheet, total_row, 3, total_qty, font=_FONT_BOLD, alignment=_CENTER)
 
     _set_column(sheet, 1, 1, width=16.44140625, best_fit=True, font=_FONT, alignment=_CENTER)
     _set_column(
@@ -617,7 +648,20 @@ def _write_box_contents(sheet: Worksheet, rows: Sequence[ContentRow]) -> int | f
         alignment=_CENTER,
     )
     _set_column(sheet, 3, 3, font=_FONT, alignment=_CENTER)
-    _set_column(sheet, 4, PIVOT_START_COL - 1, font=_FONT)
+    if adjustments:
+        _write_adjustment_log(sheet, shipment_id, adjustments)
+        log_values = [shipment_id, *(item.upc for item in adjustments)]
+        _set_column(
+            sheet,
+            _LOG_START_COL,
+            _LOG_START_COL,
+            width=_fit_width(log_values, 13.44140625, padding=1.44140625),
+            best_fit=True,
+            font=_FONT,
+        )
+        _set_column(sheet, _LOG_START_COL + 1, PIVOT_START_COL - 1, font=_FONT)
+    else:
+        _set_column(sheet, 4, PIVOT_START_COL - 1, font=_FONT)
     _add_pivot(sheet, rows, last_line)
     return total_qty
 
@@ -637,11 +681,25 @@ def _write_dimension(sheet: Worksheet, cartons: Sequence[CartonDimension]) -> No
     _set_column(sheet, 3, 5, alignment=_CENTER)
 
 
-def build_output_workbook(parsed: ParsedPackList) -> bytes:
+def build_output_workbook(
+    parsed: ParsedPackList,
+    *,
+    highlighted: frozenset[int] = frozenset(),
+    show_total: bool = True,
+    adjustments: Sequence[ContentRow] = (),
+    open_on_box_contents: bool = False,
+) -> bytes:
     workbook = Workbook()
     contents = workbook.active
     contents.title = BOX_CONTENTS_SHEET
-    _write_box_contents(contents, parsed.rows)
+    _write_box_contents(
+        contents,
+        parsed.rows,
+        highlighted=highlighted,
+        show_total=show_total,
+        shipment_id=parsed.shipment_id,
+        adjustments=adjustments,
+    )
     dimension = workbook.create_sheet(DIMENSION_SHEET)
     _write_dimension(dimension, parsed.cartons)
 
@@ -649,9 +707,9 @@ def build_output_workbook(parsed: ParsedPackList) -> bytes:
         sheet.page_margins = PageMargins(
             left=0.7, right=0.7, top=0.75, bottom=0.75, header=0.3, footer=0.3
         )
-    contents.sheet_view.tabSelected = False
-    dimension.sheet_view.tabSelected = True
-    workbook.active = 1
+    contents.sheet_view.tabSelected = open_on_box_contents
+    dimension.sheet_view.tabSelected = not open_on_box_contents
+    workbook.active = 0 if open_on_box_contents else 1
     output = io.BytesIO()
     workbook.save(output)
     return output.getvalue()

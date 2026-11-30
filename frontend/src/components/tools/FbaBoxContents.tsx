@@ -649,14 +649,26 @@ function Tool2CartonNumbers() {
   )
 }
 
-function Tool2ManifestCompare() {
+type ManifestCompareProps = {
+  compare?: typeof fbaBoxContentsApi.compareTool2
+  firstLabel?: string
+  defaultFilename?: string
+  failureMessage?: string
+}
+
+function Tool2ManifestCompare({
+  compare = fbaBoxContentsApi.compareTool2,
+  firstLabel = '1. Output',
+  defaultFilename = 'Box Contents - Corrected.xlsx',
+  failureMessage = 'Failed to compare the Output to the manifest.',
+}: ManifestCompareProps) {
   const [outputFile, setOutputFile] = useState<File | null>(null)
   const [manifestFile, setManifestFile] = useState<File | null>(null)
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<CompareSummary | null>(null)
   const [resultBlob, setResultBlob] = useState<Blob | null>(null)
-  const [resultFilename, setResultFilename] = useState('Box Contents - Corrected.xlsx')
+  const [resultFilename, setResultFilename] = useState(defaultFilename)
 
   const clearResult = useCallback(() => {
     setError(null)
@@ -675,7 +687,7 @@ function Tool2ManifestCompare() {
     setGenerating(true)
     clearResult()
     try {
-      const result = await fbaBoxContentsApi.compareTool2(outputFile, manifestFile)
+      const result = await compare(outputFile, manifestFile)
       setResultBlob(result.blob)
       setResultFilename(result.filename)
       setSuccess({
@@ -711,11 +723,11 @@ function Tool2ManifestCompare() {
       } else if (data && typeof data === 'object') {
         detail = data.detail
       }
-      setError(detail || ax.message || 'Failed to compare the Output to the manifest.')
+      setError(detail || ax.message || failureMessage)
     } finally {
       setGenerating(false)
     }
-  }, [outputFile, manifestFile, generating, clearResult])
+  }, [outputFile, manifestFile, generating, clearResult, compare, failureMessage])
 
   return (
     <div className="space-y-4 border-t border-gray-200 pt-6">
@@ -742,7 +754,7 @@ function Tool2ManifestCompare() {
 
       <div className="grid gap-4 sm:grid-cols-2">
         <FileSlot
-          label="1. Output"
+          label={firstLabel}
           file={outputFile}
           onFile={(f) => {
             clearResult()
@@ -1210,7 +1222,14 @@ export default function FbaBoxContents() {
         title="OBZ Tool #2"
         defaultFilename="Box Contents.xlsx"
         generate={fbaBoxContentsApi.generateObz2}
-      />
+      >
+        <Tool2ManifestCompare
+          compare={fbaBoxContentsApi.compareObz2}
+          firstLabel="1. Pack List"
+          defaultFilename="Box Contents - Corrected File.xlsx"
+          failureMessage="Failed to compare the pack list to the manifest."
+        />
+      </ToolPanel>
 
       <DnkToolPanel />
     </div>
