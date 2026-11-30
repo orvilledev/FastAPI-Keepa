@@ -401,7 +401,13 @@ function formatFileSize(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`
 }
 
-function Tool2CartonNumbers() {
+type CartonNumbersProps = {
+  generate?: typeof fbaBoxContentsApi.generateCartonNumbers
+}
+
+function Tool2CartonNumbers({
+  generate = fbaBoxContentsApi.generateCartonNumbers,
+}: CartonNumbersProps) {
   const [files, setFiles] = useState<File[]>([])
   const [isDragging, setIsDragging] = useState(false)
   const [generating, setGenerating] = useState(false)
@@ -467,7 +473,7 @@ function Tool2CartonNumbers() {
     setGenerating(true)
     clearResult()
     try {
-      const result = await fbaBoxContentsApi.generateCartonNumbers(files)
+      const result = await generate(files)
       setResultBlob(result.blob)
       setResultFilename(result.filename)
       setSuccess({
@@ -500,7 +506,7 @@ function Tool2CartonNumbers() {
     } finally {
       setGenerating(false)
     }
-  }, [files, generating, clearResult])
+  }, [files, generating, clearResult, generate])
 
   return (
     <div className="space-y-4 border-t border-gray-200 pt-6">
@@ -1229,6 +1235,7 @@ export default function FbaBoxContents() {
           defaultFilename="Box Contents - Corrected File.xlsx"
           failureMessage="Failed to compare the pack list to the manifest."
         />
+        <Tool2CartonNumbers generate={fbaBoxContentsApi.generateObz2CartonNumbers} />
       </ToolPanel>
 
       <DnkToolPanel />

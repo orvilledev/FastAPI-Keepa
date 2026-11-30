@@ -46,6 +46,9 @@ from app.services.fba_box_contents_obz2 import (
     generate_fba_box_contents_obz2,
     sanitize_download_filename as sanitize_obz2_download_filename,
 )
+from app.services.fba_box_contents_obz2_carton_numbers import (
+    generate_obz2_carton_numbers,
+)
 from app.services.fba_box_contents_obz2_compare import (
     FbaBoxContentsObz2CompareError,
     generate_obz2_manifest_compare,
@@ -363,6 +366,62 @@ async def generate_fba_box_contents_obz2_file(
         content=result.file_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers=_response_headers(safe_name, result),
+    )
+
+
+@router.post("/fba-box-contents/generate-obz2-carton-numbers", response_model=None)
+@limiter.limit(RateLimits.FILE_UPLOAD)
+@handle_api_errors("generate OBZ #2 Carton Numbers workbook")
+async def generate_obz2_carton_numbers_file(
+    request: Request,
+    files: list[UploadFile] = File(..., description="Oboz pack lists (.xls/.xlsx) or .zip archives"),
+    current_user=Depends(get_fba_box_contents_user),
+):
+    """OBZ Tool #2 — pack lists into a Carton Numbers workbook (one sheet per shipment)."""
+    _ = current_user
+    if not files:
+        raise HTTPException(status_code=400, detail="No files were uploaded.")
+    if len(files) > CARTON_NUMBERS_MAX_FILES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Upload at most {CARTON_NUMBERS_MAX_FILES} files at a time.",
+        )
+
+    uploads: list[tuple[str, bytes]] = []
+    for file in files:
+        name = file.filename or "upload"
+        limit = CARTON_NUMBERS_MAX_ARCHIVE_BYTES if name.lower().endswith(".zip") else _MAX_BYTES
+        if file.size is not None and file.size > limit:
+            raise HTTPException(
+                status_code=400,
+                detail=f'"{name}" is too large (max {limit // (1024 * 1024)} MB).',
+            )
+        raw = await file.read()
+        if not raw and not name.startswith("~$"):
+            raise HTTPException(status_code=400, detail=f'"{name}" is empty.')
+        if len(raw) > limit:
+            raise HTTPException(
+                status_code=400,
+                detail=f'"{name}" is too large (max {limit // (1024 * 1024)} MB).',
+            )
+        uploads.append((name, raw))
+
+    try:
+        result = generate_obz2_carton_numbers(uploads)
+    except FbaCartonNumbersError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return Response(
+        content=result.file_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": f'attachment; filename="{result.filename}"',
+            "X-Fba-Filename": result.filename,
+            "X-Fba-Box-Count": str(result.box_count),
+            "X-Fba-Shipment-Count": str(result.shipment_count),
+            "X-Fba-Skipped-Count": str(result.skipped_count),
+            "X-Fba-Shipment-Summary": _carton_numbers_summary(result.shipments),
+        },
     )
 
 

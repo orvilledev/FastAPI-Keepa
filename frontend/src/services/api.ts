@@ -2244,12 +2244,15 @@ export const fbaBoxContentsApi = {
   },
 
   /** NFA and SMW Tool — carton dumps (loose or in .zip) into a Carton Numbers workbook. */
-  generateCartonNumbers: async (files: File[]): Promise<FbaCartonNumbersResult> => {
+  generateCartonNumbers: async (
+    files: File[],
+    endpoint = '/api/v1/fba-box-contents/generate-carton-numbers',
+  ): Promise<FbaCartonNumbersResult> => {
     const form = new FormData()
     files.forEach((file) => form.append('files', file))
     try {
       const response = await api.post<Blob>(
-        '/api/v1/fba-box-contents/generate-carton-numbers',
+        endpoint,
         form,
         { responseType: 'blob', timeout: 180_000 },
       )
@@ -2285,6 +2288,13 @@ export const fbaBoxContentsApi = {
       return readBlobError(err)
     }
   },
+
+  /** OBZ Tool #2 — Oboz pack lists (loose or in .zip) into a Carton Numbers workbook. */
+  generateObz2CartonNumbers: (files: File[]): Promise<FbaCartonNumbersResult> =>
+    fbaBoxContentsApi.generateCartonNumbers(
+      files,
+      '/api/v1/fba-box-contents/generate-obz2-carton-numbers',
+    ),
 
   compareTool2: async (
     outputFile: File,
