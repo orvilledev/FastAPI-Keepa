@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
+import { KEEPA_COLUMNS, formatBytes } from '../../lib/keepaUploadPopup'
 
 export type KeepaUploadSuccessDetails = {
   vendor: string
@@ -16,15 +17,6 @@ type Props = {
   details: KeepaUploadSuccessDetails | null
   onClose: () => void
 }
-
-const KEEPA_COLUMNS = [
-  { label: 'UPC', header: 'Imported by Code' },
-  { label: 'Title', header: 'Title' },
-  { label: 'Seller', header: 'Buy Box: Buy Box Seller' },
-  { label: 'Price', header: 'Buy Box: Current' },
-  { label: 'ASIN', header: 'ASIN' },
-  { label: 'Amazon link', header: 'URL: Amazon' },
-]
 
 const CONFETTI_COLORS = ['#ffffff', '#FDE047', '#F97316', '#a3d636', '#38BDF8', '#F472B6']
 
@@ -60,13 +52,6 @@ function useCountUp(target: number, durationMs = 900): number {
     return () => cancelAnimationFrame(raf)
   }, [target, durationMs])
   return value
-}
-
-function formatBytes(bytes: number | null): string | null {
-  if (bytes == null || !Number.isFinite(bytes) || bytes <= 0) return null
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 function formatSeconds(seconds: number | null): string {

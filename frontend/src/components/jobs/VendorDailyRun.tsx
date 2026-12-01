@@ -3,6 +3,7 @@ import { authApi, schedulerApi } from '../../services/api'
 import type { SchedulerSettings } from '../../types'
 import EmailRecipientsPicker, { normalizeRecipientPair } from './EmailRecipientsPicker'
 import KeepaUploadSuccessModal, { type KeepaUploadSuccessDetails } from './KeepaUploadSuccessModal'
+import KeepaUploadIssueModal, { type KeepaUploadIssueDetails } from './KeepaUploadIssueModal'
 import DancingCapybaraReminderModal, {
   useDailyRunCapybaraReminder,
 } from '../dashboard/DancingCapybaraReminderModal'
@@ -96,13 +97,20 @@ export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
   const [queueing, setQueueing] = useState(false)
   const [deletingUpload, setDeletingUpload] = useState(false)
   const [uploadCelebration, setUploadCelebration] = useState<KeepaUploadSuccessDetails | null>(null)
-  // Set only by an upload started on this page, so the celebration never fires for older reports.
-  const pendingCelebrationRef = useRef<{
+  const [uploadIssue, setUploadIssue] = useState<KeepaUploadIssueDetails | null>(null)
+  // Set only by an upload started on this page, so the popups never fire for older reports.
+  const pendingUploadRef = useRef<{
     reportId: string
     fileSizeBytes: number
     startedAtMs: number
   } | null>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const closeUploadCelebration = useCallback(() => setUploadCelebration(null), [])
+  const closeUploadIssue = useCallback(() => setUploadIssue(null), [])
+  const chooseAnotherUploadFile = useCallback(() => {
+    setUploadIssue(null)
+    fileInputRef.current?.click()
+  }, [])
 
   // Same Day Run — one-off delay; does not change recurring schedule
   const [sameDayHours, setSameDayHours] = useState(0)
@@ -173,19 +181,29 @@ export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
   }, [latestUpload?.id, latestUpload?.parse_status, vendor])
 
   useEffect(() => {
-    pendingCelebrationRef.current = null
+    pendingUploadRef.current = null
     setUploadCelebration(null)
+    setUploadIssue(null)
   }, [vendor])
 
   useEffect(() => {
-    const pending = pendingCelebrationRef.current
+    const pending = pendingUploadRef.current
     if (!pending || !latestUpload || latestUpload.id !== pending.reportId) return
     if (latestUpload.parse_status === 'failed') {
-      pendingCelebrationRef.current = null
+      pendingUploadRef.current = null
+      setUploadIssue({
+        vendor: VENDOR_UPPER,
+        filename: latestUpload.filename,
+        fileSizeBytes: pending.fileSizeBytes,
+        stage: 'parse',
+        message: latestUpload.parse_error || 'The uploaded report could not be parsed.',
+        upcCount: latestUpload.upc_count || null,
+        rowCount: latestUpload.row_count || null,
+      })
       return
     }
     if (latestUpload.parse_status !== 'completed') return
-    pendingCelebrationRef.current = null
+    pendingUploadRef.current = null
     setUploadCelebration({
       vendor: VENDOR_UPPER,
       filename: latestUpload.filename,
@@ -529,8 +547,10 @@ export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
     setError('')
     setSuccess('')
     const uploadStartedAtMs = Date.now()
+    let uploadAccepted = false
     try {
       const uploadResult = await schedulerApi.uploadReport(uploadedFile, vendor)
+      uploadAccepted = true
       // Force input_mode to 'uploaded' so the scheduler picks up the file.
       // Do NOT send email_recipients here — the backend filters by the current
       // user's allowed pool, which would clear recipients set by another user.
@@ -539,7 +559,7 @@ export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
         { input_mode: 'uploaded' },
         vendor,
       )
-      pendingCelebrationRef.current = {
+      pendingUploadRef.current = {
         reportId: uploadResult.report_id,
         fileSizeBytes: uploadedFile.size,
         startedAtMs: uploadStartedAtMs,
@@ -561,6 +581,21 @@ export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
       setSuccess('File uploaded. Parsing started in background. Queue the run after status is Completed.')
     } catch (submitErr: any) {
       setError(submitErr?.response?.data?.detail || 'Failed to upload report.')
+      if (!uploadAccepted) {
+        const detail = submitErr?.response?.data?.detail
+        setUploadIssue({
+          vendor: VENDOR_UPPER,
+          filename: uploadedFile.name,
+          fileSizeBytes: uploadedFile.size,
+          stage: 'upload',
+          message:
+            typeof detail === 'string' && detail.trim()
+              ? detail
+              : submitErr?.message || 'Failed to upload report.',
+          upcCount: null,
+          rowCount: null,
+        })
+      }
     } finally {
       setUploading(false)
     }
@@ -688,6 +723,11 @@ export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
     <div className="space-y-6">
       <DancingCapybaraReminderModal alert={capyAlert} onDismiss={dismissCapy} onSnooze={snoozeCapy} />
       <KeepaUploadSuccessModal details={uploadCelebration} onClose={closeUploadCelebration} />
+      <KeepaUploadIssueModal
+        details={uploadIssue}
+        onClose={closeUploadIssue}
+        onChooseAnotherFile={chooseAnotherUploadFile}
+      />
 
       <div className="app-page-header flex justify-between items-start">
         <div>
@@ -1010,6 +1050,7 @@ export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
               Keepa report file (Excel, CSV, TXT)
             </label>
             <input
+              ref={fileInputRef}
               id={`${vendor}-upload-file`}
               type="file"
               accept=".xlsx,.xls,.xlsm,.xlsb,.csv,.CSV,.txt,.TXT,.tsv,text/plain,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
