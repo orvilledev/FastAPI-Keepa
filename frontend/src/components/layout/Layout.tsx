@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import TeamChatMessagePopups from '../chat/TeamChatMessagePopups'
+import DailyTriviaModal from '../dashboard/DailyTriviaModal'
 import { useUser } from '../../contexts/UserContext'
 import { canAccessTeamChat } from '../../lib/teamChatAccess'
 import MaintenanceScheduleBanner from './MaintenanceScheduleBanner'
@@ -100,6 +101,7 @@ export default function Layout() {
       </div>
       </div>
       <TeamChatMessagePopups myId={myId} enabled={canUseTeamChat} />
+      <DailyTriviaModal />
     </div>
   )
 }
