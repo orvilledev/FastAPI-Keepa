@@ -812,8 +812,9 @@ class FbaShipmentLibraryRepository:
             _raise_persist_error(exc)
         return list(response.data or [])
 
-    def increment_count(self, upload_id: str, line_id: str, user_id: str) -> int:
-        """Add one scan for this user and line. Safe if two scans arrive together."""
+    def increment_count(self, upload_id: str, line_id: str, user_id: str, amount: int = 1) -> int:
+        """Add ``amount`` scans for this user and line. Safe if two scans arrive together."""
+        qty = max(1, int(amount))
         for _ in range(5):
             try:
                 existing = (
@@ -834,10 +835,10 @@ class FbaShipmentLibraryRepository:
                             "upload_id": upload_id,
                             "line_id": line_id,
                             "user_id": user_id,
-                            "counted": 1,
+                            "counted": qty,
                         }
                     ).execute()
-                    return 1
+                    return qty
                 except Exception as exc:
                     if _is_unique_violation(exc):
                         continue
@@ -848,7 +849,7 @@ class FbaShipmentLibraryRepository:
                     self.db.table(_COUNTS)
                     .update(
                         {
-                            "counted": current + 1,
+                            "counted": current + qty,
                             "updated_at": datetime.now(timezone.utc).isoformat(),
                         }
                     )
@@ -859,7 +860,7 @@ class FbaShipmentLibraryRepository:
             except Exception as exc:
                 _raise_persist_error(exc)
             if updated.data:
-                return current + 1
+                return current + qty
         raise ValueError("Could not record that scan. Scan it again.")
 
     def decrement_count(self, line_id: str, user_id: Optional[str] = None) -> None:
@@ -926,8 +927,11 @@ class FbaShipmentLibraryRepository:
                 merged[key] = {**row, "counted": int(row.get("counted") or 0)}
         return list(merged.values())
 
-    def increment_unknown_scan(self, upload_id: str, user_id: str, external_id: str) -> dict:
-        """Record a barcode that is not on this shipment. Each scan adds 1."""
+    def increment_unknown_scan(
+        self, upload_id: str, user_id: str, external_id: str, amount: int = 1
+    ) -> dict:
+        """Record a barcode that is not on this shipment. Adds ``amount`` units."""
+        qty = max(1, int(amount))
         for _ in range(5):
             try:
                 existing = (
@@ -951,7 +955,7 @@ class FbaShipmentLibraryRepository:
                                 "upload_id": upload_id,
                                 "user_id": user_id,
                                 "external_id": external_id,
-                                "counted": 1,
+                                "counted": qty,
                             }
                         )
                         .execute()
@@ -962,7 +966,7 @@ class FbaShipmentLibraryRepository:
                     return {
                         "id": "",
                         "external_id": external_id,
-                        "counted": 1,
+                        "counted": qty,
                     }
                 except Exception as exc:
                     if _is_unique_violation(exc):
@@ -974,7 +978,7 @@ class FbaShipmentLibraryRepository:
                     self.db.table(_UNKNOWNS)
                     .update(
                         {
-                            "counted": current + 1,
+                            "counted": current + qty,
                             "updated_at": datetime.now(timezone.utc).isoformat(),
                         }
                     )
@@ -1052,6 +1056,23 @@ class FbaShipmentLibraryRepository:
         line_id: Optional[str] = None,
     ) -> str:
         """Remember which box one scanned unit went into. Returns the new row id."""
+        ids = self.record_box_scans(
+            upload_id, user_id, external_id, box_number, line_id=line_id, amount=1
+        )
+        return ids[0]
+
+    def record_box_scans(
+        self,
+        upload_id: str,
+        user_id: str,
+        external_id: str,
+        box_number: int,
+        *,
+        line_id: Optional[str] = None,
+        amount: int = 1,
+    ) -> List[str]:
+        """Remember which box ``amount`` scanned units went into. Returns the new row ids."""
+        qty = max(1, int(amount))
         payload: Dict[str, Any] = {
             "upload_id": upload_id,
             "user_id": user_id,
@@ -1060,14 +1081,34 @@ class FbaShipmentLibraryRepository:
         }
         if line_id:
             payload["line_id"] = line_id
+        ids: List[str] = []
         try:
-            response = self.db.table(_BOX_SCANS).insert(payload).execute()
+            for start in range(0, qty, _INSERT_CHUNK):
+                chunk = [dict(payload) for _ in range(min(_INSERT_CHUNK, qty - start))]
+                response = self.db.table(_BOX_SCANS).insert(chunk).execute()
+                rows = response.data or []
+                chunk_ids = [str(row["id"]) for row in rows if row.get("id")]
+                if len(chunk_ids) != len(chunk):
+                    ids.extend(chunk_ids)
+                    raise ValueError("The box number for that scan was not saved. Scan it again.")
+                ids.extend(chunk_ids)
+        except Exception as exc:
+            if ids:
+                self.delete_box_scans(ids)
+            if isinstance(exc, ValueError):
+                raise
+            _raise_persist_error(exc)
+        return ids
+
+    def delete_box_scans(self, scan_ids: List[str]) -> None:
+        """Remove several box-scan rows (used to roll back a multi-unit count)."""
+        ids = [scan_id for scan_id in scan_ids if scan_id]
+        if not ids:
+            return
+        try:
+            self.db.table(_BOX_SCANS).delete().in_("id", ids).execute()
         except Exception as exc:
             _raise_persist_error(exc)
-        rows = response.data or []
-        if not rows or not rows[0].get("id"):
-            raise ValueError("The box number for that scan was not saved. Scan it again.")
-        return str(rows[0]["id"])
 
     def get_line(self, upload_id: str, line_id: str) -> Optional[dict]:
         response = (

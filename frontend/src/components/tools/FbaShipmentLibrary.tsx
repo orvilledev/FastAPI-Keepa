@@ -255,6 +255,8 @@ function accessLabel(upload: Pick<FbaShipmentUpload, 'is_locked' | 'shared_with_
   return 'Shared'
 }
 
+const MAX_SCAN_QUANTITY = 9999
+
 function ScanEntryForm({
   resetKey,
   scanning,
@@ -268,16 +270,19 @@ function ScanEntryForm({
   boxError: string | null
   onBoxNumberChange: () => void
   onListedBoxChange: (box: number | undefined) => void
-  onScan: (boxValue: number, code: string) => Promise<boolean>
+  onScan: (boxValue: number, code: string, quantity: number) => Promise<boolean>
 }) {
   const [boxNumber, setBoxNumber] = useState('')
+  const [quantity, setQuantity] = useState('1')
   const [barcode, setBarcode] = useState('')
   const boxRef = useRef<HTMLInputElement>(null)
+  const qtyRef = useRef<HTMLInputElement>(null)
   const scanRef = useRef<HTMLInputElement>(null)
   const onListedBoxChangeRef = useRef(onListedBoxChange)
   onListedBoxChangeRef.current = onListedBoxChange
   useEffect(() => {
     setBoxNumber('')
+    setQuantity('1')
     setBarcode('')
     onListedBoxChangeRef.current(undefined)
     if (resetKey) boxRef.current?.focus()
@@ -285,6 +290,8 @@ function ScanEntryForm({
   useEffect(() => () => onListedBoxChangeRef.current(undefined), [])
   const boxValue = /^\d{1,5}$/.test(boxNumber.trim()) ? Number(boxNumber.trim()) : 0
   const boxReady = boxValue >= 1 && boxValue <= 99999
+  const qtyValue = /^\d{1,4}$/.test(quantity.trim()) ? Number(quantity.trim()) : 0
+  const qtyReady = qtyValue >= 1 && qtyValue <= MAX_SCAN_QUANTITY
   useEffect(() => {
     const listed = boxReady ? boxValue : undefined
     const timer = window.setTimeout(() => onListedBoxChangeRef.current(listed), listed == null ? 0 : FILTER_DELAY_MS)
@@ -294,12 +301,16 @@ function ScanEntryForm({
     event.preventDefault()
     const code = barcode.trim()
     if (!boxReady) {
-      if (code) await onScan(0, code)
+      if (code) await onScan(0, code, qtyReady ? qtyValue : 1)
       boxRef.current?.focus()
       return
     }
+    if (!qtyReady) {
+      qtyRef.current?.focus()
+      return
+    }
     if (!code || scanning) return
-    const counted = await onScan(boxValue, code)
+    const counted = await onScan(boxValue, code, qtyValue)
     if (counted) setBarcode('')
     scanRef.current?.focus()
   }
@@ -339,6 +350,37 @@ function ScanEntryForm({
       </label>
       <label className="block">
         <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-600">
+          Qty
+        </span>
+        <input
+          ref={qtyRef}
+          value={quantity}
+          onChange={(event) => {
+            noteShipmentEdit()
+            const next = digitsOnly(event.target.value).slice(0, 4)
+            setQuantity(next)
+          }}
+          onBlur={() => {
+            if (!qtyReady) setQuantity('1')
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              scanRef.current?.focus()
+            }
+          }}
+          onFocus={(event) => event.currentTarget.select()}
+          inputMode="numeric"
+          placeholder="1"
+          autoComplete="off"
+          aria-label="Quantity"
+          className={`w-20 rounded-lg border px-3 py-2 text-center text-lg font-bold ${
+            qtyReady ? 'border-gray-300 bg-white text-gray-900' : 'border-amber-400 bg-amber-50'
+          }`}
+        />
+      </label>
+      <label className="block">
+        <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-600">
           Scan item
         </span>
         <input
@@ -355,16 +397,20 @@ function ScanEntryForm({
       </label>
       <button
         type="submit"
-        disabled={!barcode.trim() || !boxReady || scanning}
+        disabled={!barcode.trim() || !boxReady || !qtyReady || scanning}
         className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
       >
-        {scanning ? 'Counting…' : boxReady ? `Count 1 into Box ${boxValue}` : 'Count 1'}
+        {scanning
+          ? 'Counting…'
+          : boxReady
+            ? `Count ${qtyReady ? qtyValue : 1} into Box ${boxValue}`
+            : `Count ${qtyReady ? qtyValue : 1}`}
       </button>
       <p className="basis-full text-xs text-gray-500">
         Type the box number first. Box numbers start at 1 and cannot skip, so box 3 is only allowed once
-        box 2 exists. Every scan is placed in that box and listed on the Boxed tab of the report. One scan
-        counts as 1. Shipped stays the file quantity. Counts are shared, so scans by anyone on this shipment
-        show for everyone.
+        box 2 exists. Set Qty for how many units to count with one scan (default 1, max {MAX_SCAN_QUANTITY}).
+        Every scan is placed in that box and listed on the Boxed tab of the report. Shipped stays the file
+        quantity. Counts are shared, so scans by anyone on this shipment show for everyone.
         {boxReady
           ? ` The list below shows only items already counted into Box ${boxValue}.`
           : ''}
@@ -746,11 +792,17 @@ export default function FbaShipmentLibrary() {
     )
   }, [selected?.id, selected?.progress_status])
 
-  const handleScan = async (boxValue: number, code: string): Promise<boolean> => {
+  const handleScan = async (boxValue: number, code: string, quantity = 1): Promise<boolean> => {
     if (!selectedId || !code || scanning) return false
     if (boxValue < 1 || boxValue > 99999) {
       setScanAlert(null)
       setBoxScanError('Enter the box number first (1 to 99999), then scan.')
+      return false
+    }
+    const qty = Number.isFinite(quantity) ? Math.floor(quantity) : 1
+    if (qty < 1 || qty > MAX_SCAN_QUANTITY) {
+      setScanAlert(null)
+      setBoxScanError(`Quantity must be between 1 and ${MAX_SCAN_QUANTITY}.`)
       return false
     }
     // Drop a list reload that started before this scan so it cannot wipe the count just added.
@@ -760,7 +812,7 @@ export default function FbaShipmentLibrary() {
     setError(null)
     setBoxScanError(null)
     try {
-      const result = await fbaShipmentLibraryApi.scan(selectedId, code, boxValue)
+      const result = await fbaShipmentLibraryApi.scan(selectedId, code, boxValue, qty)
       setActiveLineId(result.line.id)
       const inListedBox = boxForList === boxValue
       const listed = (previous: FbaShipmentLine | undefined): FbaShipmentLine =>

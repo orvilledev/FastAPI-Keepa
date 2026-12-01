@@ -650,7 +650,7 @@ def scan_fba_shipment(
     current_user: dict = Depends(get_fba_order_checker_user),
     db: Client = Depends(get_supabase),
 ):
-    """Count one unit for the scanned external-id. Counts are shared by everyone on the shipment."""
+    """Count ``quantity`` units for the scanned external-id. Counts are shared on the shipment."""
     barcode = strip_upc_label(body.barcode or "")
     if not barcode:
         raise HTTPException(status_code=400, detail="Scan an external-id barcode.")
@@ -660,6 +660,7 @@ def scan_fba_shipment(
             detail="Enter the box number first (1 to 99999), then scan.",
         )
     box_number = body.box_number
+    quantity = int(body.quantity or 1)
     repo = FbaShipmentLibraryRepository(db)
     try:
         upload = repo.get_upload(upload_id)
@@ -674,13 +675,14 @@ def scan_fba_shipment(
         user_id = str(current_user["id"])
         matches = repo.lines_for_barcode(upload_id, barcode)
         if not matches:
-            # The box row is saved first so a missing table stops the scan before it is counted.
-            box_scan_id = repo.record_box_scan(upload_id, user_id, barcode, box_number)
+            # Box rows are saved first so a missing table stops the scan before it is counted.
+            box_scan_ids = repo.record_box_scans(
+                upload_id, user_id, barcode, box_number, amount=quantity
+            )
             try:
-                saved = repo.increment_unknown_scan(upload_id, user_id, barcode)
+                saved = repo.increment_unknown_scan(upload_id, user_id, barcode, amount=quantity)
             except Exception:
-                if box_scan_id:
-                    repo.delete_box_scan(box_scan_id)
+                repo.delete_box_scans(box_scan_ids)
                 raise
             # Show the shipment-wide total, not only this person's scans of the barcode.
             for shared in repo.list_unknown_scans(upload_id):
@@ -701,18 +703,18 @@ def scan_fba_shipment(
         for row in matches:
             row["counted"] = counts.get(str(row.get("id") or ""), 0)
         target = choose_line_for_scan(matches)
-        box_scan_id = repo.record_box_scan(
+        box_scan_ids = repo.record_box_scans(
             upload_id,
             user_id,
             strip_upc_label(target.get("external_id") or barcode),
             box_number,
-            str(target["id"]),
+            line_id=str(target["id"]),
+            amount=quantity,
         )
         try:
-            counted = repo.increment_count(upload_id, str(target["id"]), user_id)
+            counted = repo.increment_count(upload_id, str(target["id"]), user_id, amount=quantity)
         except Exception:
-            if box_scan_id:
-                repo.delete_box_scan(box_scan_id)
+            repo.delete_box_scans(box_scan_ids)
             raise
         # Show the shipment-wide total, not only this person's scans of the line.
         counted = repo.counts_for_lines([str(target["id"])]).get(str(target["id"]), counted)

@@ -3955,6 +3955,7 @@ export const fbaShipmentLibraryApi = {
     uploadId: string,
     barcode: string,
     boxNumber: number,
+    quantity = 1,
   ): Promise<{
     barcode: string
     box_number: number | null
@@ -3966,6 +3967,7 @@ export const fbaShipmentLibraryApi = {
     const response = await api.post(`/api/v1/fba-shipment-library/${uploadId}/scan`, {
       barcode,
       box_number: boxNumber,
+      quantity,
     })
     return response.data
   },

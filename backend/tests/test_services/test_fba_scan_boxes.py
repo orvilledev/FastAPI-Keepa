@@ -30,6 +30,9 @@ class FakeRepo:
     def get_upload(self, upload_id):
         return {"id": upload_id, "created_by": USER["id"], "is_locked": False}
 
+    def set_progress_status(self, upload_id, status):
+        return {"id": upload_id, "progress_status": status}
+
     def lines_for_barcode(self, upload_id, barcode):
         return [dict(row) for row in self.lines if row["external_id"] == barcode]
 
@@ -57,12 +60,30 @@ class FakeRepo:
         return [dict(row) for row in self.lines]
 
     def record_box_scan(self, upload_id, user_id, external_id, box_number, line_id=None):
+        return self.record_box_scans(
+            upload_id, user_id, external_id, box_number, line_id=line_id, amount=1
+        )[0]
+
+    def record_box_scans(
+        self, upload_id, user_id, external_id, box_number, *, line_id=None, amount=1
+    ):
         if self.missing_box_table:
             raise ValueError("The FBA Order Checker tables are missing.")
-        self._next += 1
-        row_id = f"box-{self._next}"
-        self.box_rows[row_id] = {"external_id": external_id, "box_number": box_number, "line_id": line_id}
-        return row_id
+        ids = []
+        for _ in range(max(1, int(amount))):
+            self._next += 1
+            row_id = f"box-{self._next}"
+            self.box_rows[row_id] = {
+                "external_id": external_id,
+                "box_number": box_number,
+                "line_id": line_id,
+            }
+            ids.append(row_id)
+        return ids
+
+    def delete_box_scans(self, scan_ids):
+        for scan_id in scan_ids:
+            self.box_rows.pop(scan_id, None)
 
     def counted_in_box(self, upload_id, box_number, line_counts, unknown_counts):
         lines = {
@@ -101,16 +122,18 @@ class FakeRepo:
         self.box_rows[scan_id]["box_number"] = int(box_number)
         return self.box_rows[scan_id]
 
-    def increment_count(self, upload_id, line_id, user_id):
+    def increment_count(self, upload_id, line_id, user_id, amount=1):
         if self.fail_count:
             raise ValueError("Could not record that scan. Scan it again.")
-        self.counts[line_id] = self.counts.get(line_id, 0) + 1
+        qty = max(1, int(amount))
+        self.counts[line_id] = self.counts.get(line_id, 0) + qty
         return self.counts[line_id]
 
-    def increment_unknown_scan(self, upload_id, user_id, external_id):
+    def increment_unknown_scan(self, upload_id, user_id, external_id, amount=1):
         if self.fail_count:
             raise ValueError("Could not record that scan. Scan it again.")
-        self.unknowns[external_id] = self.unknowns.get(external_id, 0) + 1
+        qty = max(1, int(amount))
+        self.unknowns[external_id] = self.unknowns.get(external_id, 0) + qty
         return {"id": UNKNOWN_ID, "external_id": external_id, "counted": self.unknowns[external_id]}
 
 
@@ -123,8 +146,13 @@ def wire(monkeypatch):
     return install
 
 
-def _scan(barcode, box):
-    return api.scan_fba_shipment.__wrapped__("upload-1", FbaShipmentScanRequest(barcode=barcode, box_number=box), USER, None)
+def _scan(barcode, box, quantity=1):
+    return api.scan_fba_shipment.__wrapped__(
+        "upload-1",
+        FbaShipmentScanRequest(barcode=barcode, box_number=box, quantity=quantity),
+        USER,
+        None,
+    )
 
 
 def test_a_scan_without_a_box_number_is_rejected(wire):
@@ -155,6 +183,20 @@ def test_known_and_unknown_scans_store_their_box(wire):
     ]
     assert repo.counts == {LINE_ID: 2}
     assert repo.unknowns == {"999": 1}
+
+
+def test_quantity_counts_multiple_units_in_one_scan(wire):
+    repo = FakeRepo()
+    wire(repo)
+    result = _scan("111", 1, quantity=5)
+    unknown = _scan("999", 1, quantity=3)
+    assert result.line.counted == 5
+    assert result.box_counted == 5
+    assert unknown.line.counted == 3
+    assert unknown.box_counted == 3
+    assert repo.counts == {LINE_ID: 5}
+    assert repo.unknowns == {"999": 3}
+    assert len(repo.box_rows) == 8
 
 
 def test_a_scan_reports_the_count_in_its_own_box_and_the_shipment_total(wire):

@@ -317,6 +317,7 @@ def accounting_report_filename(shipment_name: str, shipment_id: str = "") -> str
 BOXED_SHEET = "Boxed"
 BOXED_HEADER = ["Merchant SKU", "Counted", "Box Number"]
 MAX_BOX_NUMBER = 99999
+MAX_SCAN_QUANTITY = 9999
 MISSING_BOX_FILL = "FF0000"
 
 BoxedRow = tuple[str, "int | None"]

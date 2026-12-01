@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.services.fba_shipment_library import (
     MAX_BOX_NUMBER,
+    MAX_SCAN_QUANTITY,
     PROGRESS_NOT_STARTED,
     STATUS_NOT_IN_LIST,
     count_progress,
@@ -93,6 +94,7 @@ class FbaShipmentImportResult(BaseModel):
 class FbaShipmentScanRequest(BaseModel):
     barcode: str
     box_number: Optional[int] = Field(default=None, ge=1, le=MAX_BOX_NUMBER)
+    quantity: int = Field(default=1, ge=1, le=MAX_SCAN_QUANTITY)
 
 
 class FbaShipmentScanResult(BaseModel):
