@@ -15,6 +15,13 @@ export function formatBytes(bytes: number | null): string | null {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
+export function uploaderInitials(name: string): string {
+  const words = (name || '').trim().split(/[\s._-]+/).filter(Boolean)
+  if (!words.length) return '?'
+  const letters = words.length === 1 ? words[0].slice(0, 1) : words[0][0] + words[words.length - 1][0]
+  return letters.toUpperCase()
+}
+
 export type KeepaUploadIssueSummary = {
   title: string
   explanation: string

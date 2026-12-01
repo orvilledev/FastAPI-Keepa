@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { describeKeepaUploadIssue, formatBytes } from '../../lib/keepaUploadPopup'
+import { describeKeepaUploadIssue, formatBytes, uploaderInitials } from '../../lib/keepaUploadPopup'
 
 export type KeepaUploadIssueDetails = {
   vendor: string
@@ -11,6 +11,7 @@ export type KeepaUploadIssueDetails = {
   message: string
   upcCount: number | null
   rowCount: number | null
+  uploaderName: string
 }
 
 type Props = {
@@ -131,6 +132,18 @@ export default function KeepaUploadIssueModal({ details, onClose, onChooseAnothe
                 {details.filename}
               </p>
               {fileMeta && <p className="mt-0.5 text-xs text-gray-500 dark:text-content-muted">{fileMeta}</p>}
+              <p className="mt-1.5 flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300">
+                <span
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-rose-400 to-orange-400 text-[10px] font-bold text-white"
+                  aria-hidden
+                >
+                  {uploaderInitials(details.uploaderName)}
+                </span>
+                <span className="truncate">
+                  Uploaded by{' '}
+                  <span className="font-semibold text-gray-900 dark:text-content-primary">{details.uploaderName}</span>
+                </span>
+              </p>
             </div>
           </div>
 

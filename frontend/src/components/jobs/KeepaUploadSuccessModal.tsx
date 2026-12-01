@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
-import { KEEPA_COLUMNS, formatBytes } from '../../lib/keepaUploadPopup'
+import { KEEPA_COLUMNS, formatBytes, uploaderInitials } from '../../lib/keepaUploadPopup'
 
 export type KeepaUploadSuccessDetails = {
   vendor: string
@@ -11,6 +11,7 @@ export type KeepaUploadSuccessDetails = {
   reportDate: string
   processedSeconds: number | null
   completedAt: string
+  uploaderName: string
 }
 
 type Props = {
@@ -228,6 +229,18 @@ export default function KeepaUploadSuccessModal({ details, onClose }: Props) {
                 {details.filename}
               </p>
               <p className="mt-0.5 text-xs text-gray-500 dark:text-content-muted">{fileMeta}</p>
+              <p className="mt-1.5 flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300">
+                <span
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-lime-400 to-[#4d7c0f] text-[10px] font-bold text-white"
+                  aria-hidden
+                >
+                  {uploaderInitials(details.uploaderName)}
+                </span>
+                <span className="truncate">
+                  Uploaded by{' '}
+                  <span className="font-semibold text-gray-900 dark:text-content-primary">{details.uploaderName}</span>
+                </span>
+              </p>
             </div>
           </div>
 

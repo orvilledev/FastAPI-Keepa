@@ -58,7 +58,7 @@ const EXCEL_EXTENSIONS = ['.xlsx', '.xls', '.xlsm', '.xlsb']
  */
 export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
   const VENDOR_UPPER = vendor.toUpperCase()
-  const { userInfo, authUser } = useUser()
+  const { userInfo, authUser, displayName } = useUser()
   const userId = userInfo?.id || authUser?.id || 'anonymous'
   const [nowMs, setNowMs] = useState(Date.now())
   const [reminderVendors, setReminderVendors] = useState(() => loadReminderVendors(userId))
@@ -199,6 +199,7 @@ export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
         message: latestUpload.parse_error || 'The uploaded report could not be parsed.',
         upcCount: latestUpload.upc_count || null,
         rowCount: latestUpload.row_count || null,
+        uploaderName: displayName,
       })
       return
     }
@@ -213,8 +214,9 @@ export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
       reportDate: latestUpload.uploaded_for_date,
       processedSeconds: (Date.now() - pending.startedAtMs) / 1000,
       completedAt: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+      uploaderName: displayName,
     })
-  }, [latestUpload, VENDOR_UPPER])
+  }, [latestUpload, VENDOR_UPPER, displayName])
 
   const checkKeepaAccess = async () => {
     try {
@@ -594,6 +596,7 @@ export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
               : submitErr?.message || 'Failed to upload report.',
           upcCount: null,
           rowCount: null,
+          uploaderName: displayName,
         })
       }
     } finally {
