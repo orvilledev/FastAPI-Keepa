@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { authApi, schedulerApi } from '../../services/api'
 import type { SchedulerSettings } from '../../types'
 import EmailRecipientsPicker, { normalizeRecipientPair } from './EmailRecipientsPicker'
+import KeepaUploadSuccessModal, { type KeepaUploadSuccessDetails } from './KeepaUploadSuccessModal'
 import DancingCapybaraReminderModal, {
   useDailyRunCapybaraReminder,
 } from '../dashboard/DancingCapybaraReminderModal'
@@ -94,6 +95,14 @@ export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
   const [uploading, setUploading] = useState(false)
   const [queueing, setQueueing] = useState(false)
   const [deletingUpload, setDeletingUpload] = useState(false)
+  const [uploadCelebration, setUploadCelebration] = useState<KeepaUploadSuccessDetails | null>(null)
+  // Set only by an upload started on this page, so the celebration never fires for older reports.
+  const pendingCelebrationRef = useRef<{
+    reportId: string
+    fileSizeBytes: number
+    startedAtMs: number
+  } | null>(null)
+  const closeUploadCelebration = useCallback(() => setUploadCelebration(null), [])
 
   // Same Day Run — one-off delay; does not change recurring schedule
   const [sameDayHours, setSameDayHours] = useState(0)
@@ -162,6 +171,32 @@ export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
     }, 1000)
     return () => clearInterval(id)
   }, [latestUpload?.id, latestUpload?.parse_status, vendor])
+
+  useEffect(() => {
+    pendingCelebrationRef.current = null
+    setUploadCelebration(null)
+  }, [vendor])
+
+  useEffect(() => {
+    const pending = pendingCelebrationRef.current
+    if (!pending || !latestUpload || latestUpload.id !== pending.reportId) return
+    if (latestUpload.parse_status === 'failed') {
+      pendingCelebrationRef.current = null
+      return
+    }
+    if (latestUpload.parse_status !== 'completed') return
+    pendingCelebrationRef.current = null
+    setUploadCelebration({
+      vendor: VENDOR_UPPER,
+      filename: latestUpload.filename,
+      fileSizeBytes: pending.fileSizeBytes,
+      upcCount: latestUpload.upc_count || 0,
+      rowCount: latestUpload.row_count ?? null,
+      reportDate: latestUpload.uploaded_for_date,
+      processedSeconds: (Date.now() - pending.startedAtMs) / 1000,
+      completedAt: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+    })
+  }, [latestUpload, VENDOR_UPPER])
 
   const checkKeepaAccess = async () => {
     try {
@@ -493,6 +528,7 @@ export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
     setUploading(true)
     setError('')
     setSuccess('')
+    const uploadStartedAtMs = Date.now()
     try {
       const uploadResult = await schedulerApi.uploadReport(uploadedFile, vendor)
       // Force input_mode to 'uploaded' so the scheduler picks up the file.
@@ -503,6 +539,11 @@ export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
         { input_mode: 'uploaded' },
         vendor,
       )
+      pendingCelebrationRef.current = {
+        reportId: uploadResult.report_id,
+        fileSizeBytes: uploadedFile.size,
+        startedAtMs: uploadStartedAtMs,
+      }
       // Optimistic status update for snappier UX while first poll is pending.
       setLatestUpload((prev) => ({
         id: uploadResult.report_id,
@@ -646,6 +687,7 @@ export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
   return (
     <div className="space-y-6">
       <DancingCapybaraReminderModal alert={capyAlert} onDismiss={dismissCapy} onSnooze={snoozeCapy} />
+      <KeepaUploadSuccessModal details={uploadCelebration} onClose={closeUploadCelebration} />
 
       <div className="app-page-header flex justify-between items-start">
         <div>

@@ -22,13 +22,21 @@ from app.services.daily_run_completion import (
 )
 from app.utils.error_handler import handle_api_errors
 from app.services.uploaded_report_price_validation import validate_uploaded_price_coverage
+from app.services.keepa_report_columns import (
+    HEADER_SCAN_ROWS,
+    KeepaHeaderLayout,
+    column_letter,
+    detect_keepa_header_layout,
+)
 from datetime import datetime, timedelta, timezone as dt_timezone
 from decimal import Decimal, InvalidOperation
-from io import BytesIO
+from io import BytesIO, StringIO
+from itertools import islice
 from pydantic import BaseModel
 from typing import Optional, List
 from supabase import Client
 import asyncio
+import csv
 import logging
 import re
 import pandas as pd
@@ -330,7 +338,131 @@ def _compress_rows_by_upc(rows: List[dict]) -> List[dict]:
     return list(compact_by_upc.values())
 
 
+# Field order expected by ``_extract_rows_from_dataframe`` for a remapped frame.
+_LAYOUT_FIELD_ORDER = ("upc", "product_title", "asin", "uploaded_seller", "uploaded_price", "amazon_link")
+_LAYOUT_COLUMN_INDICES = (0, 1, 2, 3, 4, 5)
+_TEXT_UPLOAD_EXTS = (".csv", ".txt", ".tsv")
+_EXCEL_UPLOAD_EXTS = (".xlsx", ".xls", ".xlsm", ".xlsb")
+_TEXT_UPLOAD_ENCODINGS = ("utf-8-sig", "utf-16", "latin-1", "cp1252")
+
+
+def _dataframe_for_layout(df: pd.DataFrame, layout: KeepaHeaderLayout) -> pd.DataFrame:
+    """Rows below the header, reordered to ``_LAYOUT_FIELD_ORDER``; unmapped fields are blank."""
+    body = df.iloc[layout.header_row_index + 1:]
+    width = body.shape[1]
+    data = {}
+    for out_idx, name in enumerate(_LAYOUT_FIELD_ORDER):
+        src = layout.columns.get(name)
+        if src is not None and src < width:
+            data[out_idx] = body.iloc[:, src].tolist()
+        else:
+            data[out_idx] = [""] * len(body)
+    return pd.DataFrame(data, columns=list(_LAYOUT_COLUMN_INDICES))
+
+
+def _remap_summary(layout: KeepaHeaderLayout, sheet: Optional[str] = None) -> dict:
+    summary = {
+        "header_row": layout.header_row_index + 1,
+        "columns": {
+            name: (column_letter(pos) if pos is not None else None)
+            for name, pos in layout.columns.items()
+        },
+    }
+    if sheet is not None:
+        summary["sheet"] = sheet
+    return summary
+
+
+def _extract_text_rows_by_headers(raw: bytes, lower_name: str) -> Optional[tuple[List[dict], dict]]:
+    sep_candidates = ["\t"] if lower_name.endswith(".tsv") else [",", "\t", ";", "|"]
+    for enc in _TEXT_UPLOAD_ENCODINGS:
+        try:
+            text = raw.decode(enc)
+        except (UnicodeDecodeError, LookupError):
+            continue
+        for sep in sep_candidates:
+            try:
+                head = list(islice(csv.reader(StringIO(text), delimiter=sep), HEADER_SCAN_ROWS))
+            except csv.Error:
+                continue
+            layout = detect_keepa_header_layout(head)
+            if layout is None:
+                continue
+            if not layout.needs_remap:
+                return None
+            all_rows = list(csv.reader(StringIO(text), delimiter=sep))
+            width = max((len(r) for r in all_rows), default=0)
+            df = pd.DataFrame([r + [""] * (width - len(r)) for r in all_rows])
+            rows = _extract_rows_from_dataframe(_dataframe_for_layout(df, layout), _LAYOUT_COLUMN_INDICES)
+            return rows, {
+                "file_kind": "text",
+                "sheet_count": 1,
+                "column_remap": [_remap_summary(layout)],
+            }
+    return None
+
+
+def _extract_excel_rows_by_headers(raw: bytes) -> Optional[tuple[List[dict], dict]]:
+    head_sheets = pd.read_excel(
+        BytesIO(raw),
+        sheet_name=None,
+        header=None,
+        dtype=str,
+        nrows=HEADER_SCAN_ROWS,
+    )
+    head_layouts = [detect_keepa_header_layout(df.itertuples(index=False)) for df in head_sheets.values()]
+    if not any(layout is not None and layout.needs_remap for layout in head_layouts):
+        return None
+
+    sheets = pd.read_excel(BytesIO(raw), sheet_name=None, header=None, dtype=str)
+    found_rows: List[dict] = []
+    remaps: List[dict] = []
+    for sheet_name, df in sheets.items():
+        layout = detect_keepa_header_layout(df.head(HEADER_SCAN_ROWS).itertuples(index=False))
+        if layout is not None and layout.needs_remap:
+            found_rows.extend(
+                _extract_rows_from_dataframe(_dataframe_for_layout(df, layout), _LAYOUT_COLUMN_INDICES)
+            )
+            remaps.append(_remap_summary(layout, sheet=str(sheet_name)))
+        else:
+            found_rows.extend(_extract_rows_from_dataframe(df, _FULL_COLUMN_INDICES))
+    if not remaps:
+        return None
+    return found_rows, {"file_kind": "excel", "sheet_count": len(sheets), "column_remap": remaps}
+
+
+def _extract_uploaded_rows_by_headers(filename: str, raw: bytes) -> Optional[tuple[List[dict], dict]]:
+    """Parse by Keepa header positions; None when the fixed layout should be used."""
+    lower_name = (filename or "").lower()
+    if lower_name.endswith(_TEXT_UPLOAD_EXTS):
+        return _extract_text_rows_by_headers(raw, lower_name)
+    if lower_name.endswith(_EXCEL_UPLOAD_EXTS):
+        return _extract_excel_rows_by_headers(raw)
+    return None
+
+
 def _extract_uploaded_rows(filename: str, raw: bytes) -> tuple[List[dict], dict]:
+    """Parse uploads, reading columns by Keepa header name when they are out of place."""
+    try:
+        remapped = _extract_uploaded_rows_by_headers(filename, raw)
+    except Exception:
+        logger.warning(
+            "Keepa header detection failed for %s; using fixed columns",
+            filename,
+            exc_info=True,
+        )
+        remapped = None
+    if remapped is not None and remapped[0]:
+        logger.info(
+            "Uploaded report %s: columns matched by Keepa header: %s",
+            filename,
+            remapped[1].get("column_remap"),
+        )
+        return remapped
+    return _extract_uploaded_rows_fixed(filename, raw)
+
+
+def _extract_uploaded_rows_fixed(filename: str, raw: bytes) -> tuple[List[dict], dict]:
     """Parse fixed-schema rows from CSV/TXT/Excel-like uploads."""
     lower_name = (filename or "").lower()
 

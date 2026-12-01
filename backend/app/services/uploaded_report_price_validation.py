@@ -13,7 +13,9 @@ MIN_UPLOADED_PRICE_COVERAGE = 0.05
 
 UPLOADED_PRICE_SCHEMA_HINT = (
     "Import Mode expects fixed columns: A=UPC, C=Title, F=Seller, H=Price (numeric), "
-    "L=ASIN, U=Amazon link. Full Keepa product exports are not supported."
+    "L=ASIN, U=Amazon link. Columns in other positions are matched automatically when "
+    "the file has a Keepa header row (Imported by Code, Title, Buy Box: Buy Box Seller, "
+    "Buy Box: Current, ASIN, URL: Amazon)."
 )
 
 
