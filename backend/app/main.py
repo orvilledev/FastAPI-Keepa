@@ -159,6 +159,7 @@ app.add_middleware(
         "X-Fba-Skipped-Count",
         "X-Fba-Shipment-Summary",
         "X-Fba-Stamped-Count",
+        "X-Fba-Unmatched-Sheets",
         "X-Sku-Check-Filename",
         "X-Sku-Check-Total",
         "X-Sku-Check-Found",

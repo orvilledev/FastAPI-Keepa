@@ -2296,25 +2296,29 @@ export const fbaBoxContentsApi = {
       '/api/v1/fba-box-contents/generate-obz2-carton-numbers',
     ),
 
-  /** OBZ Tool #2 — stamp Carton Numbers.xlsx onto an Amazon LTL box labels PDF. */
-  stampObz2CartonNumbers: async (
-    cartonFile: File,
-    labelsFile: File,
+  /**
+   * Stamp Carton Numbers onto Amazon LTL box label PDFs. Accepts the Carton Numbers
+   * workbook plus any number of label PDFs, loose or in .zip archives. One PDF comes
+   * back as a PDF; several come back as a .zip of stamped PDFs.
+   */
+  stampCartonNumbersBatch: async (
+    files: File[],
   ): Promise<{
     blob: Blob
     filename: string
+    fileCount: number
     boxCount: number
     stampedCount: number
-    shipmentId: string
+    shipments: { shipmentId: string; stampedCount: number }[]
+    unmatchedSheets: string[]
   }> => {
     const form = new FormData()
-    form.append('carton_file', cartonFile)
-    form.append('labels_file', labelsFile)
+    files.forEach((file) => form.append('files', file))
     try {
       const response = await api.post<Blob>(
-        '/api/v1/fba-box-contents/stamp-obz2-carton-numbers',
+        '/api/v1/fba-box-contents/stamp-obz2-carton-numbers-batch',
         form,
-        { responseType: 'blob', timeout: 180_000 },
+        { responseType: 'blob', timeout: 300_000 },
       )
       const headers = response.headers || {}
       const filenameHeader = headers['x-fba-filename']
@@ -2325,12 +2329,29 @@ export const fbaBoxContentsApi = {
         const match = /filename="?([^";]+)"?/i.exec(disposition)
         if (match?.[1]) filename = match[1]
       }
+      const shipments = String(headers['x-fba-shipment-summary'] || '')
+        .split(',')
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .map((part) => {
+          const split = part.lastIndexOf(':')
+          return {
+            shipmentId: split >= 0 ? part.slice(0, split) : part,
+            stampedCount: split >= 0 ? Number(part.slice(split + 1)) || 0 : 0,
+          }
+        })
+      const unmatchedSheets = String(headers['x-fba-unmatched-sheets'] || '')
+        .split(',')
+        .map((part) => part.trim())
+        .filter(Boolean)
       return {
         blob: response.data,
         filename,
+        fileCount: Number(headers['x-fba-shipment-count'] || 0),
         boxCount: Number(headers['x-fba-box-count'] || 0),
         stampedCount: Number(headers['x-fba-stamped-count'] || 0),
-        shipmentId: String(headers['x-fba-shipment-id'] || ''),
+        shipments,
+        unmatchedSheets,
       }
     } catch (err: unknown) {
       return readBlobError(err)

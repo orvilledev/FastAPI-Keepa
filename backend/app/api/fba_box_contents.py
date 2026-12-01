@@ -50,9 +50,12 @@ from app.services.fba_box_contents_obz2_carton_numbers import (
     generate_obz2_carton_numbers,
 )
 from app.services.fba_box_contents_obz2_stamp_cartons import (
+    MAX_ARCHIVE_BYTES as STAMP_MAX_ARCHIVE_BYTES,
+    MAX_BATCH_FILES as STAMP_MAX_BATCH_FILES,
     MAX_EXCEL_BYTES as STAMP_MAX_EXCEL_BYTES,
     MAX_PDF_BYTES as STAMP_MAX_PDF_BYTES,
     FbaBoxContentsObz2StampCartonsError,
+    stamp_carton_numbers_batch,
     stamp_carton_numbers_on_labels,
 )
 from app.services.fba_box_contents_obz2_compare import (
@@ -494,6 +497,84 @@ async def stamp_obz2_carton_numbers_on_labels(
             "X-Fba-Box-Count": str(result.box_count),
             "X-Fba-Stamped-Count": str(result.stamped_count),
             "X-Fba-Shipment-Id": result.shipment_id,
+        },
+    )
+
+
+def _ascii_header(value: str) -> str:
+    cleaned = value.encode("ascii", "replace").decode("ascii")
+    return cleaned.replace('"', "'").replace("\r", " ").replace("\n", " ")
+
+
+def _header_list_item(value: str) -> str:
+    return _ascii_header(value).replace(",", " ").replace(":", " ").strip()
+
+
+@router.post("/fba-box-contents/stamp-obz2-carton-numbers-batch", response_model=None)
+@limiter.limit(RateLimits.FILE_UPLOAD)
+@handle_api_errors("stamp OBZ #2 Carton Numbers onto box labels (batch)")
+async def stamp_obz2_carton_numbers_on_labels_batch(
+    request: Request,
+    files: list[UploadFile] = File(
+        ..., description="Carton Numbers .xlsx + box label .pdf files, loose or in .zip archives"
+    ),
+    current_user=Depends(get_fba_box_contents_user),
+):
+    """Stamp every box label PDF from the Carton Numbers tab named for its shipment."""
+    _ = current_user
+    if not files:
+        raise HTTPException(status_code=400, detail="No files were uploaded.")
+    if len(files) > STAMP_MAX_BATCH_FILES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Upload at most {STAMP_MAX_BATCH_FILES} files at a time.",
+        )
+
+    uploads: list[tuple[str, bytes]] = []
+    for file in files:
+        name = file.filename or "upload"
+        lower = name.lower()
+        if lower.endswith(".zip"):
+            limit = STAMP_MAX_ARCHIVE_BYTES
+        elif lower.endswith(".pdf"):
+            limit = STAMP_MAX_PDF_BYTES
+        else:
+            limit = STAMP_MAX_EXCEL_BYTES
+        if file.size is not None and file.size > limit:
+            raise HTTPException(
+                status_code=400,
+                detail=f'"{name}" is too large (max {limit // (1024 * 1024)} MB).',
+            )
+        raw = await file.read()
+        if len(raw) > limit:
+            raise HTTPException(
+                status_code=400,
+                detail=f'"{name}" is too large (max {limit // (1024 * 1024)} MB).',
+            )
+        uploads.append((name, raw))
+
+    try:
+        result = stamp_carton_numbers_batch(uploads)
+    except FbaBoxContentsObz2StampCartonsError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    filename = _ascii_header(result.filename)
+    summary = ",".join(
+        f"{_header_list_item(item.shipment_id)}:{item.stamped_count}" for item in result.files
+    )
+    return Response(
+        content=result.file_bytes,
+        media_type=result.media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Fba-Filename": filename,
+            "X-Fba-Shipment-Count": str(len(result.files)),
+            "X-Fba-Box-Count": str(result.box_count),
+            "X-Fba-Stamped-Count": str(result.stamped_count),
+            "X-Fba-Shipment-Summary": summary,
+            "X-Fba-Unmatched-Sheets": ",".join(
+                _header_list_item(sheet) for sheet in result.unmatched_sheets
+            ),
         },
     )
 

@@ -7,13 +7,18 @@ Upload:
 
 Output: the same PDF with ``Carton#: <SSCC>`` drawn near the bottom of each page,
 matched by box number (Excel Box Number N → page tagged BN).
+
+Batch mode (``stamp_carton_numbers_batch``) takes any mix of workbooks, PDFs, and
+``.zip`` archives of them. Each PDF is matched to the workbook tab named after its
+shipment id and stamped exactly as above; several PDFs come back as one ``.zip``.
 """
 from __future__ import annotations
 
 import io
 import re
+import zipfile
 from dataclasses import dataclass
-from pathlib import PurePosixPath
+from pathlib import PurePosixPath, PureWindowsPath
 
 from openpyxl import load_workbook
 
@@ -22,6 +27,16 @@ from app.services.fba_carton_numbers import CARTON_LABEL, HEADER_BOX, HEADER_ORI
 MAX_EXCEL_BYTES = 15 * 1024 * 1024
 MAX_PDF_BYTES = 25 * 1024 * 1024
 MAX_PAGES = 600
+
+MAX_BATCH_FILES = 100
+MAX_ARCHIVE_BYTES = 100 * 1024 * 1024
+MAX_ARCHIVE_ENTRIES = 1000
+MAX_EXPANDED_BYTES = 300 * 1024 * 1024
+MAX_BATCH_PDFS = 200
+
+_EXCEL_SUFFIXES = (".xls", ".xlsx", ".xlsm")
+_PDF_SUFFIX = ".pdf"
+_ZIP_SUFFIX = ".zip"
 
 _STAMP_FONT = "helv"
 _STAMP_SIZE = 13.0
@@ -58,6 +73,32 @@ class StampCartonsResult:
     shipment_id: str
     box_count: int
     stamped_count: int
+
+
+@dataclass(frozen=True)
+class StampedLabelFile:
+    source_name: str
+    filename: str
+    shipment_id: str
+    box_count: int
+    stamped_count: int
+
+
+@dataclass(frozen=True)
+class StampCartonsBatchResult:
+    file_bytes: bytes
+    filename: str
+    media_type: str
+    files: tuple[StampedLabelFile, ...]
+    unmatched_sheets: tuple[str, ...]
+
+    @property
+    def box_count(self) -> int:
+        return sum(item.box_count for item in self.files)
+
+    @property
+    def stamped_count(self) -> int:
+        return sum(item.stamped_count for item in self.files)
 
 
 def stamped_filename(pdf_name: str) -> str:
@@ -240,8 +281,20 @@ def _pick_sheet(
     pdf_name: str,
 ) -> CartonSheet:
     page_shipments = {page.shipment_id for page in pages if page.shipment_id}
-    file_match = _FILENAME_SHIPMENT_RE.search(pdf_name or "")
+    file_match = _FILENAME_SHIPMENT_RE.search(_base_name(pdf_name or ""))
     file_shipment = file_match.group(1).upper() if file_match else None
+
+    if file_shipment and page_shipments and file_shipment not in {s.upper() for s in page_shipments}:
+        expected = ", ".join(sorted(page_shipments))
+        raise FbaBoxContentsObz2StampCartonsError(
+            f'"{pdf_name}" is named for {file_shipment}, but its labels are for {expected}. '
+            "Check that the right PDF was uploaded."
+        )
+    if len({s.upper() for s in page_shipments}) > 1:
+        raise FbaBoxContentsObz2StampCartonsError(
+            f'"{pdf_name}" has labels from more than one shipment. '
+            "Split it into one PDF per shipment."
+        )
 
     if len(sheets) == 1:
         sheet = sheets[0]
@@ -261,12 +314,8 @@ def _pick_sheet(
         candidates.append(file_shipment)
     if not candidates:
         raise FbaBoxContentsObz2StampCartonsError(
-            "The Carton Numbers workbook has multiple sheets, but the PDF has no "
-            "shipment id to pick one. Upload a single-shipment Carton Numbers file."
-        )
-    if len({c.upper() for c in page_shipments}) > 1:
-        raise FbaBoxContentsObz2StampCartonsError(
-            "The PDF has labels from more than one shipment. Split it into one PDF per shipment."
+            f'The Carton Numbers workbook has multiple sheets, but "{pdf_name}" has no '
+            "shipment id to pick one. Name the PDF with its FBA shipment id."
         )
 
     target = next(iter(page_shipments)).upper() if page_shipments else file_shipment
@@ -302,14 +351,12 @@ def _stamp_page(page, sscc: str) -> None:
         )
 
 
-def stamp_carton_numbers_on_labels(
-    carton_name: str,
-    carton_raw: bytes,
+def _stamp_pdf(
+    sheets: list[CartonSheet],
     pdf_name: str,
     pdf_raw: bytes,
-) -> StampCartonsResult:
-    """Match Excel box numbers to PDF B tags and stamp each page with its SSCC."""
-    sheets = parse_carton_numbers_workbook(carton_name, carton_raw)
+) -> tuple[bytes, CartonSheet, int]:
+    """Stamp one PDF from the matching sheet. Returns ``(pdf_bytes, sheet, page_count)``."""
     doc, pages = parse_label_pages(pdf_name, pdf_raw)
     try:
         sheet = _pick_sheet(sheets, pages, pdf_name)
@@ -318,7 +365,7 @@ def stamp_carton_numbers_on_labels(
         duplicates = sorted({n for n in found_boxes if found_boxes.count(n) > 1})
         if duplicates:
             raise FbaBoxContentsObz2StampCartonsError(
-                "The PDF has duplicate box tags: "
+                f'"{pdf_name}" has duplicate box tags: '
                 + ", ".join(f"B{n}" for n in duplicates)
                 + "."
             )
@@ -328,7 +375,7 @@ def stamp_carton_numbers_on_labels(
             raise FbaBoxContentsObz2StampCartonsError(
                 f'Carton Numbers sheet "{sheet.shipment_id}" is missing box '
                 + ", ".join(str(n) for n in missing_in_excel)
-                + f" (PDF has {len(pages)} page{'s' if len(pages) != 1 else ''})."
+                + f' ("{pdf_name}" has {len(pages)} page{"s" if len(pages) != 1 else ""}).'
             )
 
         extra_in_excel = sorted(n for n in sheet.boxes if n not in set(found_boxes))
@@ -338,7 +385,7 @@ def stamp_carton_numbers_on_labels(
                 + ", ".join(str(n) for n in extra_in_excel)
                 + " that "
                 + ("is" if len(extra_in_excel) == 1 else "are")
-                + " not on the PDF."
+                + f' not on "{pdf_name}".'
             )
 
         for page_info in pages:
@@ -348,10 +395,277 @@ def stamp_carton_numbers_on_labels(
     finally:
         doc.close()
 
+    return output, sheet, len(pages)
+
+
+def stamp_carton_numbers_on_labels(
+    carton_name: str,
+    carton_raw: bytes,
+    pdf_name: str,
+    pdf_raw: bytes,
+) -> StampCartonsResult:
+    """Match Excel box numbers to PDF B tags and stamp each page with its SSCC."""
+    sheets = parse_carton_numbers_workbook(carton_name, carton_raw)
+    output, sheet, page_count = _stamp_pdf(sheets, pdf_name, pdf_raw)
     return StampCartonsResult(
         pdf_bytes=output,
         filename=stamped_filename(pdf_name),
         shipment_id=sheet.shipment_id,
-        box_count=len(pages),
-        stamped_count=len(pages),
+        box_count=page_count,
+        stamped_count=page_count,
+    )
+
+
+# --- Batch: many PDFs + Carton Numbers workbook(s), loose or zipped -------------
+
+
+def _base_name(name: str) -> str:
+    cleaned = (name or "").replace("\x00", "")
+    return PureWindowsPath(PurePosixPath(cleaned).name).name
+
+
+def _is_junk_entry(path: str) -> bool:
+    parts = [part for part in re.split(r"[\\/]+", path) if part]
+    if not parts:
+        return True
+    if any(part == "__MACOSX" for part in parts):
+        return True
+    leaf = parts[-1]
+    return leaf.startswith(".") or leaf.startswith("~$")
+
+
+@dataclass(frozen=True)
+class _UploadItem:
+    label: str  # shown in messages, e.g. "Shipments.zip > FBA…-box labels.pdf"
+    name: str  # bare file name used for matching and output naming
+    raw: bytes
+
+
+def _kind(name: str) -> str | None:
+    lower = name.lower()
+    if lower.endswith(_EXCEL_SUFFIXES):
+        return "excel"
+    if lower.endswith(_PDF_SUFFIX):
+        return "pdf"
+    if lower.endswith(_ZIP_SUFFIX):
+        return "zip"
+    return None
+
+
+def _expand_zip(
+    archive_name: str,
+    content: bytes,
+    budget: list[int],
+    workbooks: list[_UploadItem],
+    pdfs: list[_UploadItem],
+) -> int:
+    """Append the archive's workbooks / PDFs. Returns how many other entries were skipped."""
+    if len(content) > MAX_ARCHIVE_BYTES:
+        raise FbaBoxContentsObz2StampCartonsError(
+            f'"{archive_name}" is too large (max {MAX_ARCHIVE_BYTES // (1024 * 1024)} MB per zip).'
+        )
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(content))
+    except zipfile.BadZipFile as exc:
+        raise FbaBoxContentsObz2StampCartonsError(
+            f'"{archive_name}" is not a valid zip file.'
+        ) from exc
+
+    skipped = 0
+    with archive:
+        infos = archive.infolist()
+        if len(infos) > MAX_ARCHIVE_ENTRIES:
+            raise FbaBoxContentsObz2StampCartonsError(
+                f'"{archive_name}" has too many files (max {MAX_ARCHIVE_ENTRIES}).'
+            )
+        for info in infos:
+            if info.is_dir() or _is_junk_entry(info.filename):
+                continue
+            leaf = _base_name(info.filename)
+            label = f"{archive_name} > {leaf}"
+            kind = _kind(leaf)
+            if kind == "zip":
+                raise FbaBoxContentsObz2StampCartonsError(
+                    f'"{label}" is a zip inside a zip. Unzip it and upload the files instead.'
+                )
+            if kind is None:
+                skipped += 1
+                continue
+            limit = MAX_EXCEL_BYTES if kind == "excel" else MAX_PDF_BYTES
+            if info.flag_bits & 0x1:
+                raise FbaBoxContentsObz2StampCartonsError(
+                    f'"{label}" is password protected. Remove the password and upload it again.'
+                )
+            if info.file_size > limit:
+                raise FbaBoxContentsObz2StampCartonsError(
+                    f'"{label}" is too large (max {limit // (1024 * 1024)} MB).'
+                )
+            with archive.open(info) as handle:
+                raw = handle.read(limit + 1)
+            if len(raw) > limit:
+                raise FbaBoxContentsObz2StampCartonsError(
+                    f'"{label}" is too large (max {limit // (1024 * 1024)} MB).'
+                )
+            budget[0] -= len(raw)
+            if budget[0] < 0:
+                raise FbaBoxContentsObz2StampCartonsError(
+                    "The uploaded zips expand to too much data. Upload fewer files."
+                )
+            if not raw:
+                raise FbaBoxContentsObz2StampCartonsError(f'"{label}" is empty.')
+            item = _UploadItem(label=label, name=leaf, raw=raw)
+            (workbooks if kind == "excel" else pdfs).append(item)
+    return skipped
+
+
+def _collect_uploads(
+    uploads: list[tuple[str, bytes]],
+) -> tuple[list[_UploadItem], list[_UploadItem]]:
+    if not uploads:
+        raise FbaBoxContentsObz2StampCartonsError("No files were uploaded.")
+    if len(uploads) > MAX_BATCH_FILES:
+        raise FbaBoxContentsObz2StampCartonsError(
+            f"Upload at most {MAX_BATCH_FILES} files at a time."
+        )
+
+    budget = [MAX_EXPANDED_BYTES]
+    workbooks: list[_UploadItem] = []
+    pdfs: list[_UploadItem] = []
+    for raw_name, raw in uploads:
+        name = _base_name(raw_name) or "upload"
+        if _is_junk_entry(name):
+            continue
+        kind = _kind(name)
+        if kind is None:
+            raise FbaBoxContentsObz2StampCartonsError(
+                f'"{name}" is not supported. Upload the Carton Numbers .xlsx, the box label '
+                ".pdf files, or a .zip of them."
+            )
+        if not raw:
+            raise FbaBoxContentsObz2StampCartonsError(f'"{name}" is empty.')
+        if kind == "zip":
+            _expand_zip(name, raw, budget, workbooks, pdfs)
+            continue
+        item = _UploadItem(label=name, name=name, raw=raw)
+        (workbooks if kind == "excel" else pdfs).append(item)
+
+    if not workbooks:
+        raise FbaBoxContentsObz2StampCartonsError(
+            "No Carton Numbers workbook was found. Include the Carton Numbers .xlsx."
+        )
+    if not pdfs:
+        raise FbaBoxContentsObz2StampCartonsError(
+            "No box label PDFs were found. Include the Amazon box labels .pdf files."
+        )
+    if len(pdfs) > MAX_BATCH_PDFS:
+        raise FbaBoxContentsObz2StampCartonsError(
+            f"Upload at most {MAX_BATCH_PDFS} box label PDFs at a time."
+        )
+    return workbooks, pdfs
+
+
+def _merge_sheets(workbooks: list[_UploadItem]) -> list[CartonSheet]:
+    sheets: list[CartonSheet] = []
+    owner: dict[str, str] = {}
+    for workbook in workbooks:
+        for sheet in parse_carton_numbers_workbook(workbook.label, workbook.raw):
+            key = sheet.shipment_id.upper()
+            if key in owner:
+                raise FbaBoxContentsObz2StampCartonsError(
+                    f'Shipment "{sheet.shipment_id}" is in both "{owner[key]}" and '
+                    f'"{workbook.label}". Upload only one Carton Numbers file per shipment.'
+                )
+            owner[key] = workbook.label
+            sheets.append(sheet)
+    return sheets
+
+
+def _unique_name(name: str, used: set[str]) -> str:
+    if name.lower() not in used:
+        used.add(name.lower())
+        return name
+    stem = PurePosixPath(name).stem
+    suffix = PurePosixPath(name).suffix
+    counter = 2
+    while True:
+        candidate = f"{stem} ({counter}){suffix}"
+        if candidate.lower() not in used:
+            used.add(candidate.lower())
+            return candidate
+        counter += 1
+
+
+def _batch_zip_filename(uploads: list[tuple[str, bytes]]) -> str:
+    zips = [_base_name(name) for name, _ in uploads if _kind(_base_name(name)) == "zip"]
+    if len(zips) == 1:
+        stem = PurePosixPath(zips[0]).stem
+        stem = re.sub(r'[\\/:*?"<>|\r\n]+', "_", stem).strip() or "box labels"
+        stem = re.sub(r"(?i)[-_]?stamped$", "", stem).strip("_- ") or "box labels"
+        return f"{stem}-stamped.zip"
+    return "box labels-stamped.zip"
+
+
+def stamp_carton_numbers_batch(
+    uploads: list[tuple[str, bytes]],
+) -> StampCartonsBatchResult:
+    """Stamp every uploaded box label PDF from the Carton Numbers tab for its shipment.
+
+    ``uploads`` may mix Carton Numbers workbooks, box label PDFs, and ``.zip`` archives
+    of them. All PDFs must stamp cleanly or nothing is returned. One PDF comes back as
+    a PDF; several come back as a ``.zip`` of stamped PDFs.
+    """
+    workbooks, pdfs = _collect_uploads(uploads)
+    sheets = _merge_sheets(workbooks)
+
+    stamped: list[tuple[StampedLabelFile, bytes]] = []
+    sheet_source: dict[str, str] = {}
+    used_names: set[str] = set()
+    for pdf in pdfs:
+        output, sheet, page_count = _stamp_pdf(sheets, pdf.name, pdf.raw)
+        key = sheet.shipment_id.upper()
+        if key in sheet_source:
+            raise FbaBoxContentsObz2StampCartonsError(
+                f'"{sheet_source[key]}" and "{pdf.label}" are both labels for '
+                f'{sheet.shipment_id}. Upload each shipment\'s box labels only once.'
+            )
+        sheet_source[key] = pdf.label
+        filename = _unique_name(stamped_filename(pdf.name), used_names)
+        stamped.append(
+            (
+                StampedLabelFile(
+                    source_name=pdf.label,
+                    filename=filename,
+                    shipment_id=sheet.shipment_id,
+                    box_count=page_count,
+                    stamped_count=page_count,
+                ),
+                output,
+            )
+        )
+
+    unmatched = tuple(
+        sheet.shipment_id for sheet in sheets if sheet.shipment_id.upper() not in sheet_source
+    )
+    files = tuple(item for item, _ in stamped)
+
+    if len(stamped) == 1:
+        item, output = stamped[0]
+        return StampCartonsBatchResult(
+            file_bytes=output,
+            filename=item.filename,
+            media_type="application/pdf",
+            files=files,
+            unmatched_sheets=unmatched,
+        )
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for item, output in stamped:
+            archive.writestr(item.filename, output)
+    return StampCartonsBatchResult(
+        file_bytes=buffer.getvalue(),
+        filename=_batch_zip_filename(uploads),
+        media_type="application/zip",
+        files=files,
+        unmatched_sheets=unmatched,
     )
