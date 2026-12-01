@@ -21,6 +21,7 @@ import { canAccessOldSkus } from '../../lib/oldSkusAccess'
 import { canAccessBcTools } from '../../lib/bcToolsAccess'
 import { canAccessLabelFormatChecker } from '../../lib/labelFormatCheckerAccess'
 import { canAccessLtlLabelFormatChecker } from '../../lib/ltlLabelFormatCheckerAccess'
+import { canAccessStampCartonNumbers } from '../../lib/stampCartonNumbersAccess'
 import { canAccessShipmentManager } from '../../lib/shipmentManagerAccess'
 import { canAccessFbaOrderChecker } from '../../lib/fbaOrderCheckerAccess'
 import { canAccessFreightClassCalculator } from '../../lib/freightClassAccess'
@@ -164,6 +165,11 @@ const Icons = {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm9 3h3m3 0h.01M13 20h7" />
     </svg>
   ),
+  stampCartonNumbers: (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 3h7l5 5v13a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1zm7 0v5h5M9 14h6m-6 3h4" />
+    </svg>
+  ),
   fbaShipmentLibrary: (
     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7h16M4 12h16M4 17h10" />
@@ -270,6 +276,10 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
   const accountEmail = userInfo?.email || authUser?.email
   const canUseLabelFormatChecker = canAccessLabelFormatChecker(accountEmail)
   const canUseLtlLabelFormatChecker = canAccessLtlLabelFormatChecker(
+    accountEmail,
+    isSuperadmin,
+  )
+  const canUseStampCartonNumbers = canAccessStampCartonNumbers(
     accountEmail,
     isSuperadmin,
   )
@@ -398,6 +408,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
       '/ltl-label-format-checker': Icons.ltlLabelFormatChecker,
       '/dimensioner': Icons.dimensioner,
       '/fba-box-contents': Icons.fbaBoxContents,
+      '/stamp-carton-numbers': Icons.stampCartonNumbers,
       '/product-catalog-formatter': Icons.productCatalog,
       '/obz-smw-fba-inv': Icons.obzSmwFbaInv,
       '/ns-tool': Icons.nsTool,
@@ -1182,7 +1193,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
           )}
         </div>
 
-        {(canUseBcTools || canUseShipmentManager || canUseNsTool) && (
+        {(canUseBcTools || canUseShipmentManager || canUseNsTool || canUseStampCartonNumbers) && (
           <>
             <div className="my-3 border-t border-gray-300/80" role="separator" aria-hidden="true" />
 
@@ -1195,6 +1206,14 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
                   label="FBA Box Contents"
                   icon={Icons.fbaBoxContents}
                   id="fba-box-contents"
+                />
+              )}
+              {canUseStampCartonNumbers && (
+                <ToolLink
+                  to="/stamp-carton-numbers"
+                  label="Stamp Carton Numbers"
+                  icon={Icons.stampCartonNumbers}
+                  id="stamp-carton-numbers"
                 />
               )}
               {canUseBcTools && (

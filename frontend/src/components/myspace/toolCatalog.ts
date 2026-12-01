@@ -27,6 +27,7 @@ export const BOOKMARKABLE_TOOLS: BookmarkableTool[] = [
   { path: '/label-station', label: 'Label Station', group: 'Tools' },
   { path: '/label-station-2', label: 'Label Station II', group: 'Tools' },
   { path: '/fba-box-contents', label: 'FBA Box Contents', group: 'BC Tools' },
+  { path: '/stamp-carton-numbers', label: 'Stamp Carton Numbers', group: 'BC Tools' },
   { path: '/fba-shipment-library', label: 'FBA Order Checker', group: 'BC Tools' },
   { path: '/product-catalog-formatter', label: 'Product Catalog Formatter', group: 'BC Tools' },
   { path: '/obz-smw-fba-inv', label: 'OBZ / SMW FBA INV', group: 'BC Tools' },

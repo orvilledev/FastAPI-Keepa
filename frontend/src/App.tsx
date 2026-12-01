@@ -68,6 +68,7 @@ const LtlLabelFormatChecker = lazy(() => import('./components/tools/LtlLabelForm
 const NsTool = lazy(() => import('./components/tools/NsTool'))
 const FnskuBoxPivot = lazy(() => import('./components/tools/FnskuBoxPivot'))
 const FbaBoxContents = lazy(() => import('./components/tools/FbaBoxContents'))
+const StampCartonNumbers = lazy(() => import('./components/tools/StampCartonNumbers'))
 const FbaShipmentLibrary = lazy(() => import('./components/tools/FbaShipmentLibrary'))
 const DnkAllInventory = lazy(() => import('./components/tools/DnkAllInventory'))
 const ShipmentManager = lazy(() => import('./components/tools/ShipmentManager'))
@@ -516,6 +517,14 @@ function AppRoutes() {
             element={
               <ProtectedRoute requireFbaBoxContentsAccess={true}>
                 <FbaBoxContents />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="stamp-carton-numbers"
+            element={
+              <ProtectedRoute requireStampCartonNumbersAccess={true}>
+                <StampCartonNumbers />
               </ProtectedRoute>
             }
           />

@@ -8,6 +8,7 @@ import { canAccessOldSkus } from '../../lib/oldSkusAccess'
 import { canAccessBcTools } from '../../lib/bcToolsAccess'
 import { canAccessLabelFormatChecker } from '../../lib/labelFormatCheckerAccess'
 import { canAccessLtlLabelFormatChecker } from '../../lib/ltlLabelFormatCheckerAccess'
+import { canAccessStampCartonNumbers } from '../../lib/stampCartonNumbersAccess'
 import { canAccessShipmentManager } from '../../lib/shipmentManagerAccess'
 import { canAccessFbaOrderChecker } from '../../lib/fbaOrderCheckerAccess'
 import { canAccessFreightClassCalculator } from '../../lib/freightClassAccess'
@@ -43,6 +44,7 @@ function buildSearchItems(
   showObzSmwFbaInv: boolean,
   showLabelFormatChecker: boolean,
   showLtlLabelFormatChecker: boolean,
+  showStampCartonNumbers: boolean,
 ): SearchItem[] {
   if (isWarehouseOnly) {
     const warehouseItems: SearchItem[] = [
@@ -188,6 +190,13 @@ function buildSearchItems(
       items.push({ label: 'OBZ / SMW FBA INV', path: '/obz-smw-fba-inv', section: 'BC Tools' })
     }
   }
+  if (showStampCartonNumbers) {
+    items.push({
+      label: 'Stamp Carton Numbers',
+      path: '/stamp-carton-numbers',
+      section: 'BC Tools',
+    })
+  }
   if (showNsTool) {
     items.push({ label: 'NS Tool', path: '/ns-tool', section: 'BC Tools' })
   }
@@ -260,6 +269,10 @@ export default function NavbarSearch() {
     accountEmail,
     isSuperadmin,
   )
+  const showStampCartonNumbers = canAccessStampCartonNumbers(
+    accountEmail,
+    isSuperadmin,
+  )
 
   const searchItems = useMemo(
     () =>
@@ -282,8 +295,9 @@ export default function NavbarSearch() {
         showObzSmwFbaInv,
         showLabelFormatChecker,
         showLtlLabelFormatChecker,
+        showStampCartonNumbers,
       ),
-    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showFnskuLabels, showLabelCenter, showNsTool, showSessionAudit, showObzSmwFbaInv, showLabelFormatChecker, showLtlLabelFormatChecker],
+    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showFnskuLabels, showLabelCenter, showNsTool, showSessionAudit, showObzSmwFbaInv, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers],
   )
 
   const results = useMemo(() => {

@@ -10,6 +10,7 @@ import { canAccessNsTool } from '../../lib/nsToolAccess'
 import { canAccessObzSmwFbaInv } from '../../lib/obzSmwFbaInvAccess'
 import { canAccessLabelFormatChecker } from '../../lib/labelFormatCheckerAccess'
 import { canAccessLtlLabelFormatChecker } from '../../lib/ltlLabelFormatCheckerAccess'
+import { canAccessStampCartonNumbers } from '../../lib/stampCartonNumbersAccess'
 import { canAccessTeamChat } from '../../lib/teamChatAccess'
 import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
 import { useUser } from '../../contexts/UserContext'
@@ -90,6 +91,10 @@ export default function MySpacePage() {
     accountEmail,
     isSuperadmin,
   )
+  const stampCartonNumbersAvailable = canAccessStampCartonNumbers(
+    accountEmail,
+    isSuperadmin,
+  )
   const teamChatAvailable = canAccessTeamChat(accountEmail, isSuperadmin)
   const sessionAuditAvailable = canAccessSessionAudit(accountEmail, isSuperadmin)
   const {
@@ -149,6 +154,7 @@ export default function MySpacePage() {
         (t.path !== '/obz-smw-fba-inv' || obzSmwFbaInvAvailable) &&
         (t.path !== '/label-format-checker' || labelFormatCheckerAvailable) &&
         (t.path !== '/ltl-label-format-checker' || ltlLabelFormatCheckerAvailable) &&
+        (t.path !== '/stamp-carton-numbers' || stampCartonNumbersAvailable) &&
         (t.path !== '/chat' || teamChatAvailable) &&
         (t.path !== '/admin/users' || isSuperadmin) &&
         (t.path !== '/admin/live-sessions' || sessionAuditAvailable) &&
@@ -165,6 +171,7 @@ export default function MySpacePage() {
     obzSmwFbaInvAvailable,
     labelFormatCheckerAvailable,
     ltlLabelFormatCheckerAvailable,
+    stampCartonNumbersAvailable,
     teamChatAvailable,
     sessionAuditAvailable,
     isSuperadmin,
