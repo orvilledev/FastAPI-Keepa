@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
-import { KEEPA_COLUMNS, formatBytes, uploaderInitials } from '../../lib/keepaUploadPopup'
+import { KEEPA_COLUMNS, formatBytes, uploaderGreeting, uploaderInitials } from '../../lib/keepaUploadPopup'
 
 export type KeepaUploadSuccessDetails = {
   vendor: string
@@ -178,7 +178,10 @@ export default function KeepaUploadSuccessModal({ details, onClose }: Props) {
             </svg>
           </div>
 
-          <h2 id="kus-title" className="kus-rise relative mt-5 text-2xl font-extrabold tracking-tight text-white drop-shadow-sm">
+          <p className="kus-rise relative mt-5 text-lg font-bold text-white/95 drop-shadow-sm">
+            {uploaderGreeting(details.uploaderName)}
+          </p>
+          <h2 id="kus-title" className="kus-rise relative mt-0.5 text-2xl font-extrabold tracking-tight text-white drop-shadow-sm">
             Woohoo! Keepa report uploaded
           </h2>
           <p id="kus-desc" className="kus-rise kus-rise-2 relative mt-1.5 text-sm font-medium text-white/90">

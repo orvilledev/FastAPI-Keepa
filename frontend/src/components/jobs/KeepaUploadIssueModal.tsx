@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { describeKeepaUploadIssue, formatBytes, uploaderInitials } from '../../lib/keepaUploadPopup'
+import { describeKeepaUploadIssue, formatBytes, uploaderGreeting, uploaderInitials } from '../../lib/keepaUploadPopup'
 
 export type KeepaUploadIssueDetails = {
   vendor: string
@@ -86,7 +86,10 @@ export default function KeepaUploadIssueModal({ details, onClose, onChooseAnothe
             </div>
           </div>
 
-          <h2 id="kui-title" className="kui-rise relative mt-5 text-2xl font-extrabold tracking-tight text-white drop-shadow-sm">
+          <p className="kui-rise relative mt-5 text-lg font-bold text-white/95 drop-shadow-sm">
+            {uploaderGreeting(details.uploaderName)}
+          </p>
+          <h2 id="kui-title" className="kui-rise relative mt-0.5 text-2xl font-extrabold tracking-tight text-white drop-shadow-sm">
             Oops! This report needs a fix
           </h2>
           <p id="kui-desc" className="kui-rise kui-rise-2 relative mt-1.5 text-sm font-medium text-white/90">

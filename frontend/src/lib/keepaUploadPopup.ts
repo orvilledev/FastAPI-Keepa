@@ -22,6 +22,12 @@ export function uploaderInitials(name: string): string {
   return letters.toUpperCase()
 }
 
+export function uploaderGreeting(name: string): string {
+  const first = (name || '').trim().split(/[\s._-]+/).filter(Boolean)[0]
+  if (!first || first.toLowerCase() === 'user') return 'Hey there!'
+  return `Hey ${first.charAt(0).toUpperCase()}${first.slice(1)}!`
+}
+
 export type KeepaUploadIssueSummary = {
   title: string
   explanation: string
