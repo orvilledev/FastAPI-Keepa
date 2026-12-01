@@ -1,4 +1,4 @@
-"""FBA Box Contents API — Tool #1, Tool #2, OBZ, OBZ #2, and DNK converters."""
+"""FBA Box Contents API — Tool #1, Tool #2, OBZ, OBZ #2, DNK, and carton label stamping."""
 import logging
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
@@ -48,6 +48,12 @@ from app.services.fba_box_contents_obz2 import (
 )
 from app.services.fba_box_contents_obz2_carton_numbers import (
     generate_obz2_carton_numbers,
+)
+from app.services.fba_box_contents_obz2_stamp_cartons import (
+    MAX_EXCEL_BYTES as STAMP_MAX_EXCEL_BYTES,
+    MAX_PDF_BYTES as STAMP_MAX_PDF_BYTES,
+    FbaBoxContentsObz2StampCartonsError,
+    stamp_carton_numbers_on_labels,
 )
 from app.services.fba_box_contents_obz2_compare import (
     FbaBoxContentsObz2CompareError,
@@ -421,6 +427,73 @@ async def generate_obz2_carton_numbers_file(
             "X-Fba-Shipment-Count": str(result.shipment_count),
             "X-Fba-Skipped-Count": str(result.skipped_count),
             "X-Fba-Shipment-Summary": _carton_numbers_summary(result.shipments),
+        },
+    )
+
+
+@router.post("/fba-box-contents/stamp-obz2-carton-numbers", response_model=None)
+@limiter.limit(RateLimits.FILE_UPLOAD)
+@handle_api_errors("stamp OBZ #2 Carton Numbers onto box labels")
+async def stamp_obz2_carton_numbers_on_labels(
+    request: Request,
+    carton_file: UploadFile = File(..., description="Carton Numbers.xlsx"),
+    labels_file: UploadFile = File(..., description="Amazon LTL box labels.pdf"),
+    current_user=Depends(get_fba_box_contents_user),
+):
+    """OBZ Tool #2 — stamp Carton#: SSCC onto each Amazon box label page by B number."""
+    _ = current_user
+
+    carton_name = carton_file.filename or "Carton Numbers.xlsx"
+    labels_name = labels_file.filename or "labels.pdf"
+
+    if carton_file.size is not None and carton_file.size > STAMP_MAX_EXCEL_BYTES:
+        raise HTTPException(
+            status_code=400,
+            detail=f'"{carton_name}" is too large (max {STAMP_MAX_EXCEL_BYTES // (1024 * 1024)} MB).',
+        )
+    if labels_file.size is not None and labels_file.size > STAMP_MAX_PDF_BYTES:
+        raise HTTPException(
+            status_code=400,
+            detail=f'"{labels_name}" is too large (max {STAMP_MAX_PDF_BYTES // (1024 * 1024)} MB).',
+        )
+
+    carton_raw = await carton_file.read()
+    if not carton_raw:
+        raise HTTPException(status_code=400, detail=f'"{carton_name}" is empty.')
+    if len(carton_raw) > STAMP_MAX_EXCEL_BYTES:
+        raise HTTPException(
+            status_code=400,
+            detail=f'"{carton_name}" is too large (max {STAMP_MAX_EXCEL_BYTES // (1024 * 1024)} MB).',
+        )
+
+    labels_raw = await labels_file.read()
+    if not labels_raw:
+        raise HTTPException(status_code=400, detail=f'"{labels_name}" is empty.')
+    if len(labels_raw) > STAMP_MAX_PDF_BYTES:
+        raise HTTPException(
+            status_code=400,
+            detail=f'"{labels_name}" is too large (max {STAMP_MAX_PDF_BYTES // (1024 * 1024)} MB).',
+        )
+
+    try:
+        result = stamp_carton_numbers_on_labels(
+            carton_name,
+            carton_raw,
+            labels_name,
+            labels_raw,
+        )
+    except FbaBoxContentsObz2StampCartonsError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return Response(
+        content=result.pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{result.filename}"',
+            "X-Fba-Filename": result.filename,
+            "X-Fba-Box-Count": str(result.box_count),
+            "X-Fba-Stamped-Count": str(result.stamped_count),
+            "X-Fba-Shipment-Id": result.shipment_id,
         },
     )
 

@@ -2296,6 +2296,47 @@ export const fbaBoxContentsApi = {
       '/api/v1/fba-box-contents/generate-obz2-carton-numbers',
     ),
 
+  /** OBZ Tool #2 — stamp Carton Numbers.xlsx onto an Amazon LTL box labels PDF. */
+  stampObz2CartonNumbers: async (
+    cartonFile: File,
+    labelsFile: File,
+  ): Promise<{
+    blob: Blob
+    filename: string
+    boxCount: number
+    stampedCount: number
+    shipmentId: string
+  }> => {
+    const form = new FormData()
+    form.append('carton_file', cartonFile)
+    form.append('labels_file', labelsFile)
+    try {
+      const response = await api.post<Blob>(
+        '/api/v1/fba-box-contents/stamp-obz2-carton-numbers',
+        form,
+        { responseType: 'blob', timeout: 180_000 },
+      )
+      const headers = response.headers || {}
+      const filenameHeader = headers['x-fba-filename']
+      const disposition = headers['content-disposition'] as string | undefined
+      let filename =
+        (typeof filenameHeader === 'string' && filenameHeader.trim()) || 'labels-stamped.pdf'
+      if ((!filenameHeader || !String(filenameHeader).trim()) && disposition) {
+        const match = /filename="?([^";]+)"?/i.exec(disposition)
+        if (match?.[1]) filename = match[1]
+      }
+      return {
+        blob: response.data,
+        filename,
+        boxCount: Number(headers['x-fba-box-count'] || 0),
+        stampedCount: Number(headers['x-fba-stamped-count'] || 0),
+        shipmentId: String(headers['x-fba-shipment-id'] || ''),
+      }
+    } catch (err: unknown) {
+      return readBlobError(err)
+    }
+  },
+
   compareTool2: async (
     outputFile: File,
     manifestFile: File,

@@ -179,6 +179,12 @@ def test_handler_logged_routes_are_not_double_logged(method, path):
             "fba_box_contents.generate_obz2_carton_numbers",
             "tool",
         ),
+        (
+            "POST",
+            "/api/v1/fba-box-contents/stamp-obz2-carton-numbers",
+            "fba_box_contents.stamp_obz2_carton_numbers",
+            "tool",
+        ),
         ("POST", "/api/v1/fba-box-contents/generate-dnk", "fba_box_contents.generate_dnk", "tool"),
         ("POST", "/api/v1/warehouse-products/check-skus", "warehouse.check_skus", "tool"),
         ("POST", "/api/v1/auth/users/abc/approve", "admin.user_approve", "admin"),
