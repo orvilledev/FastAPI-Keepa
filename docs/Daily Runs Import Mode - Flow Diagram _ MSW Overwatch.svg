@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="736" height="1180" viewBox="0 0 736 1180">
+  <rect width="736" height="1180" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#111827"/>
+    </marker>
+  </defs>
+  <text x="368" y="28" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="700" fill="#111827">Daily Runs  Import Mode</text>
+  <text x="368" y="50" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#6b7280">Uploaded Keepa file · Scope: Manage UPCs · Compare: MAP</text>
+
+  <rect x="218" y="70" width="300" height="56" rx="8" fill="#f9fafb" stroke="#111827" stroke-width="1.5"/>
+  <rect x="218" y="70" width="6" height="56" fill="#2563eb"/>
+  <text x="368" y="94" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#111827">1 · Vendor Daily Run</text>
+  <text x="368" y="112" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#6b7280">Import Mode selected</text>
+  <line x1="368" y1="126" x2="368" y2="150" stroke="#111827" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="198" y="150" width="340" height="56" rx="8" fill="#f9fafb" stroke="#111827" stroke-width="1.5"/>
+  <rect x="198" y="150" width="6" height="56" fill="#2563eb"/>
+  <text x="368" y="174" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#111827">2 · Schedule or Trigger Import</text>
+  <text x="368" y="192" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#6b7280">Run Now starts same path</text>
+  <line x1="368" y1="206" x2="368" y2="230" stroke="#111827" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="168" y="230" width="400" height="56" rx="8" fill="#f9fafb" stroke="#111827" stroke-width="1.5"/>
+  <rect x="168" y="230" width="6" height="56" fill="#2563eb"/>
+  <text x="368" y="254" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#111827">3 · Latest uploaded Keepa report</text>
+  <text x="368" y="272" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#6b7280">scheduler_uploaded_reports</text>
+  <line x1="368" y1="286" x2="368" y2="310" stroke="#111827" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <polygon points="368,310 468,350 368,390 268,350" fill="#fff7ed" stroke="#111827" stroke-width="1.5"/>
+  <text x="368" y="346" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#111827">Parse ready?</text>
+  <text x="368" y="362" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#6b7280">completed</text>
+  <line x1="268" y1="350" x2="120" y2="350" stroke="#111827" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="194" y="342" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#6b7280">no</text>
+  <rect x="24" y="322" width="96" height="56" rx="8" fill="#fef2f2" stroke="#111827" stroke-width="1.5"/>
+  <text x="72" y="346" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#111827">Wait / skip</text>
+  <text x="72" y="362" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#6b7280">or fail job</text>
+  <line x1="368" y1="390" x2="368" y2="414" stroke="#111827" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="384" y="406" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#6b7280">yes</text>
+
+  <rect x="178" y="414" width="380" height="56" rx="8" fill="#f9fafb" stroke="#111827" stroke-width="1.5"/>
+  <rect x="178" y="414" width="6" height="56" fill="#2563eb"/>
+  <text x="368" y="438" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#111827">4 · Normalize rows · col H price</text>
+  <text x="368" y="456" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#6b7280">A UPC · F seller · H price</text>
+  <line x1="368" y1="470" x2="368" y2="494" stroke="#111827" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="178" y="494" width="380" height="56" rx="8" fill="#f9fafb" stroke="#111827" stroke-width="1.5"/>
+  <rect x="178" y="494" width="6" height="56" fill="#2563eb"/>
+  <text x="368" y="518" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#111827">5 · Scope = Manage UPCs</text>
+  <text x="368" y="536" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#6b7280">File is comparison only</text>
+  <line x1="368" y1="550" x2="368" y2="574" stroke="#111827" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="198" y="574" width="340" height="56" rx="8" fill="#f9fafb" stroke="#111827" stroke-width="1.5"/>
+  <rect x="198" y="574" width="6" height="56" fill="#2563eb"/>
+  <text x="368" y="598" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#111827">6 · Load Manage MAP</text>
+  <text x="368" y="616" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#6b7280">Per vendor UPC MAP</text>
+  <line x1="368" y1="630" x2="368" y2="654" stroke="#111827" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <polygon points="368,654 488,702 368,750 248,702" fill="#fff7ed" stroke="#111827" stroke-width="1.5"/>
+  <text x="368" y="698" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#111827">UPC overlap?</text>
+  <text x="368" y="714" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#6b7280">file ) Manage UPCs</text>
+  <line x1="248" y1="702" x2="120" y2="702" stroke="#111827" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="184" y="694" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#6b7280">no</text>
+  <rect x="16" y="674" width="104" height="56" rx="8" fill="#fef2f2" stroke="#111827" stroke-width="1.5"/>
+  <text x="68" y="698" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#111827">Fail job</text>
+  <text x="68" y="714" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#6b7280">no overlap</text>
+  <line x1="368" y1="750" x2="368" y2="774" stroke="#111827" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="384" y="766" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#6b7280">yes</text>
+
+  <rect x="168" y="774" width="400" height="56" rx="8" fill="#f9fafb" stroke="#111827" stroke-width="1.5"/>
+  <rect x="168" y="774" width="6" height="56" fill="#2563eb"/>
+  <text x="368" y="798" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#111827">7 · Compare price to MAP</text>
+  <text x="368" y="816" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#6b7280">First candidate below MAP</text>
+  <line x1="368" y1="830" x2="368" y2="854" stroke="#111827" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <polygon points="368,854 468,894 368,934 268,894" fill="#fff7ed" stroke="#111827" stroke-width="1.5"/>
+  <text x="368" y="890" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#111827">Below MAP?</text>
+  <text x="368" y="906" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#6b7280">off-price hit</text>
+  <line x1="268" y1="894" x2="132" y2="894" stroke="#111827" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="200" y="886" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#6b7280">no</text>
+  <rect x="24" y="866" width="108" height="56" rx="8" fill="#f9fafb" stroke="#111827" stroke-width="1.5"/>
+  <text x="78" y="890" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#111827">No alert</text>
+  <text x="78" y="906" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#6b7280">keep payload</text>
+  <path d="M78 922 V954 H368" stroke="#111827" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+  <line x1="368" y1="934" x2="368" y2="958" stroke="#111827" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="384" y="950" text-anchor="start" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#6b7280">yes</text>
+
+  <rect x="198" y="958" width="340" height="56" rx="8" fill="#f0fdf4" stroke="#111827" stroke-width="1.5"/>
+  <rect x="198" y="958" width="6" height="56" fill="#16a34a"/>
+  <text x="368" y="982" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#111827">8 · Write price_alerts</text>
+  <text x="368" y="1000" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#6b7280">Synthetic Keepa payload</text>
+  <line x1="368" y1="1014" x2="368" y2="1038" stroke="#111827" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="168" y="1038" width="400" height="56" rx="8" fill="#f0fdf4" stroke="#111827" stroke-width="1.5"/>
+  <rect x="168" y="1038" width="6" height="56" fill="#16a34a"/>
+  <text x="368" y="1062" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#111827">9 · Excel report + email</text>
+  <text x="368" y="1080" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#6b7280">Once per job id</text>
+  <line x1="368" y1="1094" x2="368" y2="1118" stroke="#111827" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="178" y="1118" width="380" height="40" rx="8" fill="#f9fafb" stroke="#111827" stroke-width="1.5"/>
+  <rect x="178" y="1118" width="6" height="40" fill="#2563eb"/>
+  <text x="368" y="1143" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#111827">10 · Refresh Off-Price Analytics</text>
+</svg>

@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Team Chat chathead — actual layout</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+        background:
+          radial-gradient(1200px 600px at 10% -10%, #eef6e4 0%, transparent 55%),
+          linear-gradient(180deg, #f7f7f5 0%, #ecece8 100%);
+        color: #404040;
+      }
+      .app-shell {
+        min-height: 100vh;
+        padding: 28px 32px;
+      }
+      .label {
+        font-size: 13px;
+        color: #6b7280;
+        margin-bottom: 16px;
+      }
+      .fake-page {
+        max-width: 920px;
+        height: 420px;
+        border-radius: 24px;
+        background: #fff;
+        border: 1px solid #e5e7eb;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+        padding: 24px;
+      }
+      .fake-title {
+        font-size: 20px;
+        font-weight: 700;
+        color: #404040;
+        margin: 0 0 8px;
+      }
+      .fake-line {
+        height: 10px;
+        border-radius: 999px;
+        background: #f3f4f6;
+        margin: 10px 0;
+      }
+
+      /* Exact chathead layout from TeamChatMessagePopups.tsx */
+      @keyframes chatheadIn {
+        0% { opacity: 0; transform: translate3d(18px, 12px, 0) scale(0.92); }
+        100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+      }
+      @keyframes chatheadPulse {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(129, 184, 29, 0.45); }
+        70% { box-shadow: 0 0 0 10px rgba(129, 184, 29, 0); }
+      }
+      .chathead-toast { animation: chatheadIn 0.38s cubic-bezier(0.22, 1, 0.36, 1); }
+      .chathead-avatar-ring { animation: chatheadPulse 1.8s ease-out 1; }
+
+      .toast-stack {
+        pointer-events: none;
+        position: fixed;
+        bottom: 1.25rem;
+        right: 1.25rem;
+        z-index: 70;
+        display: flex;
+        width: min(calc(100vw - 1.5rem), 21rem);
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 0.75rem;
+      }
+      .toast-item {
+        pointer-events: auto;
+        position: relative;
+        width: 100%;
+      }
+      .toast-btn {
+        display: flex;
+        width: 100%;
+        align-items: flex-end;
+        gap: 0.75rem;
+        text-align: left;
+        border: 0;
+        background: transparent;
+        padding: 0;
+        cursor: pointer;
+        font: inherit;
+      }
+      .avatar-wrap {
+        position: relative;
+        flex-shrink: 0;
+        align-self: flex-end;
+        padding-bottom: 0.125rem;
+      }
+      .avatar {
+        display: flex;
+        height: 3.5rem;
+        width: 3.5rem;
+        align-items: center;
+        justify-content: center;
+        border-radius: 9999px;
+        font-size: 1rem;
+        font-weight: 700;
+        color: #fff;
+        background: #0284c7; /* bg-sky-600 — Paolo-like */
+        box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+        ring: 3px;
+        outline: 3px solid #fff;
+      }
+      .dot {
+        position: absolute;
+        bottom: -0.125rem;
+        right: -0.125rem;
+        height: 0.875rem;
+        width: 0.875rem;
+        border-radius: 9999px;
+        background: #81B81D;
+        outline: 2px solid #fff;
+      }
+      .bubble {
+        position: relative;
+        min-width: 0;
+        flex: 1;
+        border-radius: 1.35rem;
+        border-bottom-left-radius: 0.375rem;
+        background: #fff;
+        padding: 0.75rem 0.875rem;
+        box-shadow: 0 12px 40px rgba(15,23,42,0.16);
+        outline: 1px solid rgba(0,0,0,0.06);
+      }
+      .tail {
+        position: absolute;
+        left: -0.375rem;
+        bottom: 0.75rem;
+        height: 0.75rem;
+        width: 0.75rem;
+        transform: rotate(45deg);
+        background: #fff;
+        box-shadow: -2px 2px 2px rgba(15,23,42,0.04);
+        outline: 1px solid rgba(0,0,0,0.04);
+      }
+      .row {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+      .name {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+        color: #2f2f2f;
+      }
+      .sub {
+        display: block;
+        margin-top: 0.125rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 11px;
+        font-weight: 500;
+        color: #9ca3af;
+      }
+      .badge {
+        margin-top: 0.125rem;
+        flex-shrink: 0;
+        border-radius: 9999px;
+        background: rgba(129, 184, 29, 0.15);
+        padding: 0.125rem 0.5rem;
+        font-size: 10px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #5a8a12;
+      }
+      .message {
+        display: block;
+        margin-top: 0.5rem;
+        border-radius: 1rem;
+        border-top-left-radius: 0.375rem;
+        background: #f3f4f6;
+        padding: 0.5rem 0.75rem;
+        font-size: 13px;
+        line-height: 1.375;
+        color: #404040;
+      }
+      .dismiss {
+        position: absolute;
+        right: -0.375rem;
+        top: -0.375rem;
+        display: flex;
+        height: 1.5rem;
+        width: 1.5rem;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        border-radius: 9999px;
+        background: #404040;
+        color: #fff;
+        font-size: 14px;
+        line-height: 1;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.15);
+        cursor: pointer;
+      }
+
+      .avatar-2 { background: #059669; } /* emerald */
+      .avatar-3 { background: #d97706; } /* amber */
+    </style>
+  </head>
+  <body>
+    <div class="app-shell">
+      <p class="label">Actual Team Chat chathead layout (same structure &amp; sizes as production)</p>
+      <div class="fake-page">
+        <h1 class="fake-title">Dashboard</h1>
+        <div class="fake-line" style="width: 55%"></div>
+        <div class="fake-line" style="width: 72%"></div>
+        <div class="fake-line" style="width: 40%"></div>
+        <div class="fake-line" style="width: 63%"></div>
+      </div>
+    </div>
+
+    <div class="toast-stack" aria-live="polite">
+      <!-- Group message example -->
+      <div class="toast-item chathead-toast">
+        <button type="button" class="toast-btn">
+          <span class="avatar-wrap">
+            <span class="avatar chathead-avatar-ring">PA</span>
+            <span class="dot"></span>
+          </span>
+          <span class="bubble">
+            <span class="tail"></span>
+            <span>
+              <span class="row">
+                <span style="min-width:0">
+                  <span class="name">Paolo</span>
+                  <span class="sub">in JB, Paolo, Stephanie +1</span>
+                </span>
+                <span class="badge">New</span>
+              </span>
+              <span class="message">This is just a test</span>
+            </span>
+          </span>
+        </button>
+        <button type="button" class="dismiss" aria-label="Dismiss">×</button>
+      </div>
+
+      <!-- DM example -->
+      <div class="toast-item chathead-toast" style="animation-delay: 0.08s">
+        <button type="button" class="toast-btn">
+          <span class="avatar-wrap">
+            <span class="avatar avatar-2 chathead-avatar-ring">ST</span>
+            <span class="dot"></span>
+          </span>
+          <span class="bubble">
+            <span class="tail"></span>
+            <span>
+              <span class="row">
+                <span style="min-width:0">
+                  <span class="name">Stephanie</span>
+                </span>
+                <span class="badge">New</span>
+              </span>
+              <span class="message">Can you check the FBAINV report when you get a chance?</span>
+            </span>
+          </span>
+        </button>
+        <button type="button" class="dismiss" aria-label="Dismiss">×</button>
+      </div>
+    </div>
+  </body>
+</html>

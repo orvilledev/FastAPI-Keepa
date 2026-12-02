@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Label Station II — Implementation Summary | MSW Overwatch</title>
+  <style>
+    @page {
+      size: letter;
+      margin: 0.45in 0.45in 0.5in;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 10pt;
+      color: #1f2937;
+      background: #fff;
+      line-height: 1.45;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .page {
+      max-width: 7.5in;
+      margin: 0 auto;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 10px;
+    }
+
+    .header-left h1 {
+      font-size: 22pt;
+      font-weight: 700;
+      color: #111827;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      margin-bottom: 4px;
+    }
+
+    .header-left .subtitle {
+      font-size: 11pt;
+      color: #4b5563;
+      font-weight: 400;
+    }
+
+    .header-right {
+      text-align: right;
+      padding-top: 6px;
+    }
+
+    .header-right .org {
+      font-size: 10pt;
+      font-weight: 700;
+      color: #1f2937;
+    }
+
+    .header-right .meta {
+      font-size: 9pt;
+      color: #4b5563;
+      margin-top: 2px;
+    }
+
+    .accent-bar {
+      height: 3px;
+      background: #ea580c;
+      border-radius: 2px;
+      margin-bottom: 14px;
+    }
+
+    .status-box {
+      border: 1px solid #fdb874;
+      border-radius: 6px;
+      background: #fff;
+      padding: 14px 16px 16px;
+      margin-bottom: 22px;
+    }
+
+    .status-label {
+      font-size: 11pt;
+      font-weight: 700;
+      color: #9a3412;
+      margin-bottom: 8px;
+    }
+
+    .status-body {
+      font-size: 11pt;
+      color: #7c2d12;
+      line-height: 1.5;
+    }
+
+    .status-body strong {
+      font-weight: 700;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin-bottom: 18px;
+      align-items: start;
+    }
+
+    .section {
+      min-width: 0;
+      break-inside: avoid;
+    }
+
+    .section-title {
+      font-size: 10pt;
+      font-weight: 700;
+      color: #ea580c;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #e5e7eb;
+      margin-bottom: 10px;
+    }
+
+    .section p {
+      font-size: 10pt;
+      color: #1f2937;
+      line-height: 1.5;
+    }
+
+    ul.bullets {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    ul.bullets li {
+      padding-left: 14px;
+      margin-bottom: 6px;
+      font-size: 10pt;
+      color: #1f2937;
+      line-height: 1.45;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='4' height='4' fill='%231f2937'/%3E%3C/svg%3E") no-repeat 0 6px;
+    }
+
+    ol.steps {
+      padding-left: 18px;
+      margin: 0;
+    }
+
+    ol.steps li {
+      font-size: 10pt;
+      color: #1f2937;
+      margin-bottom: 6px;
+      line-height: 1.45;
+      padding-left: 4px;
+    }
+
+    ol.steps li strong {
+      font-weight: 700;
+    }
+
+    .section-full {
+      margin-bottom: 20px;
+    }
+
+    table.output-table,
+    table.access-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 9.5pt;
+    }
+
+    table.output-table th,
+    table.access-table th {
+      background: #f3f4f6;
+      border: 1px solid #e5e7eb;
+      padding: 6px 10px;
+      text-align: left;
+      font-weight: 600;
+      color: #374151;
+    }
+
+    table.output-table td,
+    table.access-table td {
+      border: 1px solid #e5e7eb;
+      padding: 8px 10px;
+      vertical-align: top;
+      color: #1f2937;
+      line-height: 1.45;
+    }
+
+    table.output-table td:first-child {
+      width: 38%;
+      font-weight: 500;
+    }
+
+    .checklist {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 24px;
+      list-style: none;
+      padding: 0;
+    }
+
+    .checklist li {
+      padding-left: 14px;
+      font-size: 10pt;
+      color: #1f2937;
+      line-height: 1.45;
+      margin-bottom: 4px;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='4' height='4' fill='%231f2937'/%3E%3C/svg%3E") no-repeat 0 6px;
+    }
+
+    .footer {
+      margin-top: 24px;
+      padding-top: 12px;
+      border-top: 1px solid #e5e7eb;
+      text-align: center;
+      font-size: 8.5pt;
+      color: #6b7280;
+    }
+
+    .page-break {
+      page-break-before: always;
+      padding-top: 4px;
+    }
+
+    .privacy-list li strong {
+      font-weight: 700;
+    }
+
+    .callout {
+      background: #fff7ed;
+      border: 1px solid #fed7aa;
+      border-radius: 6px;
+      padding: 12px 14px;
+      margin-bottom: 18px;
+    }
+
+    .callout strong {
+      color: #9a3412;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <!-- Page 1 -->
+    <header class="header">
+      <div class="header-left">
+        <h1>Label Station II</h1>
+        <p class="subtitle">Implementation summary — MSW Overwatch</p>
+      </div>
+      <div class="header-right">
+        <div class="org">MetroShoe Warehouse</div>
+        <div class="meta">November 2026 · App v4.0.4</div>
+      </div>
+    </header>
+
+    <div class="accent-bar"></div>
+
+    <div class="status-box">
+      <div class="status-label">STATUS: SUCCESSFULLY IMPLEMENTED</div>
+      <p class="status-body">
+        <strong>Label Station II</strong> is live in MSW Overwatch as a warehouse scan-and-print tool.
+        Staff scan an <strong>FNSKU</strong>, resolve it through the existing Label Station catalog,
+        and print a fixed <strong>2.25″ × 1.25″</strong> vendor label (description, color, MPN, size,
+        UPC barcode) from a dedicated Label Station II catalog — with sharper native-font Zebra output on desktop.
+      </p>
+    </div>
+
+    <div class="grid-2">
+      <section class="section">
+        <h2 class="section-title">What it does</h2>
+        <p>
+          Label Station II is a second labeling station beside classic Label Station.
+          It keeps a <strong>separate product catalog</strong> (vendor, description, size, color, MPN)
+          and looks up <strong>FNSKU → UPC</strong> from the Label Station catalog at scan time.
+          The printed label uses the same Medium stock size, with layout tuned for retail/vendor fields
+          rather than Amazon FNSKU barcodes.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">Business value</h2>
+        <ul class="bullets">
+          <li>Vendor-branded labels without mixing them into the Amazon Label Station catalog</li>
+          <li>Warehouse scans FNSKU; office maintains the vendor spreadsheet</li>
+          <li>Auto-print or queue modes match existing Label Station habits</li>
+          <li>Sharper Zebra prints via native fonts and larger type</li>
+        </ul>
+      </section>
+    </div>
+
+    <div class="callout">
+      <p>
+        <strong>Required before first live use:</strong>
+        Load the <strong>Label Station</strong> catalog so FNSKUs resolve to UPCs,
+        then import the <strong>Label Station II</strong> spreadsheet (UPC + vendor fields).
+        UPCs missing from Label Station can be imported into II, but their FNSKU cannot be scanned until Label Station has them.
+      </p>
+    </div>
+
+    <section class="section-full">
+      <h2 class="section-title">How staff use it (6 steps)</h2>
+      <ol class="steps">
+        <li>Open <strong>Warehouse Tools → Label Station II</strong>.</li>
+        <li>(Office) Download the template, fill UPC / External ID / Description / Vendor / Size / Color / MPN, then <strong>Import</strong>.</li>
+        <li>Confirm catalog count and that imported UPCs show an FNSKU (or “Not in Label Station” until Label Station is updated).</li>
+        <li>Choose <strong>Auto-print</strong> or <strong>Queue</strong>, set copies (1–99), and pick the Zebra printer / DPI if on desktop.</li>
+        <li><strong>Scan FNSKU</strong> (or UPC / External ID). Review vendor, description, size, and color on screen.</li>
+        <li>Print (or Print all from the queue). Browser users download PDF; Electron desktop sends native ZPL to the Zebra.</li>
+      </ol>
+    </section>
+
+    <div class="grid-2">
+      <section class="section">
+        <h2 class="section-title">What must be maintained</h2>
+        <ul class="bullets">
+          <li><strong>Label Station catalog</strong> — FNSKU ↔ UPC mapping (required for scanning by FNSKU)</li>
+          <li><strong>Label Station II catalog</strong> — vendor label fields keyed by UPC (import .xlsx / .csv)</li>
+          <li><strong>Printer settings</strong> — saved separately from Label Station (first use can fall back to Label Station’s printer)</li>
+        </ul>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">Where it appears in the app</h2>
+        <table class="output-table">
+          <thead>
+            <tr>
+              <th>Area</th>
+              <th>Use for</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Label Station II</td>
+              <td>Scan, preview, print / queue, catalog browse</td>
+            </tr>
+            <tr>
+              <td>Catalog import panel</td>
+              <td>Template download and spreadsheet upsert (office)</td>
+            </tr>
+            <tr>
+              <td>Label Station (original)</td>
+              <td>Amazon warehouse labels; source of FNSKU for II</td>
+            </tr>
+            <tr>
+              <td>Audit log</td>
+              <td>Print, queue print, PDF download, import, delete</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+
+    <!-- Page 2 -->
+    <div class="page-break">
+      <section class="section-full">
+        <h2 class="section-title">Label &amp; print details</h2>
+        <table class="output-table">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Stock size</td>
+              <td><strong>2.25″ × 1.25″</strong> — same physical stock as Label Station Medium</td>
+            </tr>
+            <tr>
+              <td>Printed fields</td>
+              <td>Vendor · Description · Color · MPN · Size (large, right) · <strong>UPC</strong> Code 128 + human-readable UPC</td>
+            </tr>
+            <tr>
+              <td>Desktop print</td>
+              <td>Native-font ZPL (<strong>^A0</strong> + Code 128) to the selected Zebra; DPI 203 / 300 / 600</td>
+            </tr>
+            <tr>
+              <td>Browser print</td>
+              <td>PDF download (one page per label copy); no direct Zebra from the web tab</td>
+            </tr>
+            <tr>
+              <td>Scan modes</td>
+              <td><strong>Auto-print</strong> (default) or <strong>Queue</strong> then Print all — qty 1–99</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <div class="grid-2">
+        <section class="section">
+          <h2 class="section-title">Who has access</h2>
+          <table class="access-table">
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Access</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Label Station users (Keepa, warehouse, admin, superadmin)</td>
+                <td>Scan, lookup, list catalog, print / PDF</td>
+              </tr>
+              <tr>
+                <td>MSW Overwatch / admin / superadmin</td>
+                <td>Import catalog, download template, delete products</td>
+              </tr>
+              <tr>
+                <td>Warehouse-only</td>
+                <td>Can scan and print; catalog updates are office-managed</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section class="section">
+          <h2 class="section-title">Privacy &amp; speed</h2>
+          <ul class="bullets privacy-list">
+            <li>Lives inside MSW Overwatch — <strong>same login</strong> as other warehouse tools</li>
+            <li>FNSKU is <strong>never stored</strong> in the II table; always joined from Label Station</li>
+            <li>Import capped at <strong>15 MB</strong>; printer / mode prefs saved separately from Label Station</li>
+            <li>Lookup and list are read-only; print / import / delete are audited</li>
+          </ul>
+        </section>
+      </div>
+
+      <section class="section-full">
+        <h2 class="section-title">Rollout checklist</h2>
+        <ul class="checklist">
+          <li>Confirm Label Station II appears under Warehouse Tools</li>
+          <li>Run DB migration <strong>create_label_station2_products.sql</strong></li>
+          <li>Verify Label Station already has FNSKU ↔ UPC rows</li>
+          <li>Download II template and import a pilot spreadsheet</li>
+          <li>Confirm import summary (imported / invalid / missing FNSKU)</li>
+          <li>Scan a known FNSKU — status Ready to print</li>
+          <li>Print one label on Zebra (desktop) and preview PDF (web)</li>
+          <li>Test queue mode: add several, Print all</li>
+          <li>Confirm warehouse-only can print but cannot import</li>
+          <li>Brief floor staff: scan FNSKU; barcode on label is UPC</li>
+        </ul>
+      </section>
+
+      <section class="section-full">
+        <h2 class="section-title">Notes for leadership</h2>
+        <ul class="bullets">
+          <li>Shipped in <strong>MSW Overwatch 4.0.4</strong> — “New FNSKU scan-and-print station with its own catalog”</li>
+          <li>Route: <strong>/label-station-2</strong> · Does not replace classic Label Station</li>
+          <li>Catalog table: <strong>label_station2_products</strong> (UPC unique; no FNSKU column by design)</li>
+          <li>Physical barcode on the label is the <strong>UPC</strong>, not the FNSKU — intentional for vendor/retail labeling</li>
+          <li>Existing Label Station workflows, sizes, and Print ID options are unchanged</li>
+        </ul>
+      </section>
+
+      <footer class="footer">
+        MSW Overwatch — Label Station II · FastAPI-Keepa-Dashboard &nbsp;·&nbsp; Print this page (Ctrl+P) → Save as PDF
+      </footer>
+    </div>
+  </div>
+</body>
+</html>

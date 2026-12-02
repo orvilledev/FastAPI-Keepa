@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Daily Trivia Preview</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        background: linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+      }
+      .app-shell { min-height: 100vh; padding: 24px; opacity: 0.5; }
+      .fake-nav, .fake-card {
+        border-radius: 16px;
+        background: white;
+        border: 1px solid #e5e7eb;
+        margin-bottom: 12px;
+      }
+      .fake-nav { height: 56px; }
+      .fake-card { height: 180px; }
+      .overlay {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        background: rgba(15, 23, 42, 0.5);
+        backdrop-filter: blur(2px);
+      }
+      .modal {
+        position: relative;
+        width: 100%;
+        max-width: 32rem;
+        overflow: hidden;
+        border-radius: 28px;
+        border: 2px solid #7DD3C0;
+        background: linear-gradient(135deg, #E8FFF8 0%, #ffffff 45%, #FFF4D6 100%);
+        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+        padding: 28px 28px 24px;
+      }
+      .glow-a, .glow-b, .glow-c {
+        pointer-events: none;
+        position: absolute;
+        border-radius: 9999px;
+        filter: blur(24px);
+      }
+      .glow-a { left: -32px; top: 32px; width: 112px; height: 112px; background: rgba(94, 234, 212, 0.4); }
+      .glow-b { right: -40px; top: -32px; width: 128px; height: 128px; background: rgba(253, 230, 138, 0.55); }
+      .glow-c { right: 40px; bottom: -32px; width: 144px; height: 96px; background: rgba(253, 164, 175, 0.35); }
+      .row { position: relative; display: flex; gap: 16px; align-items: flex-start; }
+      .avatar-wrap { position: relative; flex-shrink: 0; }
+      .avatar-pulse {
+        position: absolute; inset: 0;
+        border-radius: 9999px;
+        background: rgba(253, 230, 138, 0.8);
+        filter: blur(10px);
+      }
+      .avatar {
+        position: relative;
+        width: 112px;
+        height: 112px;
+        border-radius: 9999px;
+        border: 4px solid white;
+        overflow: hidden;
+        background: #FFF7CC;
+        box-shadow: 0 10px 20px rgba(0,0,0,0.12);
+        box-shadow: 0 0 0 4px rgba(125, 211, 192, 0.35), 0 10px 20px rgba(0,0,0,0.12);
+      }
+      .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+      h2 {
+        margin: 4px 0 0;
+        font-size: 36px;
+        line-height: 1.05;
+        font-weight: 900;
+        letter-spacing: -0.03em;
+        color: #0F766E;
+      }
+      .bubble-wrap { position: relative; margin-top: 20px; }
+      .bubble-tail {
+        position: absolute;
+        top: -8px;
+        left: 40px;
+        width: 16px;
+        height: 16px;
+        background: white;
+        border-left: 2px solid #99F6E4;
+        border-top: 2px solid #99F6E4;
+        transform: rotate(45deg);
+      }
+      .bubble {
+        border: 2px solid #99F6E4;
+        background: rgba(255,255,255,0.95);
+        border-radius: 24px;
+        padding: 16px 20px;
+        font-size: 18px;
+        line-height: 1.6;
+        font-weight: 500;
+        color: #334155;
+      }
+      .chip {
+        display: inline-block;
+        margin-right: 8px;
+        border-radius: 9999px;
+        background: #FDE68A;
+        color: #854D0E;
+        font-size: 12px;
+        font-weight: 900;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        padding: 2px 10px;
+        transform: rotate(-2deg);
+      }
+      .footer {
+        margin-top: 24px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .note { margin: 0; font-size: 14px; font-weight: 600; color: #64748b; }
+      button {
+        border: 0;
+        border-radius: 9999px;
+        background: #0F766E;
+        color: white;
+        padding: 10px 20px;
+        font-size: 14px;
+        font-weight: 900;
+        cursor: pointer;
+        box-shadow: 0 8px 16px rgba(15, 118, 110, 0.25);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-shell">
+      <div class="fake-nav"></div>
+      <div class="fake-card"></div>
+      <div class="fake-card" style="height: 240px"></div>
+    </div>
+    <div class="overlay">
+      <div class="modal">
+        <div class="glow-a"></div>
+        <div class="glow-b"></div>
+        <div class="glow-c"></div>
+        <div class="row">
+          <div class="avatar-wrap">
+            <div class="avatar-pulse"></div>
+            <div class="avatar">
+              <img src="./public/trivia-teacher.jpg" alt="Friendly teacher" />
+            </div>
+          </div>
+          <div>
+            <h2>Did you know…</h2>
+          </div>
+        </div>
+        <div class="bubble-wrap">
+          <div class="bubble-tail"></div>
+          <div class="bubble">
+            <span class="chip">Trivia time</span>
+            Octopuses have three hearts.
+          </div>
+        </div>
+        <div class="footer">
+          <p class="note">Come back tomorrow for a new surprise!</p>
+          <button type="button">Wow, thanks!</button>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
