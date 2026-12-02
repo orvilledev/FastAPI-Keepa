@@ -1,0 +1,22 @@
+MSW Overwatch 4.1.0 — desktop and web release
+
+Minor release since 4.0.8. Installers and auto-update use GitHub Releases. The desktop app checks for updates on its own (startup, every 4 hours, and after sleep) and installs a downloaded update the next time you quit. You can still use **Check for Updates** / **Install now** to apply immediately.
+
+## OBZ Tool #2
+- Oboz Shipment Pack List by Carton to Box Contents
+- Manifest compare that corrects pack-list quantities to match Amazon
+- Carton Numbers workbook (one sheet per Oboz pack list)
+- Stamp Carton Numbers onto Amazon box label PDFs (single or many PDFs from one workbook or zip)
+- Stamp Carton Numbers available as a standalone sidebar app for selected users
+
+## Daily Runs / Keepa Import
+- Match jumbled Keepa upload columns by header
+- Friendly success and error popups (including who uploaded and first-name greeting)
+- Clearer feedback when a Keepa report upload is rejected or fails to parse
+
+## Warehouse tools
+- Scan quantity so one barcode can count many units into a box
+- Once-a-day Did You Know trivia popup for selected users
+
+## Upgrade from 4.0.8
+Windows desktop: open MSW Overwatch and wait a few seconds — it should find 4.1.0, download it, then prompt to install now or later. Web/PWA users get 4.1.0 on the next deploy/refresh.
