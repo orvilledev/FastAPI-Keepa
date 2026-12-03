@@ -6,9 +6,19 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-# Types shown in the in-app Notifications feed (completed Express + Daily runs only).
+# Completed Express + Daily runs (used by create_completion_notifications_for_all_profiles).
 COMPLETION_NOTIFICATION_TYPES = frozenset(
     {"run_completed", "run_completed_clean", "run_completed_with_violations"}
+)
+
+# Manage UPCs / Manage MAP catalog changes (team-wide feed items).
+CATALOG_UPDATE_NOTIFICATION_TYPES = frozenset(
+    {"upc_catalog_updated", "map_catalog_updated"}
+)
+
+# Types shown in the in-app Notifications feed (list / unread / clear).
+IN_APP_FEED_NOTIFICATION_TYPES = (
+    COMPLETION_NOTIFICATION_TYPES | CATALOG_UPDATE_NOTIFICATION_TYPES
 )
 
 
@@ -105,7 +115,7 @@ def create_notification(
         return False
 
 
-def create_completion_notifications_for_all_profiles(
+def create_team_feed_notifications_for_all_profiles(
     db: Client,
     notification_type: str,
     title: str,
@@ -119,23 +129,23 @@ def create_completion_notifications_for_all_profiles(
     expires_at: Optional[str] = None,
 ) -> int:
     """
-    Insert the same completion notification once per profile so every user sees completed runs.
+    Insert the same in-app feed notification once per profile (team-wide).
 
-    notification_type must be one of COMPLETION_NOTIFICATION_TYPES.
+    notification_type must be one of IN_APP_FEED_NOTIFICATION_TYPES.
     Returns number of rows inserted (0 on failure / no profiles).
     """
-    if notification_type not in COMPLETION_NOTIFICATION_TYPES:
+    if notification_type not in IN_APP_FEED_NOTIFICATION_TYPES:
         logger.error(
-            "create_completion_notifications_for_all_profiles: invalid type %r (expected one of %s)",
+            "create_team_feed_notifications_for_all_profiles: invalid type %r (expected one of %s)",
             notification_type,
-            sorted(COMPLETION_NOTIFICATION_TYPES),
+            sorted(IN_APP_FEED_NOTIFICATION_TYPES),
         )
         return 0
     try:
         prof = db.table("profiles").select("id").execute()
         user_ids: List[str] = [str(p["id"]) for p in (prof.data or []) if p.get("id")]
         if not user_ids:
-            logger.warning("No profiles found; skipping team completion notifications")
+            logger.warning("No profiles found; skipping team feed notifications")
             return 0
 
         base: Dict[str, Any] = {
@@ -167,7 +177,7 @@ def create_completion_notifications_for_all_profiles(
             inserted += len(resp.data or [])
 
         logger.info(
-            "Team completion notifications inserted: type=%s title=%r recipients=%s",
+            "Team feed notifications inserted: type=%s title=%r recipients=%s",
             notification_type,
             title,
             inserted,
@@ -175,8 +185,49 @@ def create_completion_notifications_for_all_profiles(
         return inserted
     except Exception as e:
         logger.error(
-            "create_completion_notifications_for_all_profiles failed: %s",
+            "create_team_feed_notifications_for_all_profiles failed: %s",
             e,
             exc_info=True,
         )
         return 0
+
+
+def create_completion_notifications_for_all_profiles(
+    db: Client,
+    notification_type: str,
+    title: str,
+    message: str,
+    priority: str = "info",
+    related_id: Optional[UUID] = None,
+    related_type: Optional[str] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+    action_label: Optional[str] = None,
+    action_url: Optional[str] = None,
+    expires_at: Optional[str] = None,
+) -> int:
+    """
+    Insert the same completion notification once per profile so every user sees completed runs.
+
+    notification_type must be one of COMPLETION_NOTIFICATION_TYPES.
+    Returns number of rows inserted (0 on failure / no profiles).
+    """
+    if notification_type not in COMPLETION_NOTIFICATION_TYPES:
+        logger.error(
+            "create_completion_notifications_for_all_profiles: invalid type %r (expected one of %s)",
+            notification_type,
+            sorted(COMPLETION_NOTIFICATION_TYPES),
+        )
+        return 0
+    return create_team_feed_notifications_for_all_profiles(
+        db,
+        notification_type=notification_type,
+        title=title,
+        message=message,
+        priority=priority,
+        related_id=related_id,
+        related_type=related_type,
+        metadata=metadata,
+        action_label=action_label,
+        action_url=action_url,
+        expires_at=expires_at,
+    )

@@ -6,6 +6,7 @@ from app.dependencies import get_current_user, get_keepa_access_user
 from app.models.upc import UPCResponse, UPCsCreateRequest
 from app.database import get_supabase
 from app.repositories.upc_repository import UPCRepository
+from app.utils.catalog_update_notifications import notify_upc_catalog_updated
 from app.utils.error_handler import handle_api_errors
 from app.utils.vendor_code import validate_vendor_code
 from supabase import Client
@@ -139,6 +140,7 @@ def add_upcs(
     
     # Bulk insert using repository
     upc_repo = UPCRepository(db)
+    previous_count = upc_repo.get_upc_count(category=category)
     result = upc_repo.bulk_add_upcs(unique_valid_upcs, category=category)
     
     added_count = result["added"]
@@ -163,6 +165,17 @@ def add_upcs(
         )
     else:
         logger.info(f"Successfully added {added_count} UPCs")
+
+    if added_count > 0:
+        new_count = previous_count + added_count
+        notify_upc_catalog_updated(
+            db,
+            current_user,
+            vendor=category,
+            previous_count=previous_count,
+            new_count=new_count,
+            added=added_count,
+        )
     
     response = {
         "message": "UPCs processed successfully" if total_duplicates == 0 else f"UPCs processed with {total_duplicates} duplicate(s) rejected",
@@ -303,7 +316,34 @@ def delete_upc(
     category = _parse_optional_category(category)
     
     upc_repo = UPCRepository(db)
+    affected_vendors: list[str] = []
+    try:
+        lookup_q = db.table("upcs").select("category").eq("upc", upc)
+        if category:
+            lookup_q = lookup_q.eq("category", category)
+        lookup = lookup_q.execute()
+        for row in lookup.data or []:
+            code = (row.get("category") or "").strip().lower()
+            if code and code not in affected_vendors:
+                affected_vendors.append(code)
+    except Exception:
+        if category:
+            affected_vendors = [category]
+
+    before_by_vendor = {
+        vendor: upc_repo.get_upc_count(category=vendor) for vendor in affected_vendors
+    }
     upc_repo.delete_upc(upc, category=category)
+    for vendor in affected_vendors:
+        previous_count = before_by_vendor.get(vendor, 0)
+        notify_upc_catalog_updated(
+            db,
+            current_user,
+            vendor=vendor,
+            previous_count=previous_count,
+            new_count=max(0, previous_count - 1),
+            removed=1,
+        )
     return {"message": f"UPC {upc} deleted successfully"}
 
 
@@ -318,6 +358,16 @@ def delete_all_upcs(
     category = _parse_optional_category(category)
     
     upc_repo = UPCRepository(db)
+    previous_count = upc_repo.get_upc_count(category=category)
     upc_repo.delete_all_upcs(category=category)
+    if previous_count > 0:
+        notify_upc_catalog_updated(
+            db,
+            current_user,
+            vendor=category,
+            previous_count=previous_count,
+            new_count=0,
+            removed=previous_count,
+        )
     category_msg = f" for category {category}" if category else ""
     return {"message": f"All UPCs{category_msg} deleted successfully"}

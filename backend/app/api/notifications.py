@@ -6,13 +6,13 @@ from app.dependencies import get_current_user
 from app.models.notification import NotificationResponse, NotificationUpdate
 from app.database import get_supabase
 from app.utils.error_handler import handle_api_errors
-from app.utils.notifications import COMPLETION_NOTIFICATION_TYPES
+from app.utils.notifications import IN_APP_FEED_NOTIFICATION_TYPES
 from supabase import Client
 from datetime import datetime
 
 router = APIRouter()
 
-_COMPLETION_TYPES_LIST = list(COMPLETION_NOTIFICATION_TYPES)
+_FEED_TYPES_LIST = list(IN_APP_FEED_NOTIFICATION_TYPES)
 
 NOTIFICATION_CATALOG = [
     {
@@ -75,6 +75,18 @@ NOTIFICATION_CATALOG = [
         "title_template": "Report sent: {vendor}",
         "message_template": "Report emailed to {recipient_count} recipients.",
     },
+    {
+        "type": "upc_catalog_updated",
+        "priority": "info",
+        "title_template": "Manage UPCs updated: {vendor}",
+        "message_template": "{actor} {change_summary}. Previous: {previous_count} → now {new_count}.",
+    },
+    {
+        "type": "map_catalog_updated",
+        "priority": "info",
+        "title_template": "Manage MAP updated: {vendor}",
+        "message_template": "{actor} {change_summary}. Previous: {previous_count} → now {new_count}.",
+    },
 ]
 
 
@@ -96,14 +108,14 @@ def get_notifications(
     current_user: dict = Depends(get_current_user),
     db: Client = Depends(get_supabase)
 ):
-    """Get completed run notifications for the current user (Express + Daily completions; team-wide)."""
+    """Get in-app feed notifications for the current user (run completions + UPC/MAP catalog updates)."""
     user_id = current_user["id"]
 
     query = (
         db.table("notifications")
         .select("*")
         .eq("user_id", str(user_id))
-        .in_("type", _COMPLETION_TYPES_LIST)
+        .in_("type", _FEED_TYPES_LIST)
     )
     
     if unread_only:
@@ -131,7 +143,7 @@ def get_unread_count(
     current_user: dict = Depends(get_current_user),
     db: Client = Depends(get_supabase)
 ):
-    """Get count of unread completed-run notifications for the current user."""
+    """Get count of unread in-app feed notifications for the current user."""
     user_id = current_user["id"]
 
     response = (
@@ -139,7 +151,7 @@ def get_unread_count(
         .select("id", count="exact")
         .eq("user_id", str(user_id))
         .eq("is_read", False)
-        .in_("type", _COMPLETION_TYPES_LIST)
+        .in_("type", _FEED_TYPES_LIST)
         .execute()
     )
     
@@ -158,10 +170,10 @@ def mark_notification_read(
     """Mark a notification as read."""
     user_id = current_user["id"]
     
-    # Verify notification belongs to user and is a completed-run feed item
+    # Verify notification belongs to user and is an in-app feed item
     check_response = db.table("notifications").select("*").eq("id", str(notification_id)).eq("user_id", str(user_id)).execute()
 
-    if not check_response.data or check_response.data[0].get("type") not in COMPLETION_NOTIFICATION_TYPES:
+    if not check_response.data or check_response.data[0].get("type") not in IN_APP_FEED_NOTIFICATION_TYPES:
         raise HTTPException(status_code=404, detail="Notification not found")
     
     # Update notification
@@ -191,7 +203,7 @@ def mark_all_notifications_read(
     current_user: dict = Depends(get_current_user),
     db: Client = Depends(get_supabase)
 ):
-    """Mark all completed-run notifications as read for the current user."""
+    """Mark all in-app feed notifications as read for the current user."""
     user_id = current_user["id"]
 
     update_data = {
@@ -200,7 +212,7 @@ def mark_all_notifications_read(
     }
 
     db.table("notifications").update(update_data).eq("user_id", str(user_id)).eq("is_read", False).in_(
-        "type", _COMPLETION_TYPES_LIST
+        "type", _FEED_TYPES_LIST
     ).execute()
     
     return {"message": "All notifications marked as read"}
@@ -213,7 +225,7 @@ def delete_notification(
     current_user: dict = Depends(get_current_user),
     db: Client = Depends(get_supabase)
 ):
-    """Delete a completed-run notification for the current user."""
+    """Delete an in-app feed notification for the current user."""
     user_id = current_user["id"]
 
     check_response = (
@@ -224,7 +236,7 @@ def delete_notification(
         .execute()
     )
 
-    if not check_response.data or check_response.data[0].get("type") not in COMPLETION_NOTIFICATION_TYPES:
+    if not check_response.data or check_response.data[0].get("type") not in IN_APP_FEED_NOTIFICATION_TYPES:
         raise HTTPException(status_code=404, detail="Notification not found")
     
     db.table("notifications").delete().eq("id", str(notification_id)).execute()
@@ -238,9 +250,9 @@ def clear_notifications(
     current_user: dict = Depends(get_current_user),
     db: Client = Depends(get_supabase)
 ):
-    """Delete all completed-run notifications for the current user (other types are left unchanged)."""
+    """Delete all in-app feed notifications for the current user (other types are left unchanged)."""
     user_id = current_user["id"]
 
-    db.table("notifications").delete().eq("user_id", str(user_id)).in_("type", _COMPLETION_TYPES_LIST).execute()
+    db.table("notifications").delete().eq("user_id", str(user_id)).in_("type", _FEED_TYPES_LIST).execute()
 
     return {"message": "All notifications cleared"}

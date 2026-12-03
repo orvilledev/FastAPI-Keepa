@@ -159,7 +159,13 @@ export default function Notifications() {
   const getNotificationIcon = (type: string) => {
     switch (type) {
       case 'run_completed':
+      case 'run_completed_clean':
+      case 'run_completed_with_violations':
         return '✅'
+      case 'upc_catalog_updated':
+        return '📦'
+      case 'map_catalog_updated':
+        return '💲'
       case 'run_failed':
         return '❌'
       case 'run_missed':
@@ -217,7 +223,9 @@ export default function Notifications() {
       <div className="flex justify-between items-start gap-4">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Notifications</h1>
-          <p className="mt-1 text-sm text-gray-500">Completed Express Jobs and Daily Runs (shared with your team)</p>
+          <p className="mt-1 text-sm text-gray-500">
+            Completed Express Jobs and Daily Runs, plus Manage UPCs / Manage MAP updates (shared with your team)
+          </p>
         </div>
         <div className="flex items-center space-x-3">
           {notifications.length > 0 && (

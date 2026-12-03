@@ -375,10 +375,10 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
     q: 'What are Notifications?',
     a: (
       <>
-        Notifications is the team feed for completed express and daily runs. Click the <strong>bell icon</strong> in the
-        top bar (or open <strong>Notifications</strong> from search) to see recent activity, mark items as read, or clear
-        the list. The red badge shows how many unread items you have. Warehouse-only accounts do not see the notifications
-        bell.
+        Notifications is the team feed for completed express and daily runs, plus Manage UPCs and Manage MAP updates
+        (who changed which vendor, and previous → new counts). Click the <strong>bell icon</strong> in the top bar (or
+        open <strong>Notifications</strong> from search) to see recent activity, mark items as read, or clear the list.
+        The red badge shows how many unread items you have. Warehouse-only accounts do not see the notifications bell.
       </>
     ),
   },

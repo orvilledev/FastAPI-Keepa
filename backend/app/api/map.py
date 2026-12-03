@@ -16,9 +16,11 @@ from app.models.map import (
 from app.database import get_supabase
 from app.repositories.map_repository import MAPRepository, _validate_vendor_type
 from app.repositories.upc_repository import UPCRepository
+from app.utils.catalog_update_notifications import notify_map_catalog_updated
 from app.utils.error_handler import handle_api_errors
 from supabase import Client
 import logging
+from collections import Counter
 
 logger = logging.getLogger(__name__)
 
@@ -174,10 +176,60 @@ def add_maps(
         )
 
     map_repo = MAPRepository(db)
+
+    # Snapshot per-vendor counts and intended write set before mutating.
+    vendors_in_request = sorted({m["vendor_type"] for m in valid_maps})
+    previous_by_vendor = {
+        vendor: map_repo.get_map_count(vendor_type=vendor) for vendor in vendors_in_request
+    }
+    duplicate_descriptors = map_repo.check_duplicates(valid_maps)
+    existing_keys = set()
+    for descriptor in duplicate_descriptors:
+        # Format from repository: "UPC (vendor)"
+        text = str(descriptor)
+        if " (" in text and text.endswith(")"):
+            upc_part, vendor_part = text.rsplit(" (", 1)
+            existing_keys.add((upc_part.strip(), vendor_part[:-1].strip().lower()))
+
+    intended_new_by_vendor: Counter = Counter()
+    intended_replace_by_vendor: Counter = Counter()
+    seen_keys = set()
+    for entry in valid_maps:
+        key = (entry["upc"], entry["vendor_type"])
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        vendor = entry["vendor_type"]
+        if key in existing_keys:
+            if replace_duplicates:
+                intended_replace_by_vendor[vendor] += 1
+        else:
+            intended_new_by_vendor[vendor] += 1
+
     result = map_repo.add_maps_bulk(valid_maps, replace_duplicates=replace_duplicates)
 
     total_rejected = result.get("rejected", 0)
     total_added = result.get("added", 0)
+
+    if total_added > 0 or (replace_duplicates and sum(intended_replace_by_vendor.values()) > 0):
+        for vendor in vendors_in_request:
+            previous_count = previous_by_vendor.get(vendor, 0)
+            new_count = map_repo.get_map_count(vendor_type=vendor)
+            added = max(0, new_count - previous_count)
+            # Prefer measured net adds; fall back to pre-write intent if count lag.
+            if added == 0 and intended_new_by_vendor.get(vendor, 0) > 0 and not replace_duplicates:
+                added = intended_new_by_vendor[vendor]
+            replaced = intended_replace_by_vendor.get(vendor, 0) if replace_duplicates else 0
+            if added > 0 or replaced > 0 or new_count != previous_count:
+                notify_map_catalog_updated(
+                    db,
+                    current_user,
+                    vendor=vendor,
+                    previous_count=previous_count,
+                    new_count=new_count,
+                    added=added,
+                    replaced=replaced,
+                )
 
     if replace_duplicates:
         logger.info(f"Added/updated {total_added} MAP entries (with replacement), {result['invalid']} invalid")
@@ -224,7 +276,53 @@ def delete_maps_by_upcs(
         raise HTTPException(status_code=400, detail="At most 10000 UPCs per request")
 
     map_repo = MAPRepository(db)
+
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for raw in body.upcs:
+        u = str(raw or "").strip()
+        if not u or u in seen:
+            continue
+        seen.add(u)
+        cleaned.append(u)
+
+    removed_by_vendor: Counter = Counter()
+    previous_by_vendor: dict[str, int] = {}
+    if cleaned:
+        try:
+            batch_size = 500
+            for i in range(0, len(cleaned), batch_size):
+                chunk = cleaned[i : i + batch_size]
+                existing = (
+                    db.table("map_prices")
+                    .select("vendor_type")
+                    .in_("upc", chunk)
+                    .execute()
+                )
+                for row in existing.data or []:
+                    vendor = (row.get("vendor_type") or "").strip().lower()
+                    if vendor:
+                        removed_by_vendor[vendor] += 1
+            for vendor in removed_by_vendor:
+                previous_by_vendor[vendor] = map_repo.get_map_count(vendor_type=vendor)
+        except Exception:
+            logger.warning("Could not snapshot MAP rows before delete-by-UPCs", exc_info=True)
+
     result = map_repo.delete_maps_by_upcs(body.upcs)
+
+    for vendor, removed in removed_by_vendor.items():
+        if removed <= 0:
+            continue
+        previous_count = previous_by_vendor.get(vendor, removed)
+        notify_map_catalog_updated(
+            db,
+            current_user,
+            vendor=vendor,
+            previous_count=previous_count,
+            new_count=max(0, previous_count - removed),
+            removed=removed,
+        )
+
     return MAPDeleteByUPCsResponse(**result)
 
 
@@ -358,8 +456,18 @@ def delete_map(
 ):
     """Delete a MAP entry for UPC + vendor."""
     map_repo = MAPRepository(db)
-    map_repo.delete_map(upc, vendor_type=vendor_type)
-    return {"message": f"MAP entry for UPC {upc} ({vendor_type}) deleted successfully"}
+    vendor = _validate_vendor_type(vendor_type)
+    previous_count = map_repo.get_map_count(vendor_type=vendor)
+    map_repo.delete_map(upc, vendor_type=vendor)
+    notify_map_catalog_updated(
+        db,
+        current_user,
+        vendor=vendor,
+        previous_count=previous_count,
+        new_count=max(0, previous_count - 1),
+        removed=1,
+    )
+    return {"message": f"MAP entry for UPC {upc} ({vendor}) deleted successfully"}
 
 
 @router.delete("/map", response_model=dict)
@@ -374,7 +482,30 @@ def delete_all_maps(
 ):
     """Delete all MAP entries, or only those for the given vendor."""
     map_repo = MAPRepository(db)
-    map_repo.delete_all_maps(vendor_type=vendor_type)
-    if vendor_type and vendor_type.strip():
-        return {"message": f"All MAP entries for vendor {vendor_type.strip().lower()} deleted successfully"}
+    vendor = _validate_vendor_type(vendor_type) if vendor_type and vendor_type.strip() else None
+    if vendor:
+        previous_count = map_repo.get_map_count(vendor_type=vendor)
+        map_repo.delete_all_maps(vendor_type=vendor)
+        if previous_count > 0:
+            notify_map_catalog_updated(
+                db,
+                current_user,
+                vendor=vendor,
+                previous_count=previous_count,
+                new_count=0,
+                removed=previous_count,
+            )
+        return {"message": f"All MAP entries for vendor {vendor} deleted successfully"}
+
+    previous_count = map_repo.get_map_count()
+    map_repo.delete_all_maps(vendor_type=None)
+    if previous_count > 0:
+        notify_map_catalog_updated(
+            db,
+            current_user,
+            vendor=None,
+            previous_count=previous_count,
+            new_count=0,
+            removed=previous_count,
+        )
     return {"message": "All MAP entries deleted successfully"}
