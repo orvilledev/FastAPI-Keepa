@@ -2001,6 +2001,61 @@ export const cliChatApi = {
   },
 }
 
+export type BuyBoxResult = {
+  blob: Blob
+  filename: string
+  rowCount: number
+  highPriceCount: number
+  clearCount: number
+  uncheckedCount: number
+}
+
+export const buyBoxApi = {
+  check: async (file: File): Promise<BuyBoxResult> => {
+    const form = new FormData()
+    form.append('file', file)
+    try {
+      const response = await api.post<Blob>('/api/v1/buy-box/check', form, {
+        responseType: 'blob',
+        timeout: 600_000,
+      })
+      const headers = response.headers || {}
+      const filenameHeader = headers['x-buy-box-filename']
+      const filename =
+        (typeof filenameHeader === 'string' && filenameHeader.trim()) || 'Buy Box.xlsx'
+      return {
+        blob: response.data,
+        filename,
+        rowCount: Number(headers['x-buy-box-row-count'] || 0),
+        highPriceCount: Number(headers['x-buy-box-high-price-count'] || 0),
+        clearCount: Number(headers['x-buy-box-clear-count'] || 0),
+        uncheckedCount: Number(headers['x-buy-box-unchecked-count'] || 0),
+      }
+    } catch (err: unknown) {
+      const ax = err as {
+        response?: { data?: Blob | { detail?: string }; status?: number }
+      }
+      const data = ax.response?.data
+      if (data instanceof Blob) {
+        try {
+          const text = await data.text()
+          const parsed = JSON.parse(text) as { detail?: string }
+          if (parsed?.detail) {
+            throw Object.assign(new Error(parsed.detail), {
+              response: { data: { detail: parsed.detail }, status: ax.response?.status },
+            })
+          }
+        } catch (inner) {
+          if (inner instanceof Error && (inner as { response?: unknown }).response) {
+            throw inner
+          }
+        }
+      }
+      throw err
+    }
+  },
+}
+
 export type ManifestGeneratorResult = {
   blob: Blob
   filename: string

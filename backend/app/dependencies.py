@@ -803,3 +803,35 @@ def verify_batch_access(
     
     return batch
 
+
+_BUY_BOX_ALLOWED_EMAILS = frozenset(
+    {
+        "sunshine@metroshoewarehouse.com",
+        "stephanie@metroshoewarehouse.com",
+        "paolo@metroshoewarehouse.com",
+        "paulo@metroshoewarehouse.com",
+        "johnbernard@metroshoewarehouse.com",
+    }
+)
+
+
+def is_buy_box_allowed_user(current_user: dict, db: Client) -> bool:
+    """True for superadmin or Stephanie, Sunshine, Paolo, and JB."""
+    if is_superadmin_user(current_user, db):
+        return True
+    email = (current_user.get("email") or "").strip().lower()
+    return bool(email) and email in _BUY_BOX_ALLOWED_EMAILS
+
+
+def get_buy_box_user(
+    current_user: dict = Depends(get_current_user),
+    db: Client = Depends(get_supabase),
+) -> dict:
+    """Verify user may use the Buy Box tool."""
+    if not is_buy_box_allowed_user(current_user, db):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Buy Box is restricted to authorized users",
+        )
+    return current_user
+

@@ -27,6 +27,7 @@ import { canAccessFbaOrderChecker } from '../../lib/fbaOrderCheckerAccess'
 import { canAccessFreightClassCalculator } from '../../lib/freightClassAccess'
 import { canAccessDimensioner } from '../../lib/dimensionerAccess'
 import { canAccessNsTool } from '../../lib/nsToolAccess'
+import { canAccessBuyBox } from '../../lib/buyBoxAccess'
 import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
 import { canWarehouseAccessFnskuLabels } from '../../constants/warehouseAccess'
 import { isLabelCenterAvailable } from '../../lib/privatePath'
@@ -207,6 +208,12 @@ const Icons = {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17v-6m4 6V7m4 10v-3M4 4h16a1 1 0 011 1v14a1 1 0 01-1 1H4a1 1 0 01-1-1V5a1 1 0 011-1z" />
     </svg>
   ),
+  buyBox: (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7h18M3 12h12M3 17h8" />
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 15l3 3 4-5" />
+    </svg>
+  ),
   dnkAllInventory: (
     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 10h16M4 14h10M4 18h10M15 14l5 5m0-5v5h-5" />
@@ -296,6 +303,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
   const canUseDimensioner = canAccessDimensioner(accountEmail, isSuperadmin)
   const canViewSessionAudit = canAccessSessionAudit(accountEmail, isSuperadmin)
   const canUseNsTool = canAccessNsTool(accountEmail, isSuperadmin)
+  const canUseBuyBox = canAccessBuyBox(accountEmail, isSuperadmin)
   const canUseTeamChat = canAccessTeamChat(accountEmail, isSuperadmin)
   const chatUnread = useChatUnreadCount(Boolean(authUser) && canUseTeamChat)
   const isElectron = Boolean(window.desktop?.isElectron)
@@ -412,6 +420,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
       '/product-catalog-formatter': Icons.productCatalog,
       '/obz-smw-fba-inv': Icons.obzSmwFbaInv,
       '/ns-tool': Icons.nsTool,
+      '/buy-box': Icons.buyBox,
       '/shipment-manager': Icons.shipmentManager,
       '/about': Icons.info,
       '/faq': Icons.wrench,
@@ -1193,7 +1202,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
           )}
         </div>
 
-        {(canUseBcTools || canUseShipmentManager || canUseNsTool || canUseStampCartonNumbers) && (
+        {(canUseBcTools || canUseShipmentManager || canUseNsTool || canUseStampCartonNumbers || canUseBuyBox) && (
           <>
             <div className="my-3 border-t border-gray-300/80" role="separator" aria-hidden="true" />
 
@@ -1234,6 +1243,9 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
               )}
               {canUseNsTool && (
                 <ToolLink to="/ns-tool" label="NS Tool" icon={Icons.nsTool} id="ns-tool" />
+              )}
+              {canUseBuyBox && (
+                <ToolLink to="/buy-box" label="Buy Box" icon={Icons.buyBox} id="buy-box" />
               )}
               {canUseShipmentManager && (
                 <ToolLink

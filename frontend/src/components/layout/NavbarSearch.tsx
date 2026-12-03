@@ -14,6 +14,7 @@ import { canAccessFbaOrderChecker } from '../../lib/fbaOrderCheckerAccess'
 import { canAccessFreightClassCalculator } from '../../lib/freightClassAccess'
 import { canAccessDimensioner } from '../../lib/dimensionerAccess'
 import { canAccessNsTool } from '../../lib/nsToolAccess'
+import { canAccessBuyBox } from '../../lib/buyBoxAccess'
 import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
 import { canAccessObzSmwFbaInv } from '../../lib/obzSmwFbaInvAccess'
 import { canWarehouseAccessFnskuLabels } from '../../constants/warehouseAccess'
@@ -40,6 +41,7 @@ function buildSearchItems(
   showFnskuLabels: boolean,
   showLabelCenter: boolean,
   showNsTool: boolean,
+  showBuyBox: boolean,
   showSessionAudit: boolean,
   showObzSmwFbaInv: boolean,
   showLabelFormatChecker: boolean,
@@ -200,6 +202,9 @@ function buildSearchItems(
   if (showNsTool) {
     items.push({ label: 'NS Tool', path: '/ns-tool', section: 'BC Tools' })
   }
+  if (showBuyBox) {
+    items.push({ label: 'Buy Box', path: '/buy-box', section: 'BC Tools' })
+  }
   if (showShipmentManager) {
     items.push({ label: 'Shipment Manager', path: '/shipment-manager', section: 'BC Tools' })
   }
@@ -262,6 +267,7 @@ export default function NavbarSearch() {
   const showFnskuLabels = canWarehouseAccessFnskuLabels(accountEmail)
   const showLabelCenter = isLabelCenterAvailable(accountEmail)
   const showNsTool = canAccessNsTool(accountEmail, isSuperadmin)
+  const showBuyBox = canAccessBuyBox(accountEmail, isSuperadmin)
   const showSessionAudit = canAccessSessionAudit(accountEmail, isSuperadmin)
   const showObzSmwFbaInv = canAccessObzSmwFbaInv(isSuperadmin)
   const showLabelFormatChecker = canAccessLabelFormatChecker(accountEmail)
@@ -291,13 +297,14 @@ export default function NavbarSearch() {
         showFnskuLabels,
         showLabelCenter,
         showNsTool,
+        showBuyBox,
         showSessionAudit,
         showObzSmwFbaInv,
         showLabelFormatChecker,
         showLtlLabelFormatChecker,
         showStampCartonNumbers,
       ),
-    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showFnskuLabels, showLabelCenter, showNsTool, showSessionAudit, showObzSmwFbaInv, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers],
+    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showFnskuLabels, showLabelCenter, showNsTool, showBuyBox, showSessionAudit, showObzSmwFbaInv, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers],
   )
 
   const results = useMemo(() => {
