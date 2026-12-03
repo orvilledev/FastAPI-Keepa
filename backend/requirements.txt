@@ -16,6 +16,9 @@ passlib[bcrypt]==1.7.4
 bcrypt==3.2.2
 slowapi==0.1.9
 
+# Buy Box (Amazon High price page checks via headless Chromium)
+playwright==1.49.1
+
 # Security dependencies
 bleach==6.1.0
 

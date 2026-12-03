@@ -160,7 +160,8 @@ def check_amazon_pages(urls: list[str]) -> list[PageStatus]:
         from playwright.sync_api import sync_playwright
     except ImportError as exc:
         raise BuyBoxError(
-            "Amazon page checks need Playwright. Install it and Google Chrome, then try again."
+            "Amazon page checks need Playwright. Install the playwright package "
+            "(and Chromium via `playwright install chromium`), then try again."
         ) from exc
 
     statuses: list[PageStatus] = ["unchecked"] * len(urls)
@@ -202,7 +203,8 @@ def _launch_browser(playwright):
         errors.append(f"chromium: {exc}")
     logger.error("Buy Box browser launch failed: %s", " | ".join(errors))
     raise BuyBoxError(
-        "Could not open Chrome to check Amazon. Install Google Chrome and try again."
+        "Could not open a browser to check Amazon. Install Google Chrome/Edge, "
+        "or run `playwright install chromium`, then try again."
     )
 
 

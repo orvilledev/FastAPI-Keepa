@@ -5,7 +5,9 @@ services:
     name: metro-api
     rootDir: backend
     runtime: python
-    buildCommand: pip install -r requirements.txt
+    # Buy Box uses Playwright Chromium (no Docker). --with-deps installs the
+    # Linux libraries Chromium needs on Render's native Python runtime.
+    buildCommand: pip install -r requirements.txt && playwright install --with-deps chromium
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     envVars:
       - key: PYTHON_VERSION
@@ -24,3 +26,7 @@ services:
     # backend/app/api/tracking_scanner.py endpoints are not called by the
     # current frontend; if you ever wire them up, switch to a managed OCR API
     # or reintroduce a Docker runtime that installs `tesseract-ocr`.
+    #
+    # Buy Box note: Playwright Chromium is installed in buildCommand above.
+    # Buy Box prefers system Chrome/Edge when present (local Windows), otherwise
+    # falls back to the Playwright Chromium browser installed here.
