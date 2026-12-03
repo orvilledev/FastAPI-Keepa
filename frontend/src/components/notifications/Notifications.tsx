@@ -224,7 +224,8 @@ export default function Notifications() {
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Notifications</h1>
           <p className="mt-1 text-sm text-gray-500">
-            Completed Express Jobs and Daily Runs, plus Manage UPCs / Manage MAP updates (shared with your team)
+            Completed Express Jobs and Daily Runs (shared with your team). Manage UPCs / Manage MAP
+            updates are sent to superadmin only for now.
           </p>
         </div>
         <div className="flex items-center space-x-3">

@@ -1,4 +1,4 @@
-"""Team-wide in-app notifications for Manage UPCs / Manage MAP catalog changes."""
+"""Superadmin-only in-app notifications for Manage UPCs / Manage MAP catalog changes."""
 from __future__ import annotations
 
 import logging
@@ -7,7 +7,7 @@ from typing import Any, Dict, Optional
 from supabase import Client
 
 from app.services.audit_log_service import display_name_for_user
-from app.utils.notifications import create_team_feed_notifications_for_all_profiles
+from app.utils.notifications import create_team_feed_notifications_for_superadmins
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +71,7 @@ def notify_upc_catalog_updated(
     added: int = 0,
     removed: int = 0,
 ) -> None:
-    """Best-effort team notification after a Manage UPCs add/delete for one vendor scope."""
+    """Best-effort superadmin-only notification after a Manage UPCs add/delete."""
     try:
         if added <= 0 and removed <= 0 and previous_count == new_count:
             return
@@ -96,13 +96,14 @@ def notify_upc_catalog_updated(
             "removed": int(max(0, removed)),
             "previous_count": int(previous_count),
             "new_count": int(new_count),
+            "audience": "superadmin",
         }
         action_url = (
             f"/upcs?category={vendor.strip().lower()}"
             if vendor and str(vendor).strip()
             else "/manage-upcs"
         )
-        create_team_feed_notifications_for_all_profiles(
+        create_team_feed_notifications_for_superadmins(
             db,
             notification_type="upc_catalog_updated",
             title=title,
@@ -128,7 +129,7 @@ def notify_map_catalog_updated(
     removed: int = 0,
     replaced: int = 0,
 ) -> None:
-    """Best-effort team notification after a Manage MAP add/delete for one vendor scope."""
+    """Best-effort superadmin-only notification after a Manage MAP add/delete."""
     try:
         if (
             added <= 0
@@ -160,8 +161,9 @@ def notify_map_catalog_updated(
             "replaced": int(max(0, replaced)),
             "previous_count": int(previous_count),
             "new_count": int(new_count),
+            "audience": "superadmin",
         }
-        create_team_feed_notifications_for_all_profiles(
+        create_team_feed_notifications_for_superadmins(
             db,
             notification_type="map_catalog_updated",
             title=title,

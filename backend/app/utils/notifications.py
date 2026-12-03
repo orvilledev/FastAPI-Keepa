@@ -21,6 +21,9 @@ IN_APP_FEED_NOTIFICATION_TYPES = (
     COMPLETION_NOTIFICATION_TYPES | CATALOG_UPDATE_NOTIFICATION_TYPES
 )
 
+# Matches is_superadmin_user() — legacy email remains superadmin even if role drifts.
+_LEGACY_SUPERADMIN_EMAIL = "orvillebarba@gmail.com"
+
 
 def create_notification(
     db: Client,
@@ -115,6 +118,87 @@ def create_notification(
         return False
 
 
+def list_superadmin_profile_ids(db: Client) -> List[str]:
+    """Profile ids that should receive superadmin-only feed notifications."""
+    try:
+        by_role = (
+            db.table("profiles")
+            .select("id")
+            .eq("role", "superadmin")
+            .execute()
+        )
+        by_email = (
+            db.table("profiles")
+            .select("id")
+            .eq("email", _LEGACY_SUPERADMIN_EMAIL)
+            .execute()
+        )
+        ids: List[str] = []
+        seen = set()
+        for row in (by_role.data or []) + (by_email.data or []):
+            uid = row.get("id")
+            if not uid:
+                continue
+            key = str(uid)
+            if key in seen:
+                continue
+            seen.add(key)
+            ids.append(key)
+        return ids
+    except Exception as e:
+        logger.error("list_superadmin_profile_ids failed: %s", e, exc_info=True)
+        return []
+
+
+def _insert_feed_notifications_for_user_ids(
+    db: Client,
+    user_ids: List[str],
+    *,
+    notification_type: str,
+    title: str,
+    message: str,
+    priority: str = "info",
+    related_id: Optional[UUID] = None,
+    related_type: Optional[str] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+    action_label: Optional[str] = None,
+    action_url: Optional[str] = None,
+    expires_at: Optional[str] = None,
+) -> int:
+    """Insert one feed notification row per user id. Returns rows inserted."""
+    if not user_ids:
+        return 0
+
+    base: Dict[str, Any] = {
+        "type": notification_type,
+        "title": title,
+        "message": message,
+        "priority": priority,
+        "is_read": False,
+    }
+    if related_id:
+        base["related_id"] = str(related_id)
+    if related_type:
+        base["related_type"] = related_type
+    if metadata:
+        base["metadata"] = metadata
+    if action_label:
+        base["action_label"] = action_label
+    if action_url:
+        base["action_url"] = action_url
+    if expires_at:
+        base["expires_at"] = expires_at
+
+    inserted = 0
+    chunk_size = 150
+    for i in range(0, len(user_ids), chunk_size):
+        chunk = user_ids[i : i + chunk_size]
+        rows = [{**base, "user_id": uid} for uid in chunk]
+        resp = db.table("notifications").insert(rows).execute()
+        inserted += len(resp.data or [])
+    return inserted
+
+
 def create_team_feed_notifications_for_all_profiles(
     db: Client,
     notification_type: str,
@@ -148,34 +232,20 @@ def create_team_feed_notifications_for_all_profiles(
             logger.warning("No profiles found; skipping team feed notifications")
             return 0
 
-        base: Dict[str, Any] = {
-            "type": notification_type,
-            "title": title,
-            "message": message,
-            "priority": priority,
-            "is_read": False,
-        }
-        if related_id:
-            base["related_id"] = str(related_id)
-        if related_type:
-            base["related_type"] = related_type
-        if metadata:
-            base["metadata"] = metadata
-        if action_label:
-            base["action_label"] = action_label
-        if action_url:
-            base["action_url"] = action_url
-        if expires_at:
-            base["expires_at"] = expires_at
-
-        inserted = 0
-        chunk_size = 150
-        for i in range(0, len(user_ids), chunk_size):
-            chunk = user_ids[i : i + chunk_size]
-            rows = [{**base, "user_id": uid} for uid in chunk]
-            resp = db.table("notifications").insert(rows).execute()
-            inserted += len(resp.data or [])
-
+        inserted = _insert_feed_notifications_for_user_ids(
+            db,
+            user_ids,
+            notification_type=notification_type,
+            title=title,
+            message=message,
+            priority=priority,
+            related_id=related_id,
+            related_type=related_type,
+            metadata=metadata,
+            action_label=action_label,
+            action_url=action_url,
+            expires_at=expires_at,
+        )
         logger.info(
             "Team feed notifications inserted: type=%s title=%r recipients=%s",
             notification_type,
@@ -186,6 +256,68 @@ def create_team_feed_notifications_for_all_profiles(
     except Exception as e:
         logger.error(
             "create_team_feed_notifications_for_all_profiles failed: %s",
+            e,
+            exc_info=True,
+        )
+        return 0
+
+
+def create_team_feed_notifications_for_superadmins(
+    db: Client,
+    notification_type: str,
+    title: str,
+    message: str,
+    priority: str = "info",
+    related_id: Optional[UUID] = None,
+    related_type: Optional[str] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+    action_label: Optional[str] = None,
+    action_url: Optional[str] = None,
+    expires_at: Optional[str] = None,
+) -> int:
+    """
+    Insert the same in-app feed notification for superadmin profiles only.
+
+    notification_type must be one of IN_APP_FEED_NOTIFICATION_TYPES.
+    Returns number of rows inserted (0 on failure / no superadmins).
+    """
+    if notification_type not in IN_APP_FEED_NOTIFICATION_TYPES:
+        logger.error(
+            "create_team_feed_notifications_for_superadmins: invalid type %r (expected one of %s)",
+            notification_type,
+            sorted(IN_APP_FEED_NOTIFICATION_TYPES),
+        )
+        return 0
+    try:
+        user_ids = list_superadmin_profile_ids(db)
+        if not user_ids:
+            logger.warning("No superadmin profiles found; skipping catalog feed notifications")
+            return 0
+
+        inserted = _insert_feed_notifications_for_user_ids(
+            db,
+            user_ids,
+            notification_type=notification_type,
+            title=title,
+            message=message,
+            priority=priority,
+            related_id=related_id,
+            related_type=related_type,
+            metadata=metadata,
+            action_label=action_label,
+            action_url=action_url,
+            expires_at=expires_at,
+        )
+        logger.info(
+            "Superadmin feed notifications inserted: type=%s title=%r recipients=%s",
+            notification_type,
+            title,
+            inserted,
+        )
+        return inserted
+    except Exception as e:
+        logger.error(
+            "create_team_feed_notifications_for_superadmins failed: %s",
             e,
             exc_info=True,
         )
