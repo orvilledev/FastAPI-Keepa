@@ -1,0 +1,10 @@
+MSW Overwatch 4.1.1 — desktop and web release
+
+Patch release since 4.1.0. Installers and auto-update use GitHub Releases. The desktop app checks for updates on its own (startup, every 4 hours, and after sleep) and installs a downloaded update the next time you quit. You can still use **Check for Updates** / **Install now** to apply immediately.
+
+## Access updates
+- Once-a-day Did You Know trivia popup is now available for every signed-in user
+- Stamp Carton Numbers is available to every signed-in user except hello@warehouserepublic.com
+
+## Upgrade from 4.1.0
+Windows desktop: open MSW Overwatch and wait a few seconds — it should find 4.1.1, download it, then prompt to install now or later. Web/PWA users get 4.1.1 on the next deploy/refresh.
