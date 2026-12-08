@@ -1114,6 +1114,7 @@ export default function BinCounter() {
                 <tr>
                   <th className="px-3 py-2 text-left font-semibold text-gray-700">File</th>
                   <th className="px-3 py-2 text-left font-semibold text-gray-700">Progress</th>
+                  <th className="px-3 py-2 text-left font-semibold text-gray-700">Start</th>
                   <th className="px-3 py-2 text-left font-semibold text-gray-700">Updated</th>
                   <th className="px-3 py-2 text-left font-semibold text-gray-700">By</th>
                   <th className="px-3 py-2 text-right font-semibold text-gray-700">Actions</th>
@@ -1179,6 +1180,7 @@ export default function BinCounter() {
                         {row.bins_completed}/{row.bin_count} bins
                       </div>
                     </td>
+                    <td className="px-3 py-2 text-gray-600">{formatWhen(row.created_at)}</td>
                     <td className="px-3 py-2 text-gray-600">{formatWhen(row.updated_at)}</td>
                     <td className="px-3 py-2 text-gray-600">
                       {row.created_by_name || row.created_by_email || '—'}
