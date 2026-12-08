@@ -459,3 +459,12 @@ class BinCounterRepository:
         if not rows:
             raise ValueError("Session not found.")
         return rows[0]
+
+    def delete_session(self, session_id: str) -> None:
+        """Permanently delete a session. Lines/bins cascade via FK."""
+        try:
+            self.db.table(_SESSIONS).delete().eq("id", session_id).execute()
+        except Exception as exc:
+            _raise_persist_error(exc)
+        if self.get_session(session_id):
+            raise ValueError("Session could not be deleted.")

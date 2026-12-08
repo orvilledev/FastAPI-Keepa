@@ -241,12 +241,10 @@ class Settings(BaseSettings):
         "sunshine@metroshoewarehouse.com"
     )
 
-    # Comma-separated emails allowed to use Bin Counter (plus superadmin).
-    # Empty falls back to Stephanie, Sunshine, and Matt.
-    bin_counter_allowed_emails: str = (
-        "stephanie@metroshoewarehouse.com,"
-        "sunshine@metroshoewarehouse.com,"
-        "matt@metroshoewarehouse.com"
+    # Comma-separated emails blocked from Bin Counter.
+    # Everyone else who is signed in can use it. Empty falls back to defaults.
+    bin_counter_blocked_emails: str = (
+        "hello@warehouserepublic.com"
     )
 
     # Comma-separated emails allowed to use FBA Box Contents (plus superadmin).
@@ -384,9 +382,9 @@ class Settings(BaseSettings):
         return [email.strip().lower() for email in raw.split(",") if email.strip()]
 
     @property
-    def bin_counter_allowed_emails_list(self) -> List[str]:
-        """Normalized emails allowed to use Bin Counter (plus superadmin)."""
-        raw = (self.bin_counter_allowed_emails or "").strip()
+    def bin_counter_blocked_emails_list(self) -> List[str]:
+        """Normalized emails blocked from Bin Counter."""
+        raw = (self.bin_counter_blocked_emails or "").strip()
         if not raw:
             return []
         return [email.strip().lower() for email in raw.split(",") if email.strip()]

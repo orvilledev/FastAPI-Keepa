@@ -3177,6 +3177,10 @@ export const binCounterApi = {
     return response.data
   },
 
+  delete: async (sessionId: string): Promise<void> => {
+    await api.delete(`/api/v1/bin-counter/sessions/${sessionId}`)
+  },
+
   downloadReport: async (sessionId: string): Promise<BinCounterReportResult> => {
     try {
       const response = await api.get<Blob>(

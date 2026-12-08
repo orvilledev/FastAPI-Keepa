@@ -581,6 +581,56 @@ export default function BinCounter() {
     [loadSessions],
   )
 
+  const deleteFromList = useCallback(
+    async (sessionId: string, label: string) => {
+      const name = label.trim() || 'this session'
+      if (
+        !window.confirm(
+          `Permanently delete “${name}”? This cannot be undone.`,
+        )
+      ) {
+        return
+      }
+      setBusyAction(`delete-${sessionId}`)
+      setListError(null)
+      try {
+        await binCounterApi.delete(sessionId)
+        if (selectedId === sessionId) {
+          backToList()
+        }
+        await loadSessions()
+        setNotice(`Deleted “${name}”.`)
+      } catch (err: unknown) {
+        setListError(errorMessage(err, 'Could not delete session.'))
+      } finally {
+        setBusyAction(null)
+      }
+    },
+    [backToList, loadSessions, selectedId],
+  )
+
+  const deleteSelected = useCallback(async () => {
+    if (!selectedId || !session) return
+    const name = session.source_filename?.trim() || 'this session'
+    if (
+      !window.confirm(
+        `Permanently delete “${name}”? This cannot be undone.`,
+      )
+    ) {
+      return
+    }
+    setBusyAction('delete')
+    try {
+      await binCounterApi.delete(selectedId)
+      setNotice(`Deleted “${name}”.`)
+      backToList()
+    } catch (err: unknown) {
+      setError(errorMessage(err, 'Could not delete session.'))
+    } finally {
+      setBusyAction(null)
+    }
+  }, [backToList, selectedId, session])
+
   const startRename = useCallback((row: BinCounterSessionSummary) => {
     setRenamingId(row.id)
     setRenameDraft(row.source_filename || '')
@@ -718,6 +768,14 @@ export default function BinCounter() {
                 Archive
               </button>
             )}
+            <button
+              type="button"
+              disabled={busyAction === 'delete'}
+              onClick={() => void deleteSelected()}
+              className="rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+            >
+              Delete
+            </button>
           </div>
         </header>
 
@@ -1323,6 +1381,16 @@ export default function BinCounter() {
                             Restore
                           </button>
                         )}
+                        <button
+                          type="button"
+                          disabled={busyAction === `delete-${row.id}`}
+                          onClick={() =>
+                            void deleteFromList(row.id, row.source_filename || 'Untitled')
+                          }
+                          className="rounded-md border border-red-300 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                        >
+                          Delete
+                        </button>
                       </div>
                     </td>
                   </tr>

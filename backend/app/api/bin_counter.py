@@ -489,6 +489,25 @@ async def unarchive_bin_counter_session(
     return _session_summary(row)
 
 
+@router.delete("/bin-counter/sessions/{session_id}")
+@limiter.limit(RateLimits.WRITE_OPERATIONS)
+@handle_api_errors("delete Bin Counter session")
+async def delete_bin_counter_session(
+    request: Request,
+    session_id: str,
+    current_user=Depends(get_bin_counter_user),
+    db: Client = Depends(get_supabase),
+):
+    _ = current_user
+    repo = BinCounterRepository(db)
+    _require_session(repo, session_id)
+    try:
+        repo.delete_session(session_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True, "deleted": True}
+
+
 @router.get("/bin-counter/sessions/{session_id}/report", response_model=None)
 @limiter.limit(RateLimits.FILE_UPLOAD)
 @handle_api_errors("download Bin Counter report")

@@ -227,11 +227,9 @@ _DEFAULT_SESSION_AUDIT_ALLOWED = frozenset(
     }
 )
 
-_DEFAULT_BIN_COUNTER_ALLOWED = frozenset(
+_DEFAULT_BIN_COUNTER_BLOCKED = frozenset(
     {
-        "stephanie@metroshoewarehouse.com",
-        "sunshine@metroshoewarehouse.com",
-        "matt@metroshoewarehouse.com",
+        "hello@warehouserepublic.com",
     }
 )
 
@@ -261,14 +259,16 @@ def get_session_audit_user(
 
 
 def is_bin_counter_allowed_user(current_user: dict, db: Client) -> bool:
-    """True for superadmin or Stephanie, Sunshine, and Matt (Bin Counter)."""
+    """True for signed-in users except Hello@warehouserepublic."""
+    email = (current_user.get("email") or "").strip().lower()
+    blocked = set(settings.bin_counter_blocked_emails_list) or set(
+        _DEFAULT_BIN_COUNTER_BLOCKED
+    )
+    if email in blocked:
+        return False
     if is_superadmin_user(current_user, db):
         return True
-    email = (current_user.get("email") or "").strip().lower()
-    if not email:
-        return False
-    allowed = set(settings.bin_counter_allowed_emails_list) or set(_DEFAULT_BIN_COUNTER_ALLOWED)
-    return email in allowed
+    return bool(email)
 
 
 def get_bin_counter_user(
@@ -279,7 +279,7 @@ def get_bin_counter_user(
     if not is_bin_counter_allowed_user(current_user, db):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Bin Counter is restricted to authorized users",
+            detail="Bin Counter is not available for this account",
         )
     return current_user
 

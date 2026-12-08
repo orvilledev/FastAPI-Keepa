@@ -263,6 +263,8 @@ _ROUTES: Tuple[_Route, ...] = (
        "bin_counter.archive", "tool", "Archived a Bin Counter session"),
     _r("POST", r"^/api/v1/bin-counter/sessions/[^/]+/unarchive$",
        "bin_counter.unarchive", "tool", "Restored a Bin Counter session from archive"),
+    _r("DELETE", r"^/api/v1/bin-counter/sessions/[^/]+$",
+       "bin_counter.delete", "tool", "Permanently deleted a Bin Counter session"),
     _r("GET", r"^/api/v1/bin-counter/sessions/[^/]+/report$",
        "bin_counter.report", "tool", "Downloaded a Bin Counter Differences + Adjustment report"),
     _r("POST", r"^/api/v1/fba-box-contents/generate$",
