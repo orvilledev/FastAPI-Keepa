@@ -89,6 +89,8 @@ export default function BinCounter() {
   const upcInputRef = useRef<HTMLInputElement>(null)
   const metaSaveTimer = useRef<number | null>(null)
   const metaReadyRef = useRef(false)
+  const lineSaveTimers = useRef<Record<string, number>>({})
+  const pendingLineQty = useRef<Record<string, number>>({})
 
   const loadSessions = useCallback(async () => {
     setListLoading(true)
@@ -331,22 +333,72 @@ export default function BinCounter() {
     [applyScan, upcInput],
   )
 
-  const adjustCounted = useCallback(
-    async (lineId: string, nextQty: number) => {
+  const applyLocalCounted = useCallback((lineId: string, qty: number) => {
+    setDetail((prev) => {
+      if (!prev) return prev
+      return {
+        ...prev,
+        lines: prev.lines.map((line) =>
+          line.id === lineId ? { ...line, counted_qty: qty } : line,
+        ),
+      }
+    })
+  }, [])
+
+  const flushLineCount = useCallback(
+    async (lineId: string) => {
       if (!selectedId || isArchived) return
-      const qty = Number.isFinite(nextQty) && nextQty >= 0 ? Math.floor(nextQty) : 0
-      setBusyAction(`line-${lineId}`)
+      const qty = pendingLineQty.current[lineId]
+      if (qty === undefined) return
+      delete pendingLineQty.current[lineId]
       try {
-        await binCounterApi.updateLineCount(selectedId, lineId, qty)
-        await refreshDetail()
+        const updated = await binCounterApi.updateLineCount(selectedId, lineId, qty)
+        // Keep optimistic qty if the user typed again while the request was in flight.
+        if (pendingLineQty.current[lineId] === undefined) {
+          applyLocalCounted(lineId, updated.counted_qty)
+        }
       } catch (err: unknown) {
         setError(errorMessage(err, 'Could not update counted qty.'))
-      } finally {
-        setBusyAction(null)
+        try {
+          await refreshDetail()
+        } catch {
+          // ignore secondary refresh errors
+        }
       }
     },
-    [isArchived, refreshDetail, selectedId],
+    [applyLocalCounted, isArchived, refreshDetail, selectedId],
   )
+
+  const adjustCounted = useCallback(
+    (lineId: string, nextQty: number, flushNow = false) => {
+      if (!selectedId || isArchived) return
+      const qty = Number.isFinite(nextQty) && nextQty >= 0 ? Math.floor(nextQty) : 0
+      pendingLineQty.current[lineId] = qty
+      applyLocalCounted(lineId, qty)
+
+      const existing = lineSaveTimers.current[lineId]
+      if (existing) window.clearTimeout(existing)
+
+      if (flushNow) {
+        delete lineSaveTimers.current[lineId]
+        void flushLineCount(lineId)
+        return
+      }
+
+      lineSaveTimers.current[lineId] = window.setTimeout(() => {
+        delete lineSaveTimers.current[lineId]
+        void flushLineCount(lineId)
+      }, 350)
+    },
+    [applyLocalCounted, flushLineCount, isArchived, selectedId],
+  )
+
+  useEffect(() => {
+    return () => {
+      Object.values(lineSaveTimers.current).forEach((timer) => window.clearTimeout(timer))
+      lineSaveTimers.current = {}
+    }
+  }, [])
 
   const completeBin = useCallback(async () => {
     if (!selectedId || !activeBin || isArchived) return
@@ -691,10 +743,11 @@ export default function BinCounter() {
                                 type="number"
                                 min={0}
                                 value={row.counted_qty}
-                                disabled={isArchived || busyAction === `line-${row.id}`}
+                                disabled={isArchived}
                                 onChange={(e) =>
-                                  void adjustCounted(row.id, Number(e.target.value))
+                                  adjustCounted(row.id, Number(e.target.value))
                                 }
+                                onBlur={() => adjustCounted(row.id, row.counted_qty, true)}
                                 className="w-20 rounded border border-gray-300 px-2 py-1 text-center disabled:bg-gray-50"
                               />
                             </td>
