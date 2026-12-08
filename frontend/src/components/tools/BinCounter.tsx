@@ -874,18 +874,24 @@ export default function BinCounter() {
               <div className="mt-4 grid gap-3 md:grid-cols-2">
                 <label className="block text-sm">
                   <span className="font-medium text-gray-700">Received by Employee</span>
-                  <input
-                    list="bin-counter-employees"
+                  <select
                     value={employee}
                     disabled={isArchived}
                     onChange={(e) => setEmployee(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-50"
-                  />
-                  <datalist id="bin-counter-employees">
+                    className="mt-1 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm disabled:bg-gray-50"
+                  >
+                    {!employee.trim() && (
+                      <option value="">Select employee…</option>
+                    )}
+                    {!EMPLOYEE_SUGGESTIONS.includes(employee) && employee.trim() && (
+                      <option value={employee}>{employee}</option>
+                    )}
                     {EMPLOYEE_SUGGESTIONS.map((name) => (
-                      <option key={name} value={name} />
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
                     ))}
-                  </datalist>
+                  </select>
                 </label>
                 <label className="block text-sm">
                   <span className="font-medium text-gray-700">Department / Adjustment Account</span>
