@@ -2970,22 +2970,48 @@ export type DnkAllInventoryResult = {
   dateStamp: string
 }
 
-export type BinCounterInventoryLine = {
+export type BinCounterSessionSummary = {
+  id: string
+  source_filename: string
+  line_count: number
+  bin_count: number
+  bins_completed: number
+  progress_status: string
+  employee: string
+  department: string
+  memo: string
+  external_id: string
+  default_location: string
+  created_by_email: string
+  created_by_name: string
+  created_at?: string | null
+  updated_at?: string | null
+  archived_at?: string | null
+}
+
+export type BinCounterLine = {
+  id: string
+  line_number: number
   item: string
   upc: string
   bin_number: string
   pick_zone: string
   location: string
-  qty_on_hand: number
-  qty_available: number
+  expected_qty: number
+  counted_qty: number
+  is_unexpected: boolean
 }
 
-export type BinCounterParseResult = {
-  source_filename: string
-  line_count: number
-  bin_count: number
-  bins: string[]
-  lines: BinCounterInventoryLine[]
+export type BinCounterBin = {
+  bin_number: string
+  completed: boolean
+  completed_at?: string | null
+}
+
+export type BinCounterSessionDetail = {
+  session: BinCounterSessionSummary
+  lines: BinCounterLine[]
+  bins: BinCounterBin[]
 }
 
 export type BinCounterReportResult = {
@@ -2998,58 +3024,156 @@ export type BinCounterReportResult = {
   binsCounted: number
 }
 
-export type BinCounterReportPayload = {
-  counts: Array<{
-    item: string
-    upc: string
-    bin_number: string
-    location?: string
-    pick_zone?: string
-    expected_qty: number
-    counted_qty: number
-  }>
-  employee?: string
-  department?: string
-  memo?: string
-  external_id?: string
-  default_location?: string
+function parseBinCounterReportHeaders(
+  headers: Record<string, unknown>,
+  fallbackName: string,
+  blob: Blob,
+): BinCounterReportResult {
+  const filenameHeader = headers['x-bin-counter-filename']
+  const disposition = headers['content-disposition'] as string | undefined
+  let filename =
+    (typeof filenameHeader === 'string' && filenameHeader.trim()) || fallbackName
+  if ((!filenameHeader || !String(filenameHeader).trim()) && disposition) {
+    const match = /filename="?([^";]+)"?/i.exec(disposition)
+    if (match?.[1]) filename = match[1]
+  }
+  return {
+    blob,
+    filename,
+    differenceCount: Number(headers['x-bin-counter-difference-count'] || 0),
+    overageCount: Number(headers['x-bin-counter-overage-count'] || 0),
+    shortageCount: Number(headers['x-bin-counter-shortage-count'] || 0),
+    adjustmentRowCount: Number(headers['x-bin-counter-adjustment-rows'] || 0),
+    binsCounted: Number(headers['x-bin-counter-bins-counted'] || 0),
+  }
 }
 
 export const binCounterApi = {
-  parse: async (file: File): Promise<BinCounterParseResult> => {
-    const form = new FormData()
-    form.append('file', file)
-    const response = await api.post<BinCounterParseResult>('/api/v1/bin-counter/parse', form, {
-      timeout: 120_000,
-    })
+  listSessions: async (opts?: {
+    archived?: boolean
+    limit?: number
+    offset?: number
+    search?: string
+  }): Promise<{ sessions: BinCounterSessionSummary[]; total: number }> => {
+    const response = await api.get<{ sessions: BinCounterSessionSummary[]; total: number }>(
+      '/api/v1/bin-counter/sessions',
+      {
+        params: {
+          archived: opts?.archived ?? false,
+          limit: opts?.limit ?? 50,
+          offset: opts?.offset ?? 0,
+          search: opts?.search ?? '',
+        },
+      },
+    )
     return response.data
   },
 
-  report: async (payload: BinCounterReportPayload): Promise<BinCounterReportResult> => {
+  importSession: async (file: File): Promise<BinCounterSessionDetail> => {
+    const form = new FormData()
+    form.append('file', file)
+    const response = await api.post<BinCounterSessionDetail>(
+      '/api/v1/bin-counter/sessions/import',
+      form,
+      { timeout: 120_000 },
+    )
+    return response.data
+  },
+
+  getSession: async (
+    sessionId: string,
+    binNumber?: string,
+  ): Promise<BinCounterSessionDetail> => {
+    const response = await api.get<BinCounterSessionDetail>(
+      `/api/v1/bin-counter/sessions/${sessionId}`,
+      { params: binNumber ? { bin_number: binNumber } : undefined },
+    )
+    return response.data
+  },
+
+  updateMeta: async (
+    sessionId: string,
+    meta: Partial<{
+      employee: string
+      department: string
+      memo: string
+      external_id: string
+      default_location: string
+    }>,
+  ): Promise<BinCounterSessionSummary> => {
+    const response = await api.patch<BinCounterSessionSummary>(
+      `/api/v1/bin-counter/sessions/${sessionId}/meta`,
+      meta,
+    )
+    return response.data
+  },
+
+  scan: async (
+    sessionId: string,
+    binNumber: string,
+    code: string,
+    amount = 1,
+  ): Promise<{ line: BinCounterLine; created: boolean; message: string }> => {
+    const response = await api.post<{ line: BinCounterLine; created: boolean; message: string }>(
+      `/api/v1/bin-counter/sessions/${sessionId}/scan`,
+      { bin_number: binNumber, code, amount },
+    )
+    return response.data
+  },
+
+  updateLineCount: async (
+    sessionId: string,
+    lineId: string,
+    countedQty: number,
+  ): Promise<BinCounterLine> => {
+    const response = await api.patch<BinCounterLine>(
+      `/api/v1/bin-counter/sessions/${sessionId}/lines/${lineId}`,
+      { counted_qty: countedQty },
+    )
+    return response.data
+  },
+
+  completeBin: async (sessionId: string, binNumber: string): Promise<BinCounterBin> => {
+    const response = await api.post<BinCounterBin>(
+      `/api/v1/bin-counter/sessions/${sessionId}/bins/complete`,
+      { bin_number: binNumber },
+    )
+    return response.data
+  },
+
+  reopenBin: async (sessionId: string, binNumber: string): Promise<BinCounterBin> => {
+    const response = await api.post<BinCounterBin>(
+      `/api/v1/bin-counter/sessions/${sessionId}/bins/reopen`,
+      { bin_number: binNumber },
+    )
+    return response.data
+  },
+
+  archive: async (sessionId: string): Promise<BinCounterSessionSummary> => {
+    const response = await api.post<BinCounterSessionSummary>(
+      `/api/v1/bin-counter/sessions/${sessionId}/archive`,
+    )
+    return response.data
+  },
+
+  unarchive: async (sessionId: string): Promise<BinCounterSessionSummary> => {
+    const response = await api.post<BinCounterSessionSummary>(
+      `/api/v1/bin-counter/sessions/${sessionId}/unarchive`,
+    )
+    return response.data
+  },
+
+  downloadReport: async (sessionId: string): Promise<BinCounterReportResult> => {
     try {
-      const response = await api.post<Blob>('/api/v1/bin-counter/report', payload, {
-        responseType: 'blob',
-        timeout: 120_000,
-      })
-      const headers = response.headers || {}
-      const filenameHeader = headers['x-bin-counter-filename']
-      const disposition = headers['content-disposition'] as string | undefined
-      let filename =
-        (typeof filenameHeader === 'string' && filenameHeader.trim()) ||
-        'Bin Counter Report.xlsx'
-      if ((!filenameHeader || !String(filenameHeader).trim()) && disposition) {
-        const match = /filename="?([^";]+)"?/i.exec(disposition)
-        if (match?.[1]) filename = match[1]
-      }
-      return {
-        blob: response.data,
-        filename,
-        differenceCount: Number(headers['x-bin-counter-difference-count'] || 0),
-        overageCount: Number(headers['x-bin-counter-overage-count'] || 0),
-        shortageCount: Number(headers['x-bin-counter-shortage-count'] || 0),
-        adjustmentRowCount: Number(headers['x-bin-counter-adjustment-rows'] || 0),
-        binsCounted: Number(headers['x-bin-counter-bins-counted'] || 0),
-      }
+      const response = await api.get<Blob>(
+        `/api/v1/bin-counter/sessions/${sessionId}/report`,
+        { responseType: 'blob', timeout: 120_000 },
+      )
+      return parseBinCounterReportHeaders(
+        response.headers || {},
+        'Bin Counter Report.xlsx',
+        response.data,
+      )
     } catch (err: unknown) {
       return readBlobError(err)
     }
