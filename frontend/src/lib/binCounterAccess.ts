@@ -1,11 +1,12 @@
 /**
- * Bin Counter access — superadmin, Stephanie, and Sunshine only for now.
+ * Bin Counter access — superadmin, Stephanie, Sunshine, and Matt for now.
  * Keep in sync with backend `is_bin_counter_allowed_user`.
  */
 
 export const BIN_COUNTER_ALLOWED_EMAILS = [
   'stephanie@metroshoewarehouse.com',
   'sunshine@metroshoewarehouse.com',
+  'matt@metroshoewarehouse.com',
 ] as const
 
 const BIN_COUNTER_ALLOWED_SET = new Set(

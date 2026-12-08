@@ -231,6 +231,7 @@ _DEFAULT_BIN_COUNTER_ALLOWED = frozenset(
     {
         "stephanie@metroshoewarehouse.com",
         "sunshine@metroshoewarehouse.com",
+        "matt@metroshoewarehouse.com",
     }
 )
 
@@ -260,7 +261,7 @@ def get_session_audit_user(
 
 
 def is_bin_counter_allowed_user(current_user: dict, db: Client) -> bool:
-    """True for superadmin or Stephanie and Sunshine (Bin Counter)."""
+    """True for superadmin or Stephanie, Sunshine, and Matt (Bin Counter)."""
     if is_superadmin_user(current_user, db):
         return True
     email = (current_user.get("email") or "").strip().lower()

@@ -242,10 +242,11 @@ class Settings(BaseSettings):
     )
 
     # Comma-separated emails allowed to use Bin Counter (plus superadmin).
-    # Empty falls back to Stephanie and Sunshine.
+    # Empty falls back to Stephanie, Sunshine, and Matt.
     bin_counter_allowed_emails: str = (
         "stephanie@metroshoewarehouse.com,"
-        "sunshine@metroshoewarehouse.com"
+        "sunshine@metroshoewarehouse.com,"
+        "matt@metroshoewarehouse.com"
     )
 
     # Comma-separated emails allowed to use FBA Box Contents (plus superadmin).
