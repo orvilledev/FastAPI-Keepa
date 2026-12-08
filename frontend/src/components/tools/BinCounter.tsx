@@ -12,15 +12,18 @@ const ACCEPTED =
   'application/vnd.ms-excel.sheet.macroEnabled.12'
 
 const EMPLOYEE_SUGGESTIONS = [
-  'PM-011 Matthew B Thompson',
   'PM-002 Heath Martin',
   'PM-007 Emily K Marion',
   'PM-034 J.M. Parks',
   'pm-1016 Alyssa  B Hall',
   'PM-005 Bryson Webb',
+  'shelby@metroshoewarehouse.com Shelby Stewart',
   'PM-001 Jason Parks',
+  'Marquez Marquez Borjas',
   'PM-006 Zac Webb',
   'PM-052 Takako Shaw',
+  '8361 Rhett Eden',
+  'PM-011 Matthew B Thompson',
 ]
 
 type ListView = 'active' | 'archive'
