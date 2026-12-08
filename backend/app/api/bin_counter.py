@@ -132,6 +132,9 @@ async def list_bin_counter_sessions(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     search: str = Query(""),
+    progress_status: str = Query(""),
+    sort_by: str = Query("updated_at"),
+    sort_dir: str = Query("desc"),
     current_user=Depends(get_bin_counter_user),
     db: Client = Depends(get_supabase),
 ):
@@ -139,7 +142,13 @@ async def list_bin_counter_sessions(
     repo = BinCounterRepository(db)
     try:
         rows, total = repo.list_sessions(
-            archived=archived, limit=limit, offset=offset, search=search
+            archived=archived,
+            limit=limit,
+            offset=offset,
+            search=search,
+            progress_status=progress_status,
+            sort_by=sort_by,
+            sort_dir=sort_dir,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

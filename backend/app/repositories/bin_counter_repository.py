@@ -67,7 +67,19 @@ class BinCounterRepository:
         limit: int = 50,
         offset: int = 0,
         search: str = "",
+        progress_status: str = "",
+        sort_by: str = "updated_at",
+        sort_dir: str = "desc",
     ) -> Tuple[List[dict], int]:
+        allowed_sort = {
+            "updated_at",
+            "created_at",
+            "source_filename",
+            "progress_status",
+            "bins_completed",
+        }
+        order_col = sort_by if sort_by in allowed_sort else "updated_at"
+        descending = (sort_dir or "desc").lower() != "asc"
         try:
             query = self.db.table(_SESSIONS).select("*", count="exact")
             if archived:
@@ -77,8 +89,11 @@ class BinCounterRepository:
             term = (search or "").strip()
             if term:
                 query = query.ilike("source_filename", f"%{term}%")
+            status = (progress_status or "").strip()
+            if status in {"Not Started", "In Progress", "Complete"}:
+                query = query.eq("progress_status", status)
             response = (
-                query.order("updated_at", desc=True)
+                query.order(order_col, desc=descending)
                 .range(offset, offset + max(limit, 1) - 1)
                 .execute()
             )

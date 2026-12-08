@@ -27,6 +27,9 @@ const EMPLOYEE_SUGGESTIONS = [
 ]
 
 type ListView = 'active' | 'archive'
+type ProgressFilter = '' | 'Not Started' | 'In Progress' | 'Complete'
+type SortBy = 'updated_at' | 'created_at' | 'source_filename' | 'progress_status'
+type SortDir = 'asc' | 'desc'
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
@@ -62,8 +65,14 @@ function errorMessage(err: unknown, fallback: string) {
 export default function BinCounter() {
   const [listView, setListView] = useState<ListView>('active')
   const [sessions, setSessions] = useState<BinCounterSessionSummary[]>([])
+  const [sessionTotal, setSessionTotal] = useState(0)
   const [listLoading, setListLoading] = useState(true)
   const [listError, setListError] = useState<string | null>(null)
+  const [searchInput, setSearchInput] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [progressFilter, setProgressFilter] = useState<ProgressFilter>('')
+  const [sortBy, setSortBy] = useState<SortBy>('updated_at')
+  const [sortDir, setSortDir] = useState<SortDir>('desc')
 
   const [file, setFile] = useState<File | null>(null)
   const [isDragging, setIsDragging] = useState(false)
@@ -103,19 +112,40 @@ export default function BinCounter() {
     setListLoading(true)
     setListError(null)
     try {
-      const data = await binCounterApi.listSessions({ archived: listView === 'archive' })
+      const data = await binCounterApi.listSessions({
+        archived: listView === 'archive',
+        search: searchQuery,
+        progressStatus: progressFilter,
+        sortBy,
+        sortDir,
+      })
       setSessions(data.sessions)
+      setSessionTotal(data.total)
     } catch (err: unknown) {
       setListError(errorMessage(err, 'Could not load Bin Counter sessions.'))
       setSessions([])
+      setSessionTotal(0)
     } finally {
       setListLoading(false)
     }
-  }, [listView])
+  }, [listView, progressFilter, searchQuery, sortBy, sortDir])
 
   useEffect(() => {
     void loadSessions()
   }, [loadSessions])
+
+  const submitSearch = useCallback(
+    (e?: FormEvent) => {
+      e?.preventDefault()
+      setSearchQuery(searchInput.trim())
+    },
+    [searchInput],
+  )
+
+  const clearSearch = useCallback(() => {
+    setSearchInput('')
+    setSearchQuery('')
+  }, [])
 
   const openSession = useCallback(async (sessionId: string) => {
     setDetailLoading(true)
@@ -1099,14 +1129,92 @@ export default function BinCounter() {
           </button>
         </div>
 
-        <div className="mt-4 overflow-x-auto">
+        <div className="mt-4 flex flex-wrap items-end gap-3">
+          <form onSubmit={submitSearch} className="flex min-w-[16rem] flex-1 flex-wrap items-end gap-2">
+            <label className="block min-w-[12rem] flex-1 text-sm">
+              <span className="font-medium text-gray-700">Search</span>
+              <input
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="File name…"
+                className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+              />
+            </label>
+            <button
+              type="submit"
+              className="rounded-md bg-[#404040] px-3 py-2 text-sm font-medium text-white hover:bg-black"
+            >
+              Search
+            </button>
+            {(searchQuery || searchInput) && (
+              <button
+                type="button"
+                onClick={clearSearch}
+                className="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Clear
+              </button>
+            )}
+          </form>
+          <label className="block text-sm">
+            <span className="font-medium text-gray-700">Progress</span>
+            <select
+              value={progressFilter}
+              onChange={(e) => setProgressFilter(e.target.value as ProgressFilter)}
+              className="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm"
+            >
+              <option value="">All</option>
+              <option value="Not Started">Not Started</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Complete">Complete</option>
+            </select>
+          </label>
+          <label className="block text-sm">
+            <span className="font-medium text-gray-700">Sort by</span>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortBy)}
+              className="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm"
+            >
+              <option value="updated_at">Updated</option>
+              <option value="created_at">Start</option>
+              <option value="source_filename">File name</option>
+              <option value="progress_status">Progress</option>
+            </select>
+          </label>
+          <label className="block text-sm">
+            <span className="font-medium text-gray-700">Order</span>
+            <select
+              value={sortDir}
+              onChange={(e) => setSortDir(e.target.value as SortDir)}
+              className="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm"
+            >
+              <option value="desc">Newest / Z–A first</option>
+              <option value="asc">Oldest / A–Z first</option>
+            </select>
+          </label>
+        </div>
+
+        {!listLoading && (
+          <p className="mt-3 text-xs text-gray-500">
+            Showing {sessions.length}
+            {sessionTotal !== sessions.length ? ` of ${sessionTotal}` : ''} session
+            {sessionTotal === 1 ? '' : 's'}
+            {searchQuery ? ` matching “${searchQuery}”` : ''}
+            {progressFilter ? ` · ${progressFilter}` : ''}
+          </p>
+        )}
+
+        <div className="mt-3 overflow-x-auto">
           {listLoading ? (
             <p className="text-sm text-gray-500">Loading sessions…</p>
           ) : sessions.length === 0 ? (
             <p className="text-sm text-gray-500">
-              {listView === 'archive'
-                ? 'No archived sessions yet.'
-                : 'No active sessions yet. Upload a file to start.'}
+              {searchQuery || progressFilter
+                ? 'No sessions match your search or filters.'
+                : listView === 'archive'
+                  ? 'No archived sessions yet.'
+                  : 'No active sessions yet. Upload a file to start.'}
             </p>
           ) : (
             <table className="min-w-full divide-y divide-gray-200 text-sm">

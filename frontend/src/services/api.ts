@@ -3054,6 +3054,9 @@ export const binCounterApi = {
     limit?: number
     offset?: number
     search?: string
+    progressStatus?: string
+    sortBy?: string
+    sortDir?: 'asc' | 'desc'
   }): Promise<{ sessions: BinCounterSessionSummary[]; total: number }> => {
     const response = await api.get<{ sessions: BinCounterSessionSummary[]; total: number }>(
       '/api/v1/bin-counter/sessions',
@@ -3063,6 +3066,9 @@ export const binCounterApi = {
           limit: opts?.limit ?? 50,
           offset: opts?.offset ?? 0,
           search: opts?.search ?? '',
+          progress_status: opts?.progressStatus ?? '',
+          sort_by: opts?.sortBy ?? 'updated_at',
+          sort_dir: opts?.sortDir ?? 'desc',
         },
       },
     )
