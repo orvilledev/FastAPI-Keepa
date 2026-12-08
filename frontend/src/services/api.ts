@@ -3108,6 +3108,14 @@ export const binCounterApi = {
     return response.data
   },
 
+  rename: async (sessionId: string, name: string): Promise<BinCounterSessionSummary> => {
+    const response = await api.patch<BinCounterSessionSummary>(
+      `/api/v1/bin-counter/sessions/${sessionId}/name`,
+      { name },
+    )
+    return response.data
+  },
+
   scan: async (
     sessionId: string,
     binNumber: string,

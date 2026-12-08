@@ -232,6 +232,26 @@ class BinCounterRepository:
             raise ValueError("Session not found.")
         return rows[0]
 
+    def set_session_name(self, session_id: str, name: str) -> dict:
+        cleaned = (name or "").strip()
+        if not cleaned:
+            raise ValueError("Name is required.")
+        if len(cleaned) > 200:
+            raise ValueError("Name must be 200 characters or fewer.")
+        try:
+            response = (
+                self.db.table(_SESSIONS)
+                .update({"source_filename": cleaned, "updated_at": _now_iso()})
+                .eq("id", session_id)
+                .execute()
+            )
+        except Exception as exc:
+            _raise_persist_error(exc)
+        rows = response.data or []
+        if not rows:
+            raise ValueError("Session not found.")
+        return rows[0]
+
     def set_line_counted(self, line_id: str, counted_qty: int) -> dict:
         qty = max(0, int(counted_qty))
         try:

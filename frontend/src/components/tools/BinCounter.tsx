@@ -84,9 +84,13 @@ export default function BinCounter() {
   const [externalId, setExternalId] = useState('')
   const [defaultLocation, setDefaultLocation] = useState('FULFILLMENT CENTER')
 
+  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [renameDraft, setRenameDraft] = useState('')
+
   const fileInputRef = useRef<HTMLInputElement>(null)
   const binInputRef = useRef<HTMLInputElement>(null)
   const upcInputRef = useRef<HTMLInputElement>(null)
+  const renameInputRef = useRef<HTMLInputElement>(null)
   const metaSaveTimer = useRef<number | null>(null)
   const metaReadyRef = useRef(false)
   const lineSaveTimers = useRef<Record<string, number>>({})
@@ -544,6 +548,53 @@ export default function BinCounter() {
     [loadSessions],
   )
 
+  const startRename = useCallback((row: BinCounterSessionSummary) => {
+    setRenamingId(row.id)
+    setRenameDraft(row.source_filename || '')
+    setListError(null)
+    window.setTimeout(() => {
+      renameInputRef.current?.focus()
+      renameInputRef.current?.select()
+    }, 0)
+  }, [])
+
+  const cancelRename = useCallback(() => {
+    setRenamingId(null)
+    setRenameDraft('')
+  }, [])
+
+  const saveRename = useCallback(
+    async (sessionId: string) => {
+      const name = renameDraft.trim()
+      if (!name) {
+        const msg = 'Name is required.'
+        setListError(msg)
+        setError(msg)
+        return
+      }
+      setBusyAction(`rename-${sessionId}`)
+      setListError(null)
+      setError(null)
+      try {
+        const updated = await binCounterApi.rename(sessionId, name)
+        setSessions((prev) => prev.map((row) => (row.id === sessionId ? updated : row)))
+        setDetail((prev) =>
+          prev && prev.session.id === sessionId ? { ...prev, session: updated } : prev,
+        )
+        setRenamingId(null)
+        setRenameDraft('')
+        setNotice(`Renamed to “${updated.source_filename}”.`)
+      } catch (err: unknown) {
+        const msg = errorMessage(err, 'Could not rename session.')
+        setListError(msg)
+        setError(msg)
+      } finally {
+        setBusyAction(null)
+      }
+    },
+    [renameDraft],
+  )
+
   // ---------- Detail / continue view ----------
   if (selectedId) {
     return (
@@ -567,6 +618,54 @@ export default function BinCounter() {
             )}
           </div>
           <div className="flex flex-wrap gap-2">
+            {session && renamingId === session.id ? (
+              <form
+                className="flex flex-wrap items-center gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void saveRename(session.id)
+                }}
+              >
+                <input
+                  ref={renameInputRef}
+                  value={renameDraft}
+                  onChange={(e) => setRenameDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.preventDefault()
+                      cancelRename()
+                    }
+                  }}
+                  maxLength={200}
+                  className="min-w-[12rem] rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+                  aria-label="Session name"
+                />
+                <button
+                  type="submit"
+                  disabled={busyAction === `rename-${session.id}` || !renameDraft.trim()}
+                  className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={cancelRename}
+                  className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+              </form>
+            ) : (
+              session && (
+                <button
+                  type="button"
+                  onClick={() => startRename(session)}
+                  className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  Rename
+                </button>
+              )
+            )}
             {isArchived ? (
               <button
                 type="button"
@@ -1015,13 +1114,52 @@ export default function BinCounter() {
                 {sessions.map((row) => (
                   <tr key={row.id} className="hover:bg-gray-50">
                     <td className="px-3 py-2">
-                      <button
-                        type="button"
-                        onClick={() => void openSession(row.id)}
-                        className="text-left font-medium text-indigo-700 hover:text-indigo-900"
-                      >
-                        {row.source_filename || 'Untitled'}
-                      </button>
+                      {renamingId === row.id ? (
+                        <form
+                          className="flex flex-wrap items-center gap-2"
+                          onSubmit={(e) => {
+                            e.preventDefault()
+                            void saveRename(row.id)
+                          }}
+                        >
+                          <input
+                            ref={renameInputRef}
+                            value={renameDraft}
+                            onChange={(e) => setRenameDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                e.preventDefault()
+                                cancelRename()
+                              }
+                            }}
+                            maxLength={200}
+                            className="min-w-[12rem] flex-1 rounded-md border border-gray-300 px-2 py-1 text-sm"
+                            aria-label="Session name"
+                          />
+                          <button
+                            type="submit"
+                            disabled={busyAction === `rename-${row.id}` || !renameDraft.trim()}
+                            className="rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={cancelRename}
+                            className="rounded-md border border-gray-300 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                          >
+                            Cancel
+                          </button>
+                        </form>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void openSession(row.id)}
+                          className="text-left font-medium text-indigo-700 hover:text-indigo-900"
+                        >
+                          {row.source_filename || 'Untitled'}
+                        </button>
+                      )}
                       <div className="text-xs text-gray-500">
                         {row.line_count} lines · {row.bin_count} bins
                       </div>
@@ -1038,6 +1176,15 @@ export default function BinCounter() {
                     </td>
                     <td className="px-3 py-2 text-right">
                       <div className="flex flex-wrap justify-end gap-2">
+                        {renamingId !== row.id && (
+                          <button
+                            type="button"
+                            onClick={() => startRename(row)}
+                            className="rounded-md border border-gray-300 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                          >
+                            Rename
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => void openSession(row.id)}

@@ -14,6 +14,10 @@ class BinCounterMetaUpdate(BaseModel):
     default_location: Optional[str] = None
 
 
+class BinCounterNameUpdate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+
+
 class BinCounterScanRequest(BaseModel):
     bin_number: str
     code: str

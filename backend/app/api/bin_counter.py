@@ -15,6 +15,7 @@ from app.models.bin_counter import (
     BinCounterLineCountUpdate,
     BinCounterLineResponse,
     BinCounterMetaUpdate,
+    BinCounterNameUpdate,
     BinCounterScanRequest,
     BinCounterScanResult,
     BinCounterSessionDetailResponse,
@@ -258,6 +259,26 @@ async def update_bin_counter_meta(
     fields = body.model_dump(exclude_unset=True)
     try:
         updated = repo.update_meta(session_id, fields)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return _session_summary(updated)
+
+
+@router.patch("/bin-counter/sessions/{session_id}/name", response_model=BinCounterSessionSummary)
+@limiter.limit(RateLimits.WRITE_OPERATIONS)
+@handle_api_errors("rename Bin Counter session")
+async def rename_bin_counter_session(
+    request: Request,
+    session_id: str,
+    body: BinCounterNameUpdate,
+    current_user=Depends(get_bin_counter_user),
+    db: Client = Depends(get_supabase),
+):
+    _ = current_user
+    repo = BinCounterRepository(db)
+    _require_session(repo, session_id)
+    try:
+        updated = repo.set_session_name(session_id, body.name)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return _session_summary(updated)

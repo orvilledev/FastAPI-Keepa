@@ -257,6 +257,8 @@ _ROUTES: Tuple[_Route, ...] = (
        "bin_counter.import", "tool", "Imported an Inventory by Item and Bin file into Bin Counter"),
     _r("POST", r"^/api/v1/bin-counter/sessions/[^/]+/scan$",
        "bin_counter.scan", "tool", "Scanned an item in Bin Counter"),
+    _r("PATCH", r"^/api/v1/bin-counter/sessions/[^/]+/name$",
+       "bin_counter.rename", "tool", "Renamed a Bin Counter session"),
     _r("POST", r"^/api/v1/bin-counter/sessions/[^/]+/archive$",
        "bin_counter.archive", "tool", "Archived a Bin Counter session"),
     _r("POST", r"^/api/v1/bin-counter/sessions/[^/]+/unarchive$",
