@@ -16,6 +16,7 @@ import { canAccessDimensioner } from '../../lib/dimensionerAccess'
 import { canAccessBuyBox } from '../../lib/buyBoxAccess'
 import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
 import { canAccessObzSmwFbaInv } from '../../lib/obzSmwFbaInvAccess'
+import { canAccessBinCounter } from '../../lib/binCounterAccess'
 import { canWarehouseAccessFnskuLabels } from '../../constants/warehouseAccess'
 import { isLabelCenterAvailable } from '../../lib/privatePath'
 
@@ -45,6 +46,7 @@ function buildSearchItems(
   showLabelFormatChecker: boolean,
   showLtlLabelFormatChecker: boolean,
   showStampCartonNumbers: boolean,
+  showBinCounter: boolean,
 ): SearchItem[] {
   if (isWarehouseOnly) {
     const warehouseItems: SearchItem[] = [
@@ -60,6 +62,9 @@ function buildSearchItems(
     warehouseItems.push(
       { label: 'FNSKU Pack Station', path: '/fnsku-pack-station', section: 'Warehouse Tools' },
     )
+    if (showBinCounter) {
+      warehouseItems.push({ label: 'Bin Counter', path: '/bin-counter', section: 'Warehouse Tools' })
+    }
     if (showFbaOrderChecker) {
       warehouseItems.push({
         label: 'FBA Order Checker',
@@ -151,6 +156,9 @@ function buildSearchItems(
     { label: 'Manifest Generator', path: '/manifest-generator', section: 'Warehouse Tools' },
     { label: 'DNK AllInventory', path: '/dnk-all-inventory', section: 'Warehouse Tools' },
   )
+  if (showBinCounter) {
+    items.push({ label: 'Bin Counter', path: '/bin-counter', section: 'Warehouse Tools' })
+  }
   if (showFbaOrderChecker) {
     items.push({ label: 'FBA Order Checker', path: '/fba-shipment-library', section: 'Warehouse Tools' })
   }
@@ -273,6 +281,7 @@ export default function NavbarSearch() {
     accountEmail,
     isSuperadmin,
   )
+  const showBinCounter = canAccessBinCounter(accountEmail, isSuperadmin)
 
   const searchItems = useMemo(
     () =>
@@ -296,8 +305,9 @@ export default function NavbarSearch() {
         showLabelFormatChecker,
         showLtlLabelFormatChecker,
         showStampCartonNumbers,
+        showBinCounter,
       ),
-    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showFnskuLabels, showLabelCenter, showBuyBox, showSessionAudit, showObzSmwFbaInv, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers],
+    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showFnskuLabels, showLabelCenter, showBuyBox, showSessionAudit, showObzSmwFbaInv, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers, showBinCounter],
   )
 
   const results = useMemo(() => {

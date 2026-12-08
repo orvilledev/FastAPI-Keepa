@@ -253,6 +253,10 @@ _ROUTES: Tuple[_Route, ...] = (
        "fnsku_box_pivot.generate", "tool", "Generated an FNSKU Pack Station workbook"),
     _r("POST", r"^/api/v1/fnsku-box-pivot/generate$",
        "fnsku_box_pivot.generate", "tool", "Generated an FNSKU Pack Station workbook"),
+    _r("POST", r"^/api/v1/bin-counter/parse$",
+       "bin_counter.parse", "tool", "Uploaded an Inventory by Item and Bin file for Bin Counter"),
+    _r("POST", r"^/api/v1/bin-counter/report$",
+       "bin_counter.report", "tool", "Downloaded a Bin Counter Differences + Adjustment report"),
     _r("POST", r"^/api/v1/fba-box-contents/generate$",
        "fba_box_contents.generate", "tool", "Generated an FBA Box Contents workbook"),
     _r("POST", r"^/api/v1/fba-box-contents/generate-tool2$",
@@ -596,6 +600,7 @@ def category_for(action: str, fallback: str = "other") -> Optional[str]:
     mapping = {
         "playground": "playground",
         "fnsku": "tool",
+        "bin_counter": "tool",
         "tracking": "tool",
         "label_station": "tool",
         "label_station_2": "tool",

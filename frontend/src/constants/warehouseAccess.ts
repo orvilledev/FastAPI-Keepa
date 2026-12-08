@@ -1,4 +1,5 @@
 import { FLOOR_STATION_EMAILS } from './warehouseStations'
+import { canAccessBinCounter } from '../lib/binCounterAccess'
 import { canAccessDimensioner } from '../lib/dimensionerAccess'
 import { canAccessFbaOrderChecker } from '../lib/fbaOrderCheckerAccess'
 import { canAccessFreightClassCalculator } from '../lib/freightClassAccess'
@@ -14,6 +15,7 @@ const DIMENSIONER_PATH = '/dimensioner'
 const FBA_ORDER_CHECKER_PATH = '/fba-shipment-library'
 const LABEL_FORMAT_CHECKER_PATH = '/label-format-checker'
 const LTL_LABEL_FORMAT_CHECKER_PATH = '/ltl-label-format-checker'
+const BIN_COUNTER_PATH = '/bin-counter'
 
 /** In-app routes warehouse accounts may open (sidebar + direct links). */
 export const WAREHOUSE_ALLOWED_PATHS = new Set([
@@ -57,6 +59,9 @@ export function isWarehouseAllowedPath(pathname: string, email?: string | null):
   }
   if (pathname === LTL_LABEL_FORMAT_CHECKER_PATH) {
     return canAccessLtlLabelFormatChecker(email)
+  }
+  if (pathname === BIN_COUNTER_PATH) {
+    return canAccessBinCounter(email)
   }
   if (WAREHOUSE_ALLOWED_PATHS.has(pathname)) return true
   return pathname === FNSKU_LABELS_PATH && canWarehouseAccessFnskuLabels(email)

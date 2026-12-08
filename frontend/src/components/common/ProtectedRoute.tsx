@@ -14,6 +14,7 @@ import { canAccessObzSmwFbaInv } from '../../lib/obzSmwFbaInvAccess'
 import { canAccessLabelFormatChecker } from '../../lib/labelFormatCheckerAccess'
 import { canAccessLtlLabelFormatChecker } from '../../lib/ltlLabelFormatCheckerAccess'
 import { canAccessStampCartonNumbers } from '../../lib/stampCartonNumbersAccess'
+import { canAccessBinCounter } from '../../lib/binCounterAccess'
 
 interface ProtectedRouteProps {
   children: React.ReactNode
@@ -33,6 +34,7 @@ interface ProtectedRouteProps {
   requireLabelFormatCheckerAccess?: boolean
   requireLtlLabelFormatCheckerAccess?: boolean
   requireStampCartonNumbersAccess?: boolean
+  requireBinCounterAccess?: boolean
 }
 
 export default function ProtectedRoute({
@@ -53,6 +55,7 @@ export default function ProtectedRoute({
   requireLabelFormatCheckerAccess = false,
   requireLtlLabelFormatCheckerAccess = false,
   requireStampCartonNumbersAccess = false,
+  requireBinCounterAccess = false,
 }: ProtectedRouteProps) {
   const {
     hasKeepaAccess,
@@ -176,6 +179,13 @@ export default function ProtectedRoute({
   if (requireStampCartonNumbersAccess) {
     const email = userInfo.email || authUser?.email || null
     if (!canAccessStampCartonNumbers(email, isSuperadmin)) {
+      return <Navigate to={isWarehouseOnly ? '/label-station' : '/dashboard'} replace />
+    }
+  }
+
+  if (requireBinCounterAccess) {
+    const email = userInfo.email || authUser?.email || null
+    if (!canAccessBinCounter(email, isSuperadmin)) {
       return <Navigate to={isWarehouseOnly ? '/label-station' : '/dashboard'} replace />
     }
   }

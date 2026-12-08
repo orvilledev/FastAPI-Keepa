@@ -16,6 +16,7 @@ import AppLogo from '../common/AppLogo'
 import SidebarBookmarkButton from './SidebarBookmarkButton'
 import { isToolboxDivider } from '../myspace/toolCatalog'
 import { canAccessWebAnalytics } from '../../lib/devFeatures'
+import { canAccessBinCounter } from '../../lib/binCounterAccess'
 import { canAccessFbaBoxContents } from '../../lib/fbaBoxContentsAccess'
 import { canAccessOldSkus } from '../../lib/oldSkusAccess'
 import { canAccessBcTools } from '../../lib/bcToolsAccess'
@@ -213,6 +214,11 @@ const Icons = {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 10h16M4 14h10M4 18h10M15 14l5 5m0-5v5h-5" />
     </svg>
   ),
+  binCounter: (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7h16M4 12h10M4 17h7M15 14l2 2 4-4" />
+    </svg>
+  ),
   shipmentManager: (
     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z" />
@@ -263,6 +269,10 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
   const location = useLocation()
   const { hasKeepaAccess, isWarehouseOnly, isSuperadmin, userInfo, authUser } = useUser()
   const canUseFbaBoxContents = canAccessFbaBoxContents(
+    userInfo?.email || authUser?.email,
+    isSuperadmin,
+  )
+  const canUseBinCounter = canAccessBinCounter(
     userInfo?.email || authUser?.email,
     isSuperadmin,
   )
@@ -400,6 +410,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
       '/fnsku-pack-station': Icons.fnskuBoxPivot,
       '/manifest-generator': Icons.manifestGenerator,
       '/dnk-all-inventory': Icons.dnkAllInventory,
+      '/bin-counter': Icons.binCounter,
       '/label-center': Icons.labelCenter,
       '/label-station': Icons.scanner,
       '/label-station-2': Icons.scanner,
@@ -966,6 +977,14 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
                     icon={Icons.fnskuBoxPivot}
                     id="fnsku-pack-station"
                   />
+                  {canUseBinCounter && (
+                    <ToolLink
+                      to="/bin-counter"
+                      label="Bin Counter"
+                      icon={Icons.binCounter}
+                      id="bin-counter"
+                    />
+                  )}
 
                   {canUseFbaOrderChecker && (
                     <ToolLink
@@ -1140,6 +1159,14 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
             icon={Icons.dnkAllInventory}
             id="dnk-all-inventory"
           />
+          {canUseBinCounter && (
+            <ToolLink
+              to="/bin-counter"
+              label="Bin Counter"
+              icon={Icons.binCounter}
+              id="bin-counter"
+            />
+          )}
 
           {hasKeepaAccess && isLabelCenterAvailable(accountEmail) && (
             <ToolLink to="/label-center" label="Label Center" icon={Icons.labelCenter} id="label-center" />

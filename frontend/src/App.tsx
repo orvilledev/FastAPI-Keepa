@@ -71,6 +71,7 @@ const FbaBoxContents = lazy(() => import('./components/tools/FbaBoxContents'))
 const StampCartonNumbers = lazy(() => import('./components/tools/StampCartonNumbers'))
 const FbaShipmentLibrary = lazy(() => import('./components/tools/FbaShipmentLibrary'))
 const DnkAllInventory = lazy(() => import('./components/tools/DnkAllInventory'))
+const BinCounter = lazy(() => import('./components/tools/BinCounter'))
 const ShipmentManager = lazy(() => import('./components/tools/ShipmentManager'))
 const RegisterShipmentPage = lazy(() => import('./components/tools/RegisterShipmentPage'))
 const ShipToFixPage = lazy(() => import('./components/tools/ShipToFixPage'))
@@ -571,6 +572,14 @@ function AppRoutes() {
             }
           />
           <Route path="dnk-all-inventory" element={<DnkAllInventory />} />
+          <Route
+            path="bin-counter"
+            element={
+              <ProtectedRoute requireBinCounterAccess={true}>
+                <BinCounter />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="shipment-manager"
             element={

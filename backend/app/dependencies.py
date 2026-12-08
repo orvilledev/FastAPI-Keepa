@@ -227,6 +227,13 @@ _DEFAULT_SESSION_AUDIT_ALLOWED = frozenset(
     }
 )
 
+_DEFAULT_BIN_COUNTER_ALLOWED = frozenset(
+    {
+        "stephanie@metroshoewarehouse.com",
+        "sunshine@metroshoewarehouse.com",
+    }
+)
+
 
 def is_session_audit_allowed_user(current_user: dict, db: Client) -> bool:
     """True for superadmin or Stephanie and Sunshine (Live App Sessions and Audit Log)."""
@@ -248,6 +255,30 @@ def get_session_audit_user(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Live app sessions and the audit log are restricted to authorized users",
+        )
+    return current_user
+
+
+def is_bin_counter_allowed_user(current_user: dict, db: Client) -> bool:
+    """True for superadmin or Stephanie and Sunshine (Bin Counter)."""
+    if is_superadmin_user(current_user, db):
+        return True
+    email = (current_user.get("email") or "").strip().lower()
+    if not email:
+        return False
+    allowed = set(settings.bin_counter_allowed_emails_list) or set(_DEFAULT_BIN_COUNTER_ALLOWED)
+    return email in allowed
+
+
+def get_bin_counter_user(
+    current_user: dict = Depends(get_current_user),
+    db: Client = Depends(get_supabase),
+) -> dict:
+    """Verify user may use Bin Counter."""
+    if not is_bin_counter_allowed_user(current_user, db):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bin Counter is restricted to authorized users",
         )
     return current_user
 

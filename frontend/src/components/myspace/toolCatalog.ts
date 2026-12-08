@@ -23,6 +23,7 @@ export const BOOKMARKABLE_TOOLS: BookmarkableTool[] = [
   { path: '/fnsku-pack-station', label: 'FNSKU Pack Station', group: 'Tools' },
   { path: '/manifest-generator', label: 'Manifest Generator', group: 'Tools' },
   { path: '/dnk-all-inventory', label: 'DNK AllInventory', group: 'Tools' },
+  { path: '/bin-counter', label: 'Bin Counter', group: 'Tools' },
   { path: '/label-center', label: 'Label Center', group: 'Tools' },
   { path: '/label-station', label: 'Label Station', group: 'Tools' },
   { path: '/label-station-2', label: 'Label Station II', group: 'Tools' },

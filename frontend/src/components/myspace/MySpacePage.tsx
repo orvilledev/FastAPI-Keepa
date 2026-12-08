@@ -12,6 +12,7 @@ import { canAccessLabelFormatChecker } from '../../lib/labelFormatCheckerAccess'
 import { canAccessLtlLabelFormatChecker } from '../../lib/ltlLabelFormatCheckerAccess'
 import { canAccessStampCartonNumbers } from '../../lib/stampCartonNumbersAccess'
 import { canAccessTeamChat } from '../../lib/teamChatAccess'
+import { canAccessBinCounter } from '../../lib/binCounterAccess'
 import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
 import { useUser } from '../../contexts/UserContext'
 import { useToolBookmarks } from '../../contexts/ToolBookmarksContext'
@@ -97,6 +98,7 @@ export default function MySpacePage() {
   )
   const teamChatAvailable = canAccessTeamChat(accountEmail, isSuperadmin)
   const sessionAuditAvailable = canAccessSessionAudit(accountEmail, isSuperadmin)
+  const binCounterAvailable = canAccessBinCounter(accountEmail, isSuperadmin)
   const {
     bookmarks: toolBookmarks,
     bookmarkedPaths,
@@ -156,6 +158,7 @@ export default function MySpacePage() {
         (t.path !== '/ltl-label-format-checker' || ltlLabelFormatCheckerAvailable) &&
         (t.path !== '/stamp-carton-numbers' || stampCartonNumbersAvailable) &&
         (t.path !== '/chat' || teamChatAvailable) &&
+        (t.path !== '/bin-counter' || binCounterAvailable) &&
         (t.path !== '/admin/users' || isSuperadmin) &&
         (t.path !== '/admin/live-sessions' || sessionAuditAvailable) &&
         (t.path !== '/admin/audit-log' || sessionAuditAvailable) &&
@@ -173,6 +176,7 @@ export default function MySpacePage() {
     ltlLabelFormatCheckerAvailable,
     stampCartonNumbersAvailable,
     teamChatAvailable,
+    binCounterAvailable,
     sessionAuditAvailable,
     isSuperadmin,
   ])

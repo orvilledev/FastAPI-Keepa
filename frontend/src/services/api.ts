@@ -2970,6 +2970,92 @@ export type DnkAllInventoryResult = {
   dateStamp: string
 }
 
+export type BinCounterInventoryLine = {
+  item: string
+  upc: string
+  bin_number: string
+  pick_zone: string
+  location: string
+  qty_on_hand: number
+  qty_available: number
+}
+
+export type BinCounterParseResult = {
+  source_filename: string
+  line_count: number
+  bin_count: number
+  bins: string[]
+  lines: BinCounterInventoryLine[]
+}
+
+export type BinCounterReportResult = {
+  blob: Blob
+  filename: string
+  differenceCount: number
+  overageCount: number
+  shortageCount: number
+  adjustmentRowCount: number
+  binsCounted: number
+}
+
+export type BinCounterReportPayload = {
+  counts: Array<{
+    item: string
+    upc: string
+    bin_number: string
+    location?: string
+    pick_zone?: string
+    expected_qty: number
+    counted_qty: number
+  }>
+  employee?: string
+  department?: string
+  memo?: string
+  external_id?: string
+  default_location?: string
+}
+
+export const binCounterApi = {
+  parse: async (file: File): Promise<BinCounterParseResult> => {
+    const form = new FormData()
+    form.append('file', file)
+    const response = await api.post<BinCounterParseResult>('/api/v1/bin-counter/parse', form, {
+      timeout: 120_000,
+    })
+    return response.data
+  },
+
+  report: async (payload: BinCounterReportPayload): Promise<BinCounterReportResult> => {
+    try {
+      const response = await api.post<Blob>('/api/v1/bin-counter/report', payload, {
+        responseType: 'blob',
+        timeout: 120_000,
+      })
+      const headers = response.headers || {}
+      const filenameHeader = headers['x-bin-counter-filename']
+      const disposition = headers['content-disposition'] as string | undefined
+      let filename =
+        (typeof filenameHeader === 'string' && filenameHeader.trim()) ||
+        'Bin Counter Report.xlsx'
+      if ((!filenameHeader || !String(filenameHeader).trim()) && disposition) {
+        const match = /filename="?([^";]+)"?/i.exec(disposition)
+        if (match?.[1]) filename = match[1]
+      }
+      return {
+        blob: response.data,
+        filename,
+        differenceCount: Number(headers['x-bin-counter-difference-count'] || 0),
+        overageCount: Number(headers['x-bin-counter-overage-count'] || 0),
+        shortageCount: Number(headers['x-bin-counter-shortage-count'] || 0),
+        adjustmentRowCount: Number(headers['x-bin-counter-adjustment-rows'] || 0),
+        binsCounted: Number(headers['x-bin-counter-bins-counted'] || 0),
+      }
+    } catch (err: unknown) {
+      return readBlobError(err)
+    }
+  },
+}
+
 export const dnkAllInventoryApi = {
   generate: async (file: File): Promise<DnkAllInventoryResult> => {
     const form = new FormData()
