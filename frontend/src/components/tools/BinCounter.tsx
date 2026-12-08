@@ -1196,13 +1196,6 @@ export default function BinCounter() {
                             Rename
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => void openSession(row.id)}
-                          className="rounded-md bg-[#404040] px-2.5 py-1 text-xs font-medium text-white hover:bg-black"
-                        >
-                          {listView === 'archive' ? 'Open' : 'Continue'}
-                        </button>
                         {listView === 'active' ? (
                           <button
                             type="button"
