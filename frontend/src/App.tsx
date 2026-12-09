@@ -90,6 +90,7 @@ const TeamChat = lazy(() => import('./components/chat/TeamChat'))
 const OffPriceAnalytics = lazy(() => import('./components/analytics/OffPriceAnalytics'))
 const ShipToAddressesPage = lazy(() => import('./components/catalog/ShipToAddressesPage'))
 const OldSkusCatalogPage = lazy(() => import('./components/catalog/OldSkusCatalogPage'))
+const PurchasePriceCatalogPage = lazy(() => import('./components/catalog/PurchasePriceCatalogPage'))
 
 /** Packaged Electron loads `index.html` over `file:`; BrowserRouter cannot match routes there. */
 function AppRouter({ children }: { children: ReactNode }) {
@@ -485,6 +486,14 @@ function AppRoutes() {
           <Route path="email-list" element={<ProtectedRoute requireKeepaAccess={true}><EmailList /></ProtectedRoute>} />
           <Route path="ship-to-addresses" element={<ProtectedRoute requireKeepaAccess={true}><ShipToAddressesPage /></ProtectedRoute>} />
           <Route path="catalog/old-skus" element={<ProtectedRoute requireOldSkusAccess={true}><OldSkusCatalogPage /></ProtectedRoute>} />
+          <Route
+            path="catalog/purchase-price"
+            element={
+              <ProtectedRoute requirePurchasePriceCatalogAccess={true}>
+                <PurchasePriceCatalogPage />
+              </ProtectedRoute>
+            }
+          />
           <Route path="daily-run" element={<ProtectedRoute requireKeepaAccess={true}><DailyRunsMenu /></ProtectedRoute>} />
           <Route path="daily-run/api" element={<Navigate to="/daily-run" replace />} />
           <Route path="daily-run/uploaded" element={<Navigate to="/daily-run" replace />} />

@@ -15,6 +15,7 @@ import { canAccessLabelFormatChecker } from '../../lib/labelFormatCheckerAccess'
 import { canAccessLtlLabelFormatChecker } from '../../lib/ltlLabelFormatCheckerAccess'
 import { canAccessStampCartonNumbers } from '../../lib/stampCartonNumbersAccess'
 import { canAccessBinCounter } from '../../lib/binCounterAccess'
+import { canAccessPurchasePriceCatalog } from '../../lib/purchasePriceCatalogAccess'
 
 interface ProtectedRouteProps {
   children: React.ReactNode
@@ -35,6 +36,7 @@ interface ProtectedRouteProps {
   requireLtlLabelFormatCheckerAccess?: boolean
   requireStampCartonNumbersAccess?: boolean
   requireBinCounterAccess?: boolean
+  requirePurchasePriceCatalogAccess?: boolean
 }
 
 export default function ProtectedRoute({
@@ -56,6 +58,7 @@ export default function ProtectedRoute({
   requireLtlLabelFormatCheckerAccess = false,
   requireStampCartonNumbersAccess = false,
   requireBinCounterAccess = false,
+  requirePurchasePriceCatalogAccess = false,
 }: ProtectedRouteProps) {
   const {
     hasKeepaAccess,
@@ -186,6 +189,13 @@ export default function ProtectedRoute({
   if (requireBinCounterAccess) {
     const email = userInfo.email || authUser?.email || null
     if (!canAccessBinCounter(email, isSuperadmin)) {
+      return <Navigate to={isWarehouseOnly ? '/label-station' : '/dashboard'} replace />
+    }
+  }
+
+  if (requirePurchasePriceCatalogAccess) {
+    const email = userInfo.email || authUser?.email || null
+    if (!canAccessPurchasePriceCatalog(email, isSuperadmin)) {
       return <Navigate to={isWarehouseOnly ? '/label-station' : '/dashboard'} replace />
     }
   }

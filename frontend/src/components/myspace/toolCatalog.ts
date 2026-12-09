@@ -24,6 +24,7 @@ export const BOOKMARKABLE_TOOLS: BookmarkableTool[] = [
   { path: '/manifest-generator', label: 'Manifest Generator', group: 'Tools' },
   { path: '/dnk-all-inventory', label: 'DNK AllInventory', group: 'Tools' },
   { path: '/bin-counter', label: 'Bin Counter', group: 'Tools' },
+  { path: '/catalog/purchase-price', label: 'Purchase Price Catalog', group: 'Tools' },
   { path: '/label-center', label: 'Label Center', group: 'Tools' },
   { path: '/label-station', label: 'Label Station', group: 'Tools' },
   { path: '/label-station-2', label: 'Label Station II', group: 'Tools' },

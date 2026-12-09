@@ -284,6 +284,24 @@ def get_bin_counter_user(
     return current_user
 
 
+def is_purchase_price_catalog_allowed_user(current_user: dict, db: Client) -> bool:
+    """Same access as Bin Counter: every signed-in user except Hello@warehouserepublic."""
+    return is_bin_counter_allowed_user(current_user, db)
+
+
+def get_purchase_price_catalog_user(
+    current_user: dict = Depends(get_current_user),
+    db: Client = Depends(get_supabase),
+) -> dict:
+    """Verify user may use the Purchase Price Catalog."""
+    if not is_purchase_price_catalog_allowed_user(current_user, db):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Purchase Price Catalog is not available for this account",
+        )
+    return current_user
+
+
 def is_master_sheet_allowed_user(current_user: dict, db: Client) -> bool:
     """True for superadmin or emails on the Master Sheet allowlist."""
     if is_superadmin_user(current_user, db):

@@ -17,6 +17,7 @@ import { canAccessBuyBox } from '../../lib/buyBoxAccess'
 import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
 import { canAccessObzSmwFbaInv } from '../../lib/obzSmwFbaInvAccess'
 import { canAccessBinCounter } from '../../lib/binCounterAccess'
+import { canAccessPurchasePriceCatalog } from '../../lib/purchasePriceCatalogAccess'
 import { canWarehouseAccessFnskuLabels } from '../../constants/warehouseAccess'
 import { isLabelCenterAvailable } from '../../lib/privatePath'
 
@@ -47,6 +48,7 @@ function buildSearchItems(
   showLtlLabelFormatChecker: boolean,
   showStampCartonNumbers: boolean,
   showBinCounter: boolean,
+  showPurchasePriceCatalog: boolean,
 ): SearchItem[] {
   if (isWarehouseOnly) {
     const warehouseItems: SearchItem[] = [
@@ -64,6 +66,13 @@ function buildSearchItems(
     )
     if (showBinCounter) {
       warehouseItems.push({ label: 'Bin Counter', path: '/bin-counter', section: 'Warehouse Tools' })
+    }
+    if (showPurchasePriceCatalog) {
+      warehouseItems.push({
+        label: 'Purchase Price Catalog',
+        path: '/catalog/purchase-price',
+        section: 'Warehouse Tools',
+      })
     }
     if (showFbaOrderChecker) {
       warehouseItems.push({
@@ -158,6 +167,13 @@ function buildSearchItems(
   )
   if (showBinCounter) {
     items.push({ label: 'Bin Counter', path: '/bin-counter', section: 'Warehouse Tools' })
+  }
+  if (showPurchasePriceCatalog) {
+    items.push({
+      label: 'Purchase Price Catalog',
+      path: '/catalog/purchase-price',
+      section: 'Warehouse Tools',
+    })
   }
   if (showFbaOrderChecker) {
     items.push({ label: 'FBA Order Checker', path: '/fba-shipment-library', section: 'Warehouse Tools' })
@@ -282,6 +298,10 @@ export default function NavbarSearch() {
     isSuperadmin,
   )
   const showBinCounter = canAccessBinCounter(accountEmail, isSuperadmin)
+  const showPurchasePriceCatalog = canAccessPurchasePriceCatalog(
+    accountEmail,
+    isSuperadmin,
+  )
 
   const searchItems = useMemo(
     () =>
@@ -306,8 +326,9 @@ export default function NavbarSearch() {
         showLtlLabelFormatChecker,
         showStampCartonNumbers,
         showBinCounter,
+        showPurchasePriceCatalog,
       ),
-    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showFnskuLabels, showLabelCenter, showBuyBox, showSessionAudit, showObzSmwFbaInv, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers, showBinCounter],
+    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showFnskuLabels, showLabelCenter, showBuyBox, showSessionAudit, showObzSmwFbaInv, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers, showBinCounter, showPurchasePriceCatalog],
   )
 
   const results = useMemo(() => {

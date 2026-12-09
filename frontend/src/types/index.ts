@@ -610,3 +610,26 @@ export interface CatalogOldSkusImportResult {
   replaced: boolean
 }
 
+export interface PurchasePriceCatalogRecord {
+  id: string
+  item: string
+  purchase_price: number | string
+  created_at: string
+  updated_at: string
+}
+
+export interface PurchasePriceCatalogListResponse {
+  items: PurchasePriceCatalogRecord[]
+  total: number
+  limit: number
+  offset: number
+  columns: string[]
+}
+
+export interface PurchasePriceCatalogImportResult {
+  imported: number
+  invalid: number
+  total_in_file: number
+  replaced: boolean
+}
+

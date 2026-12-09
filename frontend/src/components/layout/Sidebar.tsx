@@ -17,6 +17,7 @@ import SidebarBookmarkButton from './SidebarBookmarkButton'
 import { isToolboxDivider } from '../myspace/toolCatalog'
 import { canAccessWebAnalytics } from '../../lib/devFeatures'
 import { canAccessBinCounter } from '../../lib/binCounterAccess'
+import { canAccessPurchasePriceCatalog } from '../../lib/purchasePriceCatalogAccess'
 import { canAccessFbaBoxContents } from '../../lib/fbaBoxContentsAccess'
 import { canAccessOldSkus } from '../../lib/oldSkusAccess'
 import { canAccessBcTools } from '../../lib/bcToolsAccess'
@@ -219,6 +220,11 @@ const Icons = {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7h16M4 12h10M4 17h7M15 14l2 2 4-4" />
     </svg>
   ),
+  purchasePriceCatalog: (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+    </svg>
+  ),
   shipmentManager: (
     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z" />
@@ -273,6 +279,10 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
     isSuperadmin,
   )
   const canUseBinCounter = canAccessBinCounter(
+    userInfo?.email || authUser?.email,
+    isSuperadmin,
+  )
+  const canUsePurchasePriceCatalog = canAccessPurchasePriceCatalog(
     userInfo?.email || authUser?.email,
     isSuperadmin,
   )
@@ -404,6 +414,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
       '/ship-to-addresses': Icons.shipTo,
       '/analytics': Icons.chart,
       '/catalog/old-skus': Icons.oldSkus,
+      '/catalog/purchase-price': Icons.purchasePriceCatalog,
       '/micro-tools': Icons.toolbox,
       '/tracking-scanner': Icons.trackingExtractor,
       '/fnsku-labels': Icons.fnskuLabels,
@@ -985,6 +996,14 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
                       id="bin-counter"
                     />
                   )}
+                  {canUsePurchasePriceCatalog && (
+                    <ToolLink
+                      to="/catalog/purchase-price"
+                      label="Purchase Price Catalog"
+                      icon={Icons.purchasePriceCatalog}
+                      id="purchase-price-catalog"
+                    />
+                  )}
 
                   {canUseFbaOrderChecker && (
                     <ToolLink
@@ -1165,6 +1184,14 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
               label="Bin Counter"
               icon={Icons.binCounter}
               id="bin-counter"
+            />
+          )}
+          {canUsePurchasePriceCatalog && (
+            <ToolLink
+              to="/catalog/purchase-price"
+              label="Purchase Price Catalog"
+              icon={Icons.purchasePriceCatalog}
+              id="purchase-price-catalog"
             />
           )}
 
