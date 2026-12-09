@@ -14,6 +14,10 @@ class PurchasePriceCatalogImportResult(BaseModel):
     replaced: bool = True
 
 
+class PurchasePriceCatalogPriceUpdate(BaseModel):
+    purchase_price: float = Field(..., ge=0, description="Updated purchase price")
+
+
 class PurchasePriceCatalogRecordResponse(BaseModel):
     id: UUID
     item: str

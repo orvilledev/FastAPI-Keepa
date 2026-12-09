@@ -12,6 +12,7 @@ from app.middleware.rate_limiter import RateLimits, limiter
 from app.models.purchase_price_catalog import (
     PurchasePriceCatalogImportResult,
     PurchasePriceCatalogListResponse,
+    PurchasePriceCatalogPriceUpdate,
     PurchasePriceCatalogRecordResponse,
 )
 from app.repositories.purchase_price_catalog_repository import PurchasePriceCatalogRepository
@@ -84,6 +85,39 @@ def list_purchase_price_catalog(
         offset=offset,
         columns=list(HEADERS),
     )
+
+
+@router.patch(
+    "/purchase-price-catalog/{record_id}",
+    response_model=PurchasePriceCatalogRecordResponse,
+)
+@limiter.limit(RateLimits.WRITE_OPERATIONS)
+@handle_api_errors("update Purchase Price Catalog price")
+async def update_purchase_price_catalog_price(
+    request: Request,
+    record_id: str,
+    body: PurchasePriceCatalogPriceUpdate,
+    current_user: dict = Depends(get_purchase_price_catalog_user),
+    db: Client = Depends(get_supabase),
+):
+    """Update Purchase Price for one catalog Item row."""
+    _ = request
+    repo = PurchasePriceCatalogRepository(db)
+    existing = repo.get_record(record_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Purchase Price Catalog row not found.")
+    try:
+        updated = repo.update_price(record_id, body.purchase_price)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    logger.info(
+        "Purchase Price Catalog price update by %s: item=%s price=%s",
+        current_user.get("email"),
+        updated.get("item"),
+        updated.get("purchase_price"),
+    )
+    return PurchasePriceCatalogRecordResponse(**updated)
 
 
 @router.post("/purchase-price-catalog/import", response_model=PurchasePriceCatalogImportResult)

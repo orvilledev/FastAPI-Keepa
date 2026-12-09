@@ -33,6 +33,13 @@ function formatPrice(value: string | number | null | undefined): string {
   })
 }
 
+function priceToDraft(value: string | number | null | undefined): string {
+  if (value == null || value === '') return ''
+  const num = typeof value === 'number' ? value : Number(value)
+  if (Number.isNaN(num)) return String(value)
+  return String(num)
+}
+
 export default function PurchasePriceCatalogPage() {
   const { isSuperadmin, userInfoLoading, userInfo, authUser } = useUser()
   const canUse = canAccessPurchasePriceCatalog(
@@ -50,7 +57,11 @@ export default function PurchasePriceCatalogPage() {
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [refreshToken, setRefreshToken] = useState(0)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editDraft, setEditDraft] = useState('')
+  const [savingId, setSavingId] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const editInputRef = useRef<HTMLInputElement>(null)
   const loadRequestId = useRef(0)
 
   const loadRecords = useCallback(async () => {
@@ -90,8 +101,57 @@ export default function PurchasePriceCatalogPage() {
 
   useEffect(() => {
     if (userInfoLoading || !canUse) return
+    setEditingId(null)
+    setEditDraft('')
     void loadRecords()
   }, [userInfoLoading, canUse, loadRecords, refreshToken])
+
+  useEffect(() => {
+    if (!editingId) return
+    window.setTimeout(() => editInputRef.current?.select(), 0)
+  }, [editingId])
+
+  const startEditPrice = (row: PurchasePriceCatalogRecord) => {
+    setError(null)
+    setMessage(null)
+    setEditingId(row.id)
+    setEditDraft(priceToDraft(row.purchase_price))
+  }
+
+  const cancelEditPrice = () => {
+    setEditingId(null)
+    setEditDraft('')
+  }
+
+  const saveEditPrice = async (row: PurchasePriceCatalogRecord) => {
+    const trimmed = editDraft.trim()
+    const nextPrice = Number(trimmed)
+    if (!trimmed || Number.isNaN(nextPrice) || nextPrice < 0) {
+      setError('Enter a valid purchase price (0 or greater).')
+      return
+    }
+    const current = Number(row.purchase_price)
+    if (!Number.isNaN(current) && current === nextPrice) {
+      cancelEditPrice()
+      return
+    }
+
+    setSavingId(row.id)
+    setError(null)
+    setMessage(null)
+    try {
+      const updated = await purchasePriceCatalogApi.updatePrice(row.id, nextPrice)
+      setItems((prev) => prev.map((item) => (item.id === row.id ? updated : item)))
+      setMessage(`Updated purchase price for ${updated.item} to ${formatPrice(updated.purchase_price)}.`)
+      cancelEditPrice()
+    } catch (err: unknown) {
+      const detail =
+        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      setError(typeof detail === 'string' ? detail : 'Failed to update purchase price')
+    } finally {
+      setSavingId(null)
+    }
+  }
 
   const handleDownloadTemplate = async () => {
     setError(null)
@@ -169,7 +229,7 @@ export default function PurchasePriceCatalogPage() {
         </h1>
         <p className="mt-1 text-sm text-gray-600 dark:text-content-muted">
           Searchable Item + Purchase Price list. Upload an FBAINVREPORTFC / NetSuite export
-          (columns: Item, Purchase Price) to replace the full catalog. Built for large files.
+          (columns: Item, Purchase Price) to replace the full catalog, or edit a price inline.
         </p>
       </div>
 
@@ -238,34 +298,94 @@ export default function PurchasePriceCatalogPage() {
               <tr className="border-b border-gray-200 bg-white text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
                 <th className="px-3 py-3 whitespace-nowrap">Item</th>
                 <th className="px-3 py-3 whitespace-nowrap">Purchase Price</th>
+                <th className="px-3 py-3 whitespace-nowrap">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {loading ? (
                 <tr>
-                  <td colSpan={2} className="px-4 py-8 text-center text-gray-500">
+                  <td colSpan={3} className="px-4 py-8 text-center text-gray-500">
                     Loading Purchase Price Catalog…
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={2} className="px-4 py-8 text-center text-gray-500">
+                  <td colSpan={3} className="px-4 py-8 text-center text-gray-500">
                     {search
                       ? 'No rows match your search.'
                       : 'No records yet. Upload the Item + Purchase Price spreadsheet to populate this list.'}
                   </td>
                 </tr>
               ) : (
-                items.map((row) => (
-                  <tr key={row.id} className="hover:bg-gray-50 dark:hover:bg-surface-muted">
-                    <td className="px-3 py-2 font-mono text-xs text-gray-800 dark:text-slate-200">
-                      {row.item || '—'}
-                    </td>
-                    <td className="px-3 py-2 whitespace-nowrap text-gray-800 dark:text-slate-200">
-                      {formatPrice(row.purchase_price)}
-                    </td>
-                  </tr>
-                ))
+                items.map((row) => {
+                  const isEditing = editingId === row.id
+                  const isSaving = savingId === row.id
+                  return (
+                    <tr key={row.id} className="hover:bg-gray-50 dark:hover:bg-surface-muted">
+                      <td className="px-3 py-2 font-mono text-xs text-gray-800 dark:text-slate-200">
+                        {row.item || '—'}
+                      </td>
+                      <td className="px-3 py-2 whitespace-nowrap text-gray-800 dark:text-slate-200">
+                        {isEditing ? (
+                          <input
+                            ref={editInputRef}
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={editDraft}
+                            disabled={isSaving}
+                            onChange={(e) => setEditDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault()
+                                void saveEditPrice(row)
+                              }
+                              if (e.key === 'Escape') {
+                                e.preventDefault()
+                                cancelEditPrice()
+                              }
+                            }}
+                            className="w-28 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-[#404040] focus:outline-none focus:ring-1 focus:ring-[#404040] disabled:opacity-60 dark:border-border dark:bg-surface-muted"
+                            aria-label={`Purchase price for ${row.item}`}
+                          />
+                        ) : (
+                          formatPrice(row.purchase_price)
+                        )}
+                      </td>
+                      <td className="px-3 py-2 whitespace-nowrap">
+                        {isEditing ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={isSaving}
+                              onClick={() => void saveEditPrice(row)}
+                              className="rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                            >
+                              {isSaving ? 'Saving…' : 'Save'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isSaving}
+                              onClick={cancelEditPrice}
+                              className="rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-border dark:bg-surface-muted dark:text-slate-100"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={savingId !== null}
+                            onClick={() => startEditPrice(row)}
+                            className="rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-border dark:bg-surface-muted dark:text-slate-100"
+                          >
+                            Edit
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })
               )}
             </tbody>
           </table>

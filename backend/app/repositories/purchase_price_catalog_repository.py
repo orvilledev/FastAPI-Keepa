@@ -95,6 +95,46 @@ class PurchasePriceCatalogRepository:
         )
         return list(response.data or []), int(response.count or 0)
 
+    def get_record(self, record_id: str) -> Optional[dict]:
+        try:
+            response = (
+                self.db.table(_TABLE)
+                .select("*")
+                .eq("id", record_id)
+                .limit(1)
+                .execute()
+            )
+        except Exception as exc:
+            _raise_persist_error(exc, 1)
+        rows = response.data or []
+        return rows[0] if rows else None
+
+    def update_price(self, record_id: str, purchase_price: float) -> dict:
+        """Update a single row's purchase_price (Purchase Price Catalog column B)."""
+        payload = {
+            "purchase_price": _price_to_float(purchase_price),
+            "updated_at": _now_iso(),
+        }
+        try:
+            response = (
+                self.db.table(_TABLE)
+                .update(payload)
+                .eq("id", record_id)
+                .execute()
+            )
+        except Exception as exc:
+            logger.error(
+                "purchase_price_catalog update failed for %s: %s",
+                record_id,
+                exc,
+                exc_info=True,
+            )
+            _raise_persist_error(exc, 1)
+        rows = response.data or []
+        if not rows:
+            raise ValueError("Purchase Price Catalog row not found.")
+        return rows[0]
+
     def lookup_prices_by_items(self, items: Sequence[str]) -> Dict[str, float]:
         """Return {catalog_item: purchase_price} for the given Item keys.
 

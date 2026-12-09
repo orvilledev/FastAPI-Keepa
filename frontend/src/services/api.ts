@@ -9,7 +9,7 @@ import type {
   ManualEmailDraftOpenResult,
   WarehouseProductLookup, WarehouseProductImportResult, WarehouseProduct, WarehouseSkuCheckResult,
   LabelStation2Product, LabelStation2Lookup, LabelStation2ImportResult,
-  CatalogShipToListResponse, CatalogShipToImportResult, CatalogShipToImportPreview, CatalogOldSkusListResponse, CatalogOldSkusImportResult, PurchasePriceCatalogListResponse, PurchasePriceCatalogImportResult, MySpaceNote,
+  CatalogShipToListResponse, CatalogShipToImportResult, CatalogShipToImportPreview, CatalogOldSkusListResponse, CatalogOldSkusImportResult, PurchasePriceCatalogListResponse, PurchasePriceCatalogImportResult, PurchasePriceCatalogRecord, MySpaceNote,
   ShipmentRecord, ShipmentDetail, ShipmentUploadResult, ShipmentFolder } from '../types'
 
 /** All request paths begin with `/api/v1`. Strip a mistaken `/api/v1` suffix from env to avoid doubled paths (404 Not Found). */
@@ -4017,6 +4017,15 @@ export const purchasePriceCatalogApi = {
   ): Promise<PurchasePriceCatalogListResponse> => {
     const response = await api.get('/api/v1/purchase-price-catalog', {
       params: { limit, offset, search: search || undefined },
+    })
+    return response.data
+  },
+  updatePrice: async (
+    recordId: string,
+    purchasePrice: number
+  ): Promise<PurchasePriceCatalogRecord> => {
+    const response = await api.patch(`/api/v1/purchase-price-catalog/${recordId}`, {
+      purchase_price: purchasePrice,
     })
     return response.data
   },
