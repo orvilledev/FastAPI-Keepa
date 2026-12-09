@@ -14,6 +14,7 @@ from app.services.bin_counter import (
     BinCounterError,
     build_bin_counter_report,
     parse_inventory_workbook,
+    resolve_est_unit_cost,
 )
 
 
@@ -136,11 +137,67 @@ def test_build_report_differences_and_adjustment():
     assert adj.cell(2, 4).value == "=TODAY()"
     assert adj.cell(2, 5).value == "SKU-A"
     assert adj.cell(2, 6).value == 1
+    assert adj.cell(2, 7).value is None  # Est. Unit Cost blank without catalog
     assert adj.cell(2, 8).value == "02-000-01-01"
     assert adj.cell(2, 9).value == "FULFILLMENT CENTER"
     assert adj.cell(2, 10).value == "bin count test"
     assert adj.cell(3, 5).value == "SKU-B"
     assert adj.cell(3, 6).value == -2
+    assert adj.cell(3, 7).value is None
+
+
+def test_build_report_fills_est_unit_cost_from_purchase_price_catalog():
+    counts = [
+        {
+            "item": "SKU-A",
+            "upc": "111",
+            "bin_number": "02-000-01-01",
+            "location": "FULFILLMENT CENTER",
+            "expected_qty": 1,
+            "counted_qty": 2,
+        },
+        {
+            "item": "SKU-B",
+            "upc": "222",
+            "bin_number": "02-000-01-01",
+            "location": "FULFILLMENT CENTER",
+            "expected_qty": 2,
+            "counted_qty": 0,
+        },
+        {
+            "item": "SKU-C",
+            "upc": "333",
+            "bin_number": "02-000-01-02",
+            "location": "FULFILLMENT CENTER",
+            "expected_qty": 1,
+            "counted_qty": 5,
+        },
+    ]
+    # Catalog Item (col A) → Purchase Price (col B). SKU-C resolves via UPC fallback.
+    unit_costs = {"SKU-A": 12.5, "222": 9.99, "333": 4.0}
+    result = build_bin_counter_report(
+        counts,
+        AdjustmentMeta(employee="PM-011 Matthew B Thompson", memo="bin count test"),
+        now=datetime(2026, 12, 9, tzinfo=ZoneInfo("America/Chicago")),
+        unit_costs=unit_costs,
+    )
+    adj = load_workbook(io.BytesIO(result.file_bytes))["Adjustment"]
+    assert ADJUSTMENT_HEADERS[6] == "Est. Unit Cost"
+    assert adj.cell(2, 5).value == "SKU-A"
+    assert adj.cell(2, 7).value == 12.5
+    assert adj.cell(3, 5).value == "SKU-B"
+    assert adj.cell(3, 7).value == 9.99  # matched via UPC 222
+    assert adj.cell(4, 5).value == "SKU-C"
+    assert adj.cell(4, 7).value == 4.0  # matched via UPC 333
+
+
+def test_resolve_est_unit_cost_prefers_item_then_upc():
+    prices = {"SKU-A": 10.0, "111": 99.0, "sku-b": 7.5}
+    assert resolve_est_unit_cost("SKU-A", "111", prices) == 10.0
+    assert resolve_est_unit_cost("missing", "111", prices) == 99.0
+    assert resolve_est_unit_cost("SKU-B", "", prices) == 7.5
+    assert resolve_est_unit_cost("nope", "nope", prices) is None
+    assert resolve_est_unit_cost("SKU-A", "111", None) is None
 
 
 def test_build_report_requires_counts():

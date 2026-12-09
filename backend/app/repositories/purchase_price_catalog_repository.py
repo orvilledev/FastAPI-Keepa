@@ -5,7 +5,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from postgrest.types import ReturnMethod
 from supabase import Client
@@ -94,6 +94,44 @@ class PurchasePriceCatalogRepository:
             .execute()
         )
         return list(response.data or []), int(response.count or 0)
+
+    def lookup_prices_by_items(self, items: Sequence[str]) -> Dict[str, float]:
+        """Return {catalog_item: purchase_price} for the given Item keys.
+
+        Keys are matched exactly as stored in purchase_price_catalog.item
+        (Purchase Price Catalog column A → price from column B).
+        """
+        values = sorted({(item or "").strip() for item in items if (item or "").strip()})
+        if not values:
+            return {}
+
+        found: Dict[str, float] = {}
+        chunk_size = 200
+        for i in range(0, len(values), chunk_size):
+            chunk = values[i : i + chunk_size]
+            try:
+                response = (
+                    self.db.table(_TABLE)
+                    .select("item,purchase_price")
+                    .in_("item", chunk)
+                    .execute()
+                )
+            except Exception as exc:
+                logger.error(
+                    "purchase_price_catalog lookup failed: %s",
+                    exc,
+                    exc_info=True,
+                )
+                _raise_persist_error(exc, len(chunk))
+            for row in response.data or []:
+                item = (row.get("item") or "").strip()
+                if not item:
+                    continue
+                try:
+                    found[item] = _price_to_float(row.get("purchase_price"))
+                except Exception:
+                    continue
+        return found
 
     def _insert_chunk(self, chunk: List[Dict[str, Any]]) -> int:
         try:

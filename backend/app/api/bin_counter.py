@@ -23,6 +23,7 @@ from app.models.bin_counter import (
     BinCounterSessionSummary,
 )
 from app.repositories.bin_counter_repository import BinCounterRepository
+from app.repositories.purchase_price_catalog_repository import PurchasePriceCatalogRepository
 from app.services.bin_counter import (
     AdjustmentMeta,
     BinCounterError,
@@ -551,7 +552,33 @@ async def download_bin_counter_session_report(
             external_id=session.get("external_id") or "",
             default_location=session.get("default_location") or "FULFILLMENT CENTER",
         )
-        result = build_bin_counter_report(counts, meta)
+        # Est. Unit Cost ← Purchase Price Catalog (Item col A → Purchase Price col B).
+        # Only difference rows need a price; look up by Item and UPC against catalog Item.
+        lookup_keys: List[str] = []
+        for row in counts:
+            expected = int(row.get("expected_qty") or 0)
+            counted = int(row.get("counted_qty") or 0)
+            if counted == expected:
+                continue
+            item = (row.get("item") or "").strip()
+            upc = (row.get("upc") or "").strip()
+            if item:
+                lookup_keys.append(item)
+            if upc and upc != item:
+                lookup_keys.append(upc)
+        unit_costs: Dict[str, float] = {}
+        if lookup_keys:
+            try:
+                unit_costs = PurchasePriceCatalogRepository(db).lookup_prices_by_items(
+                    lookup_keys
+                )
+            except ValueError as exc:
+                # Catalog missing/unreadable must not block the report download.
+                logger.warning(
+                    "Purchase Price Catalog lookup skipped for Bin Counter report: %s",
+                    exc,
+                )
+        result = build_bin_counter_report(counts, meta, unit_costs=unit_costs)
     except HTTPException:
         raise
     except (ValueError, BinCounterError) as exc:

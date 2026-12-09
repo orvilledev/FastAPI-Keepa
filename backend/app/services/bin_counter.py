@@ -6,7 +6,7 @@ import logging
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 from zoneinfo import ZoneInfo
 
 from openpyxl import Workbook, load_workbook
@@ -338,13 +338,67 @@ def _normalize_count_lines(counts: Iterable[Dict[str, Any]]) -> List[CountLine]:
     return lines
 
 
+def _unit_cost_lookup_maps(
+    unit_costs: Optional[Mapping[str, float]],
+) -> Tuple[Dict[str, float], Dict[str, float]]:
+    """Build exact + lowercase maps from Purchase Price Catalog Item → price."""
+    exact: Dict[str, float] = {}
+    lower: Dict[str, float] = {}
+    if not unit_costs:
+        return exact, lower
+    for raw_key, raw_price in unit_costs.items():
+        key = (raw_key or "").strip()
+        if not key:
+            continue
+        try:
+            price = float(raw_price)
+        except (TypeError, ValueError):
+            continue
+        exact[key] = price
+        lower.setdefault(key.lower(), price)
+    return exact, lower
+
+
+def resolve_est_unit_cost(
+    item: str,
+    upc: str = "",
+    unit_costs: Optional[Mapping[str, float]] = None,
+) -> Optional[float]:
+    """Resolve Est. Unit Cost from Purchase Price Catalog.
+
+    Lookup order (catalog Item column A → Purchase Price column B):
+    1. Exact Item match
+    2. Case-insensitive Item match
+    3. Exact UPC match against catalog Item (common when catalog keys are barcodes)
+    4. Case-insensitive UPC match
+    """
+    exact, lower = _unit_cost_lookup_maps(unit_costs)
+    if not exact and not lower:
+        return None
+
+    for candidate in ((item or "").strip(), (upc or "").strip()):
+        if not candidate:
+            continue
+        if candidate in exact:
+            return exact[candidate]
+        lowered = candidate.lower()
+        if lowered in lower:
+            return lower[lowered]
+    return None
+
+
 def build_bin_counter_report(
     counts: Sequence[Dict[str, Any]],
     meta: Optional[AdjustmentMeta] = None,
     *,
     now: Optional[datetime] = None,
+    unit_costs: Optional[Mapping[str, float]] = None,
 ) -> ReportResult:
-    """Build Differences + Adjustment workbook from completed bin counts."""
+    """Build Differences + Adjustment workbook from completed bin counts.
+
+    When unit_costs is provided (Purchase Price Catalog Item → price), the
+    Adjustment sheet Est. Unit Cost column is filled from that lookup.
+    """
     meta = meta or AdjustmentMeta()
     lines = _normalize_count_lines(counts)
     if not lines:
@@ -412,6 +466,7 @@ def build_bin_counter_report(
         if adjust_by == 0:
             continue
         location = line.location or default_location
+        est_unit_cost = resolve_est_unit_cost(line.item, line.upc, unit_costs)
         row_values = [
             employee,
             department,
@@ -419,7 +474,7 @@ def build_bin_counter_report(
             "=TODAY()",
             line.item,
             adjust_by,
-            None,
+            est_unit_cost,
             line.bin_number,
             location,
             external_id,
