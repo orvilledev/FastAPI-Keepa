@@ -11,6 +11,9 @@ const ACCEPTED =
   '.xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,' +
   'application/vnd.ms-excel.sheet.macroEnabled.12'
 
+const NETSUITE_INVENTORY_BY_ITEM_AND_BIN_URL =
+  'https://4463758.app.netsuite.com/app/common/search/searchresults.nl?searchid=3846'
+
 const EMPLOYEE_SUGGESTIONS = [
   'PM-002 Heath Martin',
   'PM-007 Emily K Marion',
@@ -1075,13 +1078,23 @@ export default function BinCounter() {
   // ---------- List view ----------
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold text-gray-900">Bin Counter</h1>
-        <p className="mt-1 text-sm text-gray-600">
-          Upload an Inventory by Item and Bin export, count each Bin #, then come back anytime to
-          continue or download the Differences + Adjustment report. Archive finished work when you
-          are done.
-        </p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Bin Counter</h1>
+          <p className="mt-1 text-sm text-gray-600">
+            Upload an Inventory by Item and Bin export, count each Bin #, then come back anytime to
+            continue or download the Differences + Adjustment report. Archive finished work when you
+            are done.
+          </p>
+        </div>
+        <a
+          href={NETSUITE_INVENTORY_BY_ITEM_AND_BIN_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+        >
+          Open Inventory by Item and Bin: Results
+        </a>
       </header>
 
       {(error || listError) && (
