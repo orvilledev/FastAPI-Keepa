@@ -60,7 +60,7 @@ export default function DailyTriviaModal() {
               <div className="absolute inset-0 animate-pulse rounded-full bg-[#FDE68A]/80 blur-md" />
               <div className="relative overflow-hidden rounded-full border-4 border-white bg-[#FFF7CC] shadow-lg ring-4 ring-[#7DD3C0]/35 dark:border-slate-700">
                 <img
-                  src="/trivia-teacher.jpg"
+                  src={`${import.meta.env.BASE_URL}trivia-teacher.jpg`}
                   alt=""
                   className="h-24 w-24 object-cover sm:h-28 sm:w-28"
                   draggable={false}
