@@ -1,6 +1,6 @@
 /**
  * Buy Box — Superadmin + Stephanie, Sunshine, Paolo, JB.
- * Keep in sync with the BC Tools allowlist and backend get_buy_box_user.
+ * Keep in sync with the NS Tool / BC Tools allowlist and backend get_buy_box_user.
  */
 
 export const BUY_BOX_ALLOWED_EMAILS = [

@@ -7,6 +7,7 @@ import { canAccessShipmentManager } from '../../lib/shipmentManagerAccess'
 import { canAccessFbaOrderChecker } from '../../lib/fbaOrderCheckerAccess'
 import { canAccessFreightClassCalculator } from '../../lib/freightClassAccess'
 import { canAccessDimensioner } from '../../lib/dimensionerAccess'
+import { canAccessNsTool } from '../../lib/nsToolAccess'
 import { canAccessBuyBox } from '../../lib/buyBoxAccess'
 import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
 import { canAccessTeamChat } from '../../lib/teamChatAccess'
@@ -28,6 +29,7 @@ interface ProtectedRouteProps {
   requireFreightClassAccess?: boolean
   requireDimensionerAccess?: boolean
   requireFbaOrderCheckerAccess?: boolean
+  requireNsToolAccess?: boolean
   requireBuyBoxAccess?: boolean
   requireSessionAuditAccess?: boolean
   requireTeamChatAccess?: boolean
@@ -50,6 +52,7 @@ export default function ProtectedRoute({
   requireFreightClassAccess = false,
   requireDimensionerAccess = false,
   requireFbaOrderCheckerAccess = false,
+  requireNsToolAccess = false,
   requireBuyBoxAccess = false,
   requireSessionAuditAccess = false,
   requireTeamChatAccess = false,
@@ -134,6 +137,13 @@ export default function ProtectedRoute({
   if (requireDimensionerAccess) {
     const email = userInfo.email || authUser?.email || null
     if (!canAccessDimensioner(email, isSuperadmin)) {
+      return <Navigate to={isWarehouseOnly ? '/label-station' : '/dashboard'} replace />
+    }
+  }
+
+  if (requireNsToolAccess) {
+    const email = userInfo.email || authUser?.email || null
+    if (!canAccessNsTool(email, isSuperadmin)) {
       return <Navigate to={isWarehouseOnly ? '/label-station' : '/dashboard'} replace />
     }
   }

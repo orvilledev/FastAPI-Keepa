@@ -6,6 +6,7 @@ import { getApiErrorDetail } from '../../utils/apiErrorMessage'
 import { isLabelCenterAvailable } from '../../lib/privatePath'
 import { canAccessShipmentManager } from '../../lib/shipmentManagerAccess'
 import { canAccessDimensioner } from '../../lib/dimensionerAccess'
+import { canAccessNsTool } from '../../lib/nsToolAccess'
 import { canAccessBuyBox } from '../../lib/buyBoxAccess'
 import { canAccessObzSmwFbaInv } from '../../lib/obzSmwFbaInvAccess'
 import { canAccessLabelFormatChecker } from '../../lib/labelFormatCheckerAccess'
@@ -86,6 +87,7 @@ export default function MySpacePage() {
   const labelCenterAvailable = isLabelCenterAvailable(accountEmail)
   const shipmentManagerAvailable = canAccessShipmentManager(accountEmail)
   const dimensionerAvailable = canAccessDimensioner(accountEmail, isSuperadmin)
+  const nsToolAvailable = canAccessNsTool(accountEmail, isSuperadmin)
   const buyBoxAvailable = canAccessBuyBox(accountEmail, isSuperadmin)
   const obzSmwFbaInvAvailable = canAccessObzSmwFbaInv(isSuperadmin)
   const labelFormatCheckerAvailable = canAccessLabelFormatChecker(accountEmail)
@@ -157,6 +159,7 @@ export default function MySpacePage() {
         (t.path !== '/label-center' || labelCenterAvailable) &&
         (t.path !== '/shipment-manager' || shipmentManagerAvailable) &&
         (t.path !== '/dimensioner' || dimensionerAvailable) &&
+        (t.path !== '/ns-tool' || nsToolAvailable) &&
         (t.path !== '/buy-box' || buyBoxAvailable) &&
         (t.path !== '/obz-smw-fba-inv' || obzSmwFbaInvAvailable) &&
         (t.path !== '/label-format-checker' || labelFormatCheckerAvailable) &&
@@ -176,6 +179,7 @@ export default function MySpacePage() {
     labelCenterAvailable,
     shipmentManagerAvailable,
     dimensionerAvailable,
+    nsToolAvailable,
     buyBoxAvailable,
     obzSmwFbaInvAvailable,
     labelFormatCheckerAvailable,
