@@ -1,0 +1,13 @@
+MSW Overwatch 4.1.2 — desktop and web release
+
+Patch release since 4.1.1. Installers and auto-update use GitHub Releases. The desktop app checks for updates on its own (startup, every 4 hours, and after sleep) and installs a downloaded update the next time you quit. You can still use **Check for Updates** / **Install now** to apply immediately.
+
+## What's new
+- Bin Counter for inventory cycle counts: sessions, rename/delete, filters, and NetSuite adjustment export
+- Bin Counter is available to every signed-in user except hello@warehouserepublic.com
+- Buy Box tool to flag Amazon High price listings (allowlisted users)
+- Stamp Carton Numbers workbook template download
+- Manage UPCs / Manage MAP team notifications (superadmin-only alerts)
+
+## Upgrade from 4.1.1
+Windows desktop: open MSW Overwatch and wait a few seconds — it should find 4.1.2, download it, then prompt to install now or later. Web/PWA users get 4.1.2 on the next deploy/refresh.
