@@ -1091,7 +1091,7 @@ export default function BinCounter() {
           href={NETSUITE_INVENTORY_BY_ITEM_AND_BIN_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          className="inline-flex items-center rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
         >
           Open Inventory by Item and Bin: Results
         </a>

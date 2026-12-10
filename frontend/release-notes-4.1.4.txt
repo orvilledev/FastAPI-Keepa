@@ -1,0 +1,13 @@
+MSW Overwatch 4.1.4 — desktop and web release
+
+Patch release since 4.1.3. Installers and auto-update use GitHub Releases. The desktop app checks for updates on its own (startup, every 4 hours, and after sleep) and installs a downloaded update the next time you quit. You can still use **Check for Updates** / **Install now** to apply immediately.
+
+## What's new
+- Bin Counter: Open Inventory by Item and Bin: Results button is indigo so it stands out
+- Bin Counter: Est. Unit Cost fills from Purchase Price Catalog by Item
+- Purchase Price Catalog: inline price edits
+- Daily Trivia: teacher image fixed in packaged Electron
+- NS Tool restored under BC Tools for superadmin and BC allowlist
+
+## Upgrade from 4.1.3
+Windows desktop: open MSW Overwatch and wait a few seconds — it should find 4.1.4, download it, then prompt to install now or later. Web/PWA users get 4.1.4 on the next deploy/refresh.
