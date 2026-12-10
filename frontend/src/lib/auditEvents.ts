@@ -32,6 +32,8 @@ export type ClientAuditAction =
   | 'label_station_2.template_download'
   | 'manifest.template_download'
   | 'fnsku_box_pivot.template_download'
+  | 'master_sheet_trimmer.load'
+  | 'master_sheet_trimmer.download'
 
 export async function recordWebAuditEvent(
   action: ClientAuditAction,

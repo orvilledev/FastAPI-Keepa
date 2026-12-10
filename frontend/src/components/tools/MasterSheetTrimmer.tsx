@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type DragEvent } from 'react'
+import { auditAction } from '../../lib/auditEvents'
 import {
   MasterSheetTrimmerError,
   blobPartSize,
@@ -122,6 +123,15 @@ export default function MasterSheetTrimmer() {
     try {
       const next = await listMasterSheetTabs(workbook)
       setListing(next)
+      auditAction(
+        'master_sheet_trimmer.load',
+        `Loaded ${workbook.name} into Master Sheet Trimmer`,
+        {
+          filename: workbook.name,
+          tab_count: next.tabs.length,
+          file_size_bytes: workbook.size,
+        },
+      )
     } catch (err: unknown) {
       setFile(null)
       setListing(null)
@@ -242,7 +252,19 @@ export default function MasterSheetTrimmer() {
         downloadBlob(blob, filename)
         setProgress(1)
       }
-      setSavedName(handle?.name || filename)
+      const outputName = handle?.name || filename
+      setSavedName(outputName)
+      auditAction(
+        'master_sheet_trimmer.download',
+        `Downloaded trimmed Master Sheet: ${outputName}`,
+        {
+          source_filename: file.name,
+          output_filename: outputName,
+          selected_tab_count: selectedCount,
+          total_tab_count: listing.tabs.length,
+          all_tabs_kept: selectedCount === listing.tabs.length,
+        },
+      )
     } catch (err: unknown) {
       const message = err instanceof MasterSheetTrimmerError
         ? err.message

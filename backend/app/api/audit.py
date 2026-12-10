@@ -44,6 +44,8 @@ CLIENT_ACTIONS: Dict[str, tuple[str, str]] = {
     "label_station_2.template_download": ("download", "Downloaded the Label Station II catalog template"),
     "manifest.template_download": ("download", "Downloaded the Manifest Generator template"),
     "fnsku_box_pivot.template_download": ("download", "Downloaded the FNSKU Pack Station template"),
+    "master_sheet_trimmer.load": ("tool", "Loaded a workbook into Master Sheet Trimmer"),
+    "master_sheet_trimmer.download": ("download", "Downloaded a trimmed Master Sheet workbook"),
 }
 
 _MAX_METADATA_KEYS = 12
