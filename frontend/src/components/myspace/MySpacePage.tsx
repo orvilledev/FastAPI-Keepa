@@ -8,6 +8,7 @@ import { canAccessShipmentManager } from '../../lib/shipmentManagerAccess'
 import { canAccessDimensioner } from '../../lib/dimensionerAccess'
 import { canAccessNsTool } from '../../lib/nsToolAccess'
 import { canAccessBuyBox } from '../../lib/buyBoxAccess'
+import { canAccessMasterSheetTrimmer } from '../../lib/masterSheetTrimmerAccess'
 import { canAccessObzSmwFbaInv } from '../../lib/obzSmwFbaInvAccess'
 import { canAccessLabelFormatChecker } from '../../lib/labelFormatCheckerAccess'
 import { canAccessLtlLabelFormatChecker } from '../../lib/ltlLabelFormatCheckerAccess'
@@ -89,6 +90,7 @@ export default function MySpacePage() {
   const dimensionerAvailable = canAccessDimensioner(accountEmail, isSuperadmin)
   const nsToolAvailable = canAccessNsTool(accountEmail, isSuperadmin)
   const buyBoxAvailable = canAccessBuyBox(accountEmail, isSuperadmin)
+  const masterSheetTrimmerAvailable = canAccessMasterSheetTrimmer(accountEmail, isSuperadmin)
   const obzSmwFbaInvAvailable = canAccessObzSmwFbaInv(isSuperadmin)
   const labelFormatCheckerAvailable = canAccessLabelFormatChecker(accountEmail)
   const ltlLabelFormatCheckerAvailable = canAccessLtlLabelFormatChecker(
@@ -161,6 +163,7 @@ export default function MySpacePage() {
         (t.path !== '/dimensioner' || dimensionerAvailable) &&
         (t.path !== '/ns-tool' || nsToolAvailable) &&
         (t.path !== '/buy-box' || buyBoxAvailable) &&
+        (t.path !== '/master-sheet-trimmer' || masterSheetTrimmerAvailable) &&
         (t.path !== '/obz-smw-fba-inv' || obzSmwFbaInvAvailable) &&
         (t.path !== '/label-format-checker' || labelFormatCheckerAvailable) &&
         (t.path !== '/ltl-label-format-checker' || ltlLabelFormatCheckerAvailable) &&
@@ -181,6 +184,7 @@ export default function MySpacePage() {
     dimensionerAvailable,
     nsToolAvailable,
     buyBoxAvailable,
+    masterSheetTrimmerAvailable,
     obzSmwFbaInvAvailable,
     labelFormatCheckerAvailable,
     ltlLabelFormatCheckerAvailable,

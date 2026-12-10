@@ -15,6 +15,7 @@ import { canAccessFreightClassCalculator } from '../../lib/freightClassAccess'
 import { canAccessDimensioner } from '../../lib/dimensionerAccess'
 import { canAccessNsTool } from '../../lib/nsToolAccess'
 import { canAccessBuyBox } from '../../lib/buyBoxAccess'
+import { canAccessMasterSheetTrimmer } from '../../lib/masterSheetTrimmerAccess'
 import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
 import { canAccessObzSmwFbaInv } from '../../lib/obzSmwFbaInvAccess'
 import { canAccessBinCounter } from '../../lib/binCounterAccess'
@@ -44,6 +45,7 @@ function buildSearchItems(
   showLabelCenter: boolean,
   showNsTool: boolean,
   showBuyBox: boolean,
+  showMasterSheetTrimmer: boolean,
   showSessionAudit: boolean,
   showObzSmwFbaInv: boolean,
   showLabelFormatChecker: boolean,
@@ -229,6 +231,9 @@ function buildSearchItems(
   if (showBuyBox) {
     items.push({ label: 'Buy Box', path: '/buy-box', section: 'BC Tools' })
   }
+  if (showMasterSheetTrimmer) {
+    items.push({ label: 'Master Sheet Trimmer', path: '/master-sheet-trimmer', section: 'BC Tools' })
+  }
   if (showShipmentManager) {
     items.push({ label: 'Shipment Manager', path: '/shipment-manager', section: 'BC Tools' })
   }
@@ -292,6 +297,7 @@ export default function NavbarSearch() {
   const showLabelCenter = isLabelCenterAvailable(accountEmail)
   const showNsTool = canAccessNsTool(accountEmail, isSuperadmin)
   const showBuyBox = canAccessBuyBox(accountEmail, isSuperadmin)
+  const showMasterSheetTrimmer = canAccessMasterSheetTrimmer(accountEmail, isSuperadmin)
   const showSessionAudit = canAccessSessionAudit(accountEmail, isSuperadmin)
   const showObzSmwFbaInv = canAccessObzSmwFbaInv(isSuperadmin)
   const showLabelFormatChecker = canAccessLabelFormatChecker(accountEmail)
@@ -327,6 +333,7 @@ export default function NavbarSearch() {
         showLabelCenter,
         showNsTool,
         showBuyBox,
+        showMasterSheetTrimmer,
         showSessionAudit,
         showObzSmwFbaInv,
         showLabelFormatChecker,
@@ -335,7 +342,7 @@ export default function NavbarSearch() {
         showBinCounter,
         showPurchasePriceCatalog,
       ),
-    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showFnskuLabels, showLabelCenter, showNsTool, showBuyBox, showSessionAudit, showObzSmwFbaInv, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers, showBinCounter, showPurchasePriceCatalog],
+    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showFnskuLabels, showLabelCenter, showNsTool, showBuyBox, showMasterSheetTrimmer, showSessionAudit, showObzSmwFbaInv, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers, showBinCounter, showPurchasePriceCatalog],
   )
 
   const results = useMemo(() => {

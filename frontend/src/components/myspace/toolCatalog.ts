@@ -35,6 +35,7 @@ export const BOOKMARKABLE_TOOLS: BookmarkableTool[] = [
   { path: '/obz-smw-fba-inv', label: 'OBZ / SMW FBA INV', group: 'BC Tools' },
   { path: '/ns-tool', label: 'NS Tool', group: 'BC Tools' },
   { path: '/buy-box', label: 'Buy Box', group: 'BC Tools' },
+  { path: '/master-sheet-trimmer', label: 'Master Sheet Trimmer', group: 'BC Tools' },
   { path: '/shipment-manager', label: 'Shipment Manager', group: 'BC Tools' },
   { path: '/freight-class-calculator', label: 'Freight Class Calculator', group: 'Tools' },
   { path: '/label-format-checker', label: 'SPD Label Format Checker', group: 'Tools' },

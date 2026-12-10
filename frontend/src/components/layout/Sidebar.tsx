@@ -30,6 +30,7 @@ import { canAccessFreightClassCalculator } from '../../lib/freightClassAccess'
 import { canAccessDimensioner } from '../../lib/dimensionerAccess'
 import { canAccessNsTool } from '../../lib/nsToolAccess'
 import { canAccessBuyBox } from '../../lib/buyBoxAccess'
+import { canAccessMasterSheetTrimmer } from '../../lib/masterSheetTrimmerAccess'
 import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
 import { canWarehouseAccessFnskuLabels } from '../../constants/warehouseAccess'
 import { isLabelCenterAvailable } from '../../lib/privatePath'
@@ -216,6 +217,12 @@ const Icons = {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 15l3 3 4-5" />
     </svg>
   ),
+  masterSheetTrimmer: (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7h16M4 12h16M4 17h10" />
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 15l3 3 4-4" />
+    </svg>
+  ),
   dnkAllInventory: (
     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 10h16M4 14h10M4 18h10M15 14l5 5m0-5v5h-5" />
@@ -324,6 +331,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
   const canViewSessionAudit = canAccessSessionAudit(accountEmail, isSuperadmin)
   const canUseNsTool = canAccessNsTool(accountEmail, isSuperadmin)
   const canUseBuyBox = canAccessBuyBox(accountEmail, isSuperadmin)
+  const canUseMasterSheetTrimmer = canAccessMasterSheetTrimmer(accountEmail, isSuperadmin)
   const canUseTeamChat = canAccessTeamChat(accountEmail, isSuperadmin)
   const chatUnread = useChatUnreadCount(Boolean(authUser) && canUseTeamChat)
   const isElectron = Boolean(window.desktop?.isElectron)
@@ -443,6 +451,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
       '/obz-smw-fba-inv': Icons.obzSmwFbaInv,
       '/ns-tool': Icons.nsTool,
       '/buy-box': Icons.buyBox,
+      '/master-sheet-trimmer': Icons.masterSheetTrimmer,
       '/shipment-manager': Icons.shipmentManager,
       '/about': Icons.info,
       '/faq': Icons.wrench,
@@ -1256,7 +1265,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
           )}
         </div>
 
-        {(canUseBcTools || canUseShipmentManager || canUseNsTool || canUseStampCartonNumbers || canUseBuyBox) && (
+        {(canUseBcTools || canUseShipmentManager || canUseNsTool || canUseStampCartonNumbers || canUseBuyBox || canUseMasterSheetTrimmer) && (
           <>
             <div className="my-3 border-t border-gray-300/80" role="separator" aria-hidden="true" />
 
@@ -1300,6 +1309,14 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
               )}
               {canUseBuyBox && (
                 <ToolLink to="/buy-box" label="Buy Box" icon={Icons.buyBox} id="buy-box" />
+              )}
+              {canUseMasterSheetTrimmer && (
+                <ToolLink
+                  to="/master-sheet-trimmer"
+                  label="Master Sheet Trimmer"
+                  icon={Icons.masterSheetTrimmer}
+                  id="master-sheet-trimmer"
+                />
               )}
               {canUseShipmentManager && (
                 <ToolLink
