@@ -52,6 +52,82 @@ function chosenFilename(raw: string, sourceName: string): string {
   return base ? `${base}${extension}` : ''
 }
 
+type QuickSelectTab = {
+  index: number
+  name: string
+}
+
+type QuickSelectMatch = {
+  indexes: number[]
+  problems: string[]
+}
+
+const QUICK_SELECT_HINT =
+  '12-40 selects that block. FBA selects every tab whose name contains it. Commas combine them. Shift-click two tabs to select the rows between them.'
+
+/** Turn "12-40, FBA, monthly" into tab indexes. Numbers are the 1-based list order. */
+function matchQuickSelect(input: string, tabs: QuickSelectTab[]): QuickSelectMatch {
+  const tokens = input
+    .split(/[,;\n]+/)
+    .map((token) => token.trim())
+    .filter(Boolean)
+  if (tokens.length === 0 || tabs.length === 0) return { indexes: [], problems: [] }
+
+  const picked = new Set<number>()
+  const problems: string[] = []
+
+  for (const token of tokens) {
+    const range = /^(\d+)\s*(?:-|–|—|to)\s*(\d+)$/i.exec(token)
+    if (range) {
+      const low = Math.min(Number(range[1]), Number(range[2]))
+      const high = Math.max(Number(range[1]), Number(range[2]))
+      let hit = false
+      for (const tab of tabs) {
+        const number = tab.index + 1
+        if (number >= low && number <= high) {
+          picked.add(tab.index)
+          hit = true
+        }
+      }
+      if (!hit) problems.push(`No tabs in ${token}.`)
+      continue
+    }
+
+    if (/^\d+$/.test(token)) {
+      const number = Number(token)
+      const tab = tabs.find((item) => item.index + 1 === number)
+      if (!tab) problems.push(`There is no tab ${token}.`)
+      else picked.add(tab.index)
+      continue
+    }
+
+    // Still typing a range, such as "12-".
+    if (/^\d+\s*(?:-|–|—|to)\s*$/i.test(token)) continue
+
+    const needle = token.toLowerCase()
+    let hit = false
+    for (const tab of tabs) {
+      if (tab.name.toLowerCase().includes(needle)) {
+        picked.add(tab.index)
+        hit = true
+      }
+    }
+    if (!hit) problems.push(`No tab name contains “${token}”.`)
+  }
+
+  return { indexes: [...picked], problems }
+}
+
+function quickSelectStatus(input: string, match: QuickSelectMatch): { text: string; warn: boolean } {
+  if (!input.trim() || (match.indexes.length === 0 && match.problems.length === 0)) {
+    return { text: QUICK_SELECT_HINT, warn: false }
+  }
+  if (match.indexes.length === 0) return { text: match.problems.join(' '), warn: true }
+  const count = `${match.indexes.length} tab${match.indexes.length === 1 ? '' : 's'}`
+  if (match.problems.length === 0) return { text: `Matches ${count}.`, warn: false }
+  return { text: `Matches ${count}. ${match.problems.join(' ')}`, warn: true }
+}
+
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
@@ -90,6 +166,8 @@ export default function MasterSheetTrimmer() {
   const [error, setError] = useState<string | null>(null)
   const [savedName, setSavedName] = useState<string | null>(null)
   const [downloadName, setDownloadName] = useState('')
+  const [quickSelect, setQuickSelect] = useState('')
+  const [anchor, setAnchor] = useState<number | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const reset = useCallback(() => {
@@ -97,6 +175,8 @@ export default function MasterSheetTrimmer() {
     setListing(null)
     setSelected(new Set())
     setFilter('')
+    setQuickSelect('')
+    setAnchor(null)
     setError(null)
     setSavedName(null)
     setDownloadName('')
@@ -109,6 +189,8 @@ export default function MasterSheetTrimmer() {
     setListing(null)
     setSelected(new Set())
     setFilter('')
+    setQuickSelect('')
+    setAnchor(null)
     if (incoming.length === 0) return
     const workbook = incoming.find(isWorkbook)
     if (!workbook) {
@@ -163,6 +245,13 @@ export default function MasterSheetTrimmer() {
     return tabs.filter((tab) => tab.name.toLowerCase().includes(query))
   }, [filter, listing])
 
+  const quickMatch = useMemo(
+    () => matchQuickSelect(quickSelect, listing?.tabs || []),
+    [listing, quickSelect],
+  )
+  const quickStatus = useMemo(() => quickSelectStatus(quickSelect, quickMatch), [quickMatch, quickSelect])
+  const previewIndexes = useMemo(() => new Set(quickMatch.indexes), [quickMatch])
+
   const selectedCount = selected.size
   const tabCount = listing?.tabs.length || 0
   const allSelected = tabCount > 0 && selectedCount === tabCount
@@ -196,6 +285,44 @@ export default function MasterSheetTrimmer() {
     setSavedName(null)
     setSelected(new Set())
   }, [])
+
+  const applySelection = useCallback((indexes: number[], mode: 'add' | 'only' | 'remove') => {
+    if (saving || indexes.length === 0) return
+    setSavedName(null)
+    setSelected((current) => {
+      if (mode === 'only') return new Set(indexes)
+      const next = new Set(current)
+      for (const index of indexes) {
+        if (mode === 'remove') next.delete(index)
+        else next.add(index)
+      }
+      return next
+    })
+  }, [saving])
+
+  const onTabClick = useCallback((event: { shiftKey: boolean }, index: number) => {
+    if (saving) return
+    if (event.shiftKey && anchor != null) {
+      const fromPos = visibleTabs.findIndex((tab) => tab.index === anchor)
+      const toPos = visibleTabs.findIndex((tab) => tab.index === index)
+      if (fromPos >= 0 && toPos >= 0) {
+        const start = Math.min(fromPos, toPos)
+        const end = Math.max(fromPos, toPos)
+        applySelection(
+          visibleTabs.slice(start, end + 1).map((tab) => tab.index),
+          'add',
+        )
+        setAnchor(index)
+        return
+      }
+    }
+    setAnchor(index)
+    toggle(index)
+  }, [anchor, applySelection, saving, toggle, visibleTabs])
+
+  const shownIndexes = useMemo(() => visibleTabs.map((tab) => tab.index), [visibleTabs])
+  const allShownSelected = shownIndexes.length > 0 && shownIndexes.every((index) => selected.has(index))
+  const findIsActive = filter.trim().length > 0
 
   const generate = useCallback(async () => {
     if (!file || !listing || saving || reading || selectedCount === 0) return
@@ -421,13 +548,88 @@ export default function MasterSheetTrimmer() {
             />
           </div>
           <div className="border-b border-gray-200 px-4 py-3 dark:border-border">
-            <input
-              type="search"
-              value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-              placeholder="Find a tab"
-              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-800 outline-none ring-[#81B81D]/30 placeholder:text-gray-400 focus:ring-2 dark:border-border dark:bg-surface dark:text-slate-100"
-            />
+            <label htmlFor="trimmer-quick-select" className="text-xs font-medium text-gray-700 dark:text-slate-300">
+              Custom select
+            </label>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <input
+                id="trimmer-quick-select"
+                type="text"
+                value={quickSelect}
+                disabled={saving}
+                autoComplete="off"
+                spellCheck={false}
+                aria-describedby="trimmer-quick-select-hint"
+                onChange={(event) => setQuickSelect(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter') return
+                  event.preventDefault()
+                  applySelection(quickMatch.indexes, 'add')
+                }}
+                placeholder="12-40, FBA, monthly"
+                className="min-w-[12rem] flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-800 outline-none ring-[#81B81D]/30 placeholder:text-gray-400 focus:ring-2 disabled:opacity-50 dark:border-border dark:bg-surface dark:text-slate-100"
+              />
+              <button
+                type="button"
+                onClick={() => applySelection(quickMatch.indexes, 'add')}
+                disabled={saving || quickMatch.indexes.length === 0}
+                title="Add these tabs to the selection. Enter does this too."
+                className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-border dark:bg-surface dark:text-slate-100 dark:hover:bg-surface-hover"
+              >
+                Add
+              </button>
+              <button
+                type="button"
+                onClick={() => applySelection(quickMatch.indexes, 'only')}
+                disabled={saving || quickMatch.indexes.length === 0}
+                title="Replace the selection with these tabs"
+                className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-border dark:bg-surface dark:text-slate-100 dark:hover:bg-surface-hover"
+              >
+                Only these
+              </button>
+              <button
+                type="button"
+                onClick={() => applySelection(quickMatch.indexes, 'remove')}
+                disabled={saving || quickMatch.indexes.length === 0}
+                title="Uncheck these tabs and keep the rest"
+                className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-border dark:bg-surface dark:text-slate-100 dark:hover:bg-surface-hover"
+              >
+                Uncheck
+              </button>
+            </div>
+            <p
+              id="trimmer-quick-select-hint"
+              className={`mt-1.5 text-xs ${
+                quickStatus.warn
+                  ? 'text-amber-700 dark:text-amber-300'
+                  : 'text-gray-500 dark:text-slate-400'
+              }`}
+            >
+              {quickStatus.text}
+            </p>
+          </div>
+          <div className="border-b border-gray-200 px-4 py-3 dark:border-border">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="search"
+                value={filter}
+                onChange={(event) => setFilter(event.target.value)}
+                placeholder="Find a tab"
+                aria-label="Find a tab"
+                className="min-w-[12rem] flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-800 outline-none ring-[#81B81D]/30 placeholder:text-gray-400 focus:ring-2 dark:border-border dark:bg-surface dark:text-slate-100"
+              />
+              {findIsActive && shownIndexes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => applySelection(shownIndexes, allShownSelected ? 'remove' : 'add')}
+                  disabled={saving}
+                  title={allShownSelected ? 'Uncheck every tab in this search' : 'Check every tab in this search'}
+                  className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-border dark:bg-surface dark:text-slate-100 dark:hover:bg-surface-hover"
+                >
+                  {allShownSelected ? `Uncheck ${shownIndexes.length} shown` : `Add ${shownIndexes.length} shown`}
+                </button>
+              )}
+            </div>
           </div>
           <ul className="max-h-[28rem] divide-y divide-gray-100 overflow-y-auto dark:divide-border">
             {visibleTabs.length === 0 ? (
@@ -435,15 +637,39 @@ export default function MasterSheetTrimmer() {
             ) : (
               visibleTabs.map((tab) => {
                 const checked = selected.has(tab.index)
+                const inPreview = previewIndexes.has(tab.index)
+                const isAnchor = anchor === tab.index
                 return (
                   <li key={tab.index}>
-                    <label className="flex cursor-pointer items-center gap-3 px-4 py-2.5 text-sm hover:bg-gray-50 dark:hover:bg-surface-hover">
+                    <div
+                      role="checkbox"
+                      aria-checked={checked}
+                      aria-disabled={saving}
+                      tabIndex={saving ? -1 : 0}
+                      onMouseDown={(event) => {
+                        if (event.shiftKey) event.preventDefault()
+                      }}
+                      onClick={(event) => onTabClick(event, tab.index)}
+                      onKeyDown={(event) => {
+                        if (event.key !== ' ' && event.key !== 'Enter') return
+                        event.preventDefault()
+                        onTabClick(event, tab.index)
+                      }}
+                      className={`flex items-center gap-3 px-4 py-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#81B81D]/40 ${
+                        saving ? 'cursor-default opacity-60' : 'cursor-pointer'
+                      } ${
+                        inPreview
+                          ? 'bg-emerald-50 hover:bg-emerald-100/80 dark:bg-emerald-950/40 dark:hover:bg-emerald-950/60'
+                          : 'hover:bg-gray-50 dark:hover:bg-surface-hover'
+                      } ${isAnchor ? 'shadow-[inset_3px_0_0_#81B81D]' : ''}`}
+                    >
                       <input
                         type="checkbox"
-                        className="h-4 w-4 rounded border-gray-300"
+                        className="pointer-events-none h-4 w-4 rounded border-gray-300"
                         checked={checked}
-                        disabled={saving}
-                        onChange={() => toggle(tab.index)}
+                        readOnly
+                        tabIndex={-1}
+                        aria-hidden
                       />
                       <span className="w-8 shrink-0 text-right text-xs tabular-nums text-gray-400">
                         {tab.index + 1}
@@ -456,7 +682,7 @@ export default function MasterSheetTrimmer() {
                           {tab.state === 'veryHidden' ? 'Very hidden' : 'Hidden'}
                         </span>
                       )}
-                    </label>
+                    </div>
                   </li>
                 )
               })
