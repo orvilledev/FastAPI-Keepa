@@ -191,11 +191,6 @@ const Icons = {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 5h16a1 1 0 011 1v14a1 1 0 01-1 1H4a1 1 0 01-1-1V6a1 1 0 011-1z" />
     </svg>
   ),
-  obzSmwFbaInv: (
-    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7h18M3 12h18M3 17h10M17 14l4 4m0-4v4h-4" />
-    </svg>
-  ),
   labelFormatChecker: (
     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 3h7l5 5v13H7a1 1 0 01-1-1V4a1 1 0 011-1zm7 0v5h5M9 14l2 2 4-4" />
@@ -448,7 +443,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
       '/fba-box-contents': Icons.fbaBoxContents,
       '/stamp-carton-numbers': Icons.stampCartonNumbers,
       '/product-catalog-formatter': Icons.productCatalog,
-      '/obz-smw-fba-inv': Icons.obzSmwFbaInv,
       '/ns-tool': Icons.nsTool,
       '/buy-box': Icons.buyBox,
       '/master-sheet-trimmer': Icons.masterSheetTrimmer,
@@ -1294,14 +1288,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
                   label="Product Catalog Formatter"
                   icon={Icons.productCatalog}
                   id="product-catalog-formatter"
-                />
-              )}
-              {canUseBcTools && isSuperadmin && (
-                <ToolLink
-                  to="/obz-smw-fba-inv"
-                  label="OBZ / SMW FBA INV"
-                  icon={Icons.obzSmwFbaInv}
-                  id="obz-smw-fba-inv"
                 />
               )}
               {canUseNsTool && (

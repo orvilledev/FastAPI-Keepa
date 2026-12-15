@@ -32,7 +32,6 @@ export const BOOKMARKABLE_TOOLS: BookmarkableTool[] = [
   { path: '/stamp-carton-numbers', label: 'Stamp Carton Numbers', group: 'BC Tools' },
   { path: '/fba-shipment-library', label: 'FBA Order Checker', group: 'BC Tools' },
   { path: '/product-catalog-formatter', label: 'Product Catalog Formatter', group: 'BC Tools' },
-  { path: '/obz-smw-fba-inv', label: 'OBZ / SMW FBA INV', group: 'BC Tools' },
   { path: '/ns-tool', label: 'NS Tool', group: 'BC Tools' },
   { path: '/buy-box', label: 'Buy Box', group: 'BC Tools' },
   { path: '/master-sheet-trimmer', label: 'Master Sheet Trimmer', group: 'BC Tools' },

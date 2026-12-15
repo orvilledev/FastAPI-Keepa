@@ -62,7 +62,6 @@ const TrackingScanner = lazy(() => import('./components/scanner/TrackingScanner'
 const FNSKULabelGenerator = lazy(() => import('./components/scanner/FNSKULabelGenerator'))
 const ManifestGenerator = lazy(() => import('./components/tools/ManifestGenerator'))
 const ProductCatalogFormatter = lazy(() => import('./components/tools/ProductCatalogFormatter'))
-const ObzSmwFbaInv = lazy(() => import('./components/tools/ObzSmwFbaInv'))
 const LabelFormatChecker = lazy(() => import('./components/tools/LabelFormatChecker'))
 const LtlLabelFormatChecker = lazy(() => import('./components/tools/LtlLabelFormatChecker'))
 const NsTool = lazy(() => import('./components/tools/NsTool'))
@@ -550,14 +549,6 @@ function AppRoutes() {
           />
           <Route path="manifest-generator" element={<ManifestGenerator />} />
           <Route path="product-catalog-formatter" element={<ProductCatalogFormatter />} />
-          <Route
-            path="obz-smw-fba-inv"
-            element={
-              <ProtectedRoute requireObzSmwFbaInvAccess={true}>
-                <ObzSmwFbaInv />
-              </ProtectedRoute>
-            }
-          />
           <Route
             path="label-format-checker"
             element={

@@ -17,7 +17,6 @@ import { canAccessNsTool } from '../../lib/nsToolAccess'
 import { canAccessBuyBox } from '../../lib/buyBoxAccess'
 import { canAccessMasterSheetTrimmer } from '../../lib/masterSheetTrimmerAccess'
 import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
-import { canAccessObzSmwFbaInv } from '../../lib/obzSmwFbaInvAccess'
 import { canAccessBinCounter } from '../../lib/binCounterAccess'
 import { canAccessPurchasePriceCatalog } from '../../lib/purchasePriceCatalogAccess'
 import { canWarehouseAccessFnskuLabels } from '../../constants/warehouseAccess'
@@ -47,7 +46,6 @@ function buildSearchItems(
   showBuyBox: boolean,
   showMasterSheetTrimmer: boolean,
   showSessionAudit: boolean,
-  showObzSmwFbaInv: boolean,
   showLabelFormatChecker: boolean,
   showLtlLabelFormatChecker: boolean,
   showStampCartonNumbers: boolean,
@@ -214,9 +212,6 @@ function buildSearchItems(
     items.push(
       { label: 'Product Catalog Formatter', path: '/product-catalog-formatter', section: 'BC Tools' },
     )
-    if (showObzSmwFbaInv) {
-      items.push({ label: 'OBZ / SMW FBA INV', path: '/obz-smw-fba-inv', section: 'BC Tools' })
-    }
   }
   if (showStampCartonNumbers) {
     items.push({
@@ -299,7 +294,6 @@ export default function NavbarSearch() {
   const showBuyBox = canAccessBuyBox(accountEmail, isSuperadmin)
   const showMasterSheetTrimmer = canAccessMasterSheetTrimmer(accountEmail, isSuperadmin)
   const showSessionAudit = canAccessSessionAudit(accountEmail, isSuperadmin)
-  const showObzSmwFbaInv = canAccessObzSmwFbaInv(isSuperadmin)
   const showLabelFormatChecker = canAccessLabelFormatChecker(accountEmail)
   const showLtlLabelFormatChecker = canAccessLtlLabelFormatChecker(
     accountEmail,
@@ -335,14 +329,13 @@ export default function NavbarSearch() {
         showBuyBox,
         showMasterSheetTrimmer,
         showSessionAudit,
-        showObzSmwFbaInv,
         showLabelFormatChecker,
         showLtlLabelFormatChecker,
         showStampCartonNumbers,
         showBinCounter,
         showPurchasePriceCatalog,
       ),
-    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showFnskuLabels, showLabelCenter, showNsTool, showBuyBox, showMasterSheetTrimmer, showSessionAudit, showObzSmwFbaInv, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers, showBinCounter, showPurchasePriceCatalog],
+    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showFnskuLabels, showLabelCenter, showNsTool, showBuyBox, showMasterSheetTrimmer, showSessionAudit, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers, showBinCounter, showPurchasePriceCatalog],
   )
 
   const results = useMemo(() => {

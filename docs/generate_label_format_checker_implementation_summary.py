@@ -1,6 +1,6 @@
 """
 Generate MSW Overwatch-style implementation summary PDF for Label Format Checker.
-Matches Label Station II / FBA Order Checker / OBZ SMW FBA INV format.
+Matches Label Station II / FBA Order Checker format.
 
 Run:  python docs/generate_label_format_checker_implementation_summary.py
 """

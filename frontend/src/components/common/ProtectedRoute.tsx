@@ -12,7 +12,6 @@ import { canAccessBuyBox } from '../../lib/buyBoxAccess'
 import { canAccessMasterSheetTrimmer } from '../../lib/masterSheetTrimmerAccess'
 import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
 import { canAccessTeamChat } from '../../lib/teamChatAccess'
-import { canAccessObzSmwFbaInv } from '../../lib/obzSmwFbaInvAccess'
 import { canAccessLabelFormatChecker } from '../../lib/labelFormatCheckerAccess'
 import { canAccessLtlLabelFormatChecker } from '../../lib/ltlLabelFormatCheckerAccess'
 import { canAccessStampCartonNumbers } from '../../lib/stampCartonNumbersAccess'
@@ -35,7 +34,6 @@ interface ProtectedRouteProps {
   requireMasterSheetTrimmerAccess?: boolean
   requireSessionAuditAccess?: boolean
   requireTeamChatAccess?: boolean
-  requireObzSmwFbaInvAccess?: boolean
   requireLabelFormatCheckerAccess?: boolean
   requireLtlLabelFormatCheckerAccess?: boolean
   requireStampCartonNumbersAccess?: boolean
@@ -59,7 +57,6 @@ export default function ProtectedRoute({
   requireMasterSheetTrimmerAccess = false,
   requireSessionAuditAccess = false,
   requireTeamChatAccess = false,
-  requireObzSmwFbaInvAccess = false,
   requireLabelFormatCheckerAccess = false,
   requireLtlLabelFormatCheckerAccess = false,
   requireStampCartonNumbersAccess = false,
@@ -175,12 +172,6 @@ export default function ProtectedRoute({
   if (requireTeamChatAccess) {
     const email = userInfo.email || authUser?.email || null
     if (!canAccessTeamChat(email, isSuperadmin)) {
-      return <Navigate to={isWarehouseOnly ? '/label-station' : '/dashboard'} replace />
-    }
-  }
-
-  if (requireObzSmwFbaInvAccess) {
-    if (!canAccessObzSmwFbaInv(isSuperadmin)) {
       return <Navigate to={isWarehouseOnly ? '/label-station' : '/dashboard'} replace />
     }
   }
