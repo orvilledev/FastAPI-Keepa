@@ -1,0 +1,13 @@
+MSW Overwatch 4.1.5 — desktop and web release
+
+Patch release since 4.1.4. Installers and auto-update use GitHub Releases. The desktop app checks for updates on its own (startup, every 4 hours, and after sleep) and installs a downloaded update the next time you quit. You can still use **Check for Updates** / **Install now** to apply immediately.
+
+## What's new
+- FBA Order Checker: a scan matches Merchant SKU when the Amazon external-id is different
+- DNK Tool: compact weekly shipment calendar, with the ship day bold and underlined
+- DNK Tool: the highlighted day follows Oklahoma City Central Time
+- Master Sheet Trimmer: keep selected Excel tabs byte-for-byte, custom tab select, superadmin only, and audit log entries
+- Removed the OBZ / SMW FBA INV tool from the app
+
+## Upgrade from 4.1.4
+Windows desktop: open MSW Overwatch and wait a few seconds — it should find 4.1.5, download it, then prompt to install now or later. Web/PWA users get 4.1.5 on the next deploy/refresh.
