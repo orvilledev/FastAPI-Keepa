@@ -43,6 +43,27 @@ const DAYS = [
   },
 ] as const
 
+const OKC_TIME_ZONE = 'America/Chicago'
+
+const WEEKDAY_INDEX: Record<string, number> = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+}
+
+/** Weekday in Oklahoma City Central Time, including daylight saving. */
+function okcWeekday(now = new Date()): number {
+  const weekday = new Intl.DateTimeFormat('en-US', {
+    timeZone: OKC_TIME_ZONE,
+    weekday: 'short',
+  }).format(now)
+  return WEEKDAY_INDEX[weekday] ?? now.getDay()
+}
+
 const NOTES = [
   'Make sure to leave AT LEAST one business day for vendor to get freight ready',
   'Make sure to check email to see if vendor will be closed for holiday/s',
@@ -50,7 +71,7 @@ const NOTES = [
 ] as const
 
 export default function DnkWeeklySchedule() {
-  const today = new Date().getDay()
+  const today = okcWeekday()
 
   return (
     <section aria-labelledby="dnk-weekly-schedule" className="border-t border-gray-200 pt-5">
