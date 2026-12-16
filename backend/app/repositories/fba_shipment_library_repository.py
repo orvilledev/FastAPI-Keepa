@@ -796,21 +796,28 @@ class FbaShipmentLibraryRepository:
                 offset += 1000
         return ids
 
-    def lines_for_barcode(self, upload_id: str, barcode: str) -> List[dict]:
-        code = barcode.strip()
-        variants = list(dict.fromkeys([code, f"UPC: {code}", f"UPC:{code}"]))
+    def _lines_matching(self, upload_id: str, column: str, variants: List[str]) -> List[dict]:
         try:
             response = (
                 self.db.table(_LINES)
                 .select("*")
                 .eq("upload_id", upload_id)
-                .in_("external_id", variants)
+                .in_(column, variants)
                 .order("line_number")
                 .execute()
             )
         except Exception as exc:
             _raise_persist_error(exc)
         return list(response.data or [])
+
+    def lines_for_barcode(self, upload_id: str, barcode: str) -> List[dict]:
+        """Lines for a scan. External-id wins; Merchant SKU is used only when no external-id matches."""
+        code = barcode.strip()
+        variants = list(dict.fromkeys([code, f"UPC: {code}", f"UPC:{code}"]))
+        matches = self._lines_matching(upload_id, "external_id", variants)
+        if matches:
+            return matches
+        return self._lines_matching(upload_id, "merchant_sku", variants)
 
     def increment_count(self, upload_id: str, line_id: str, user_id: str, amount: int = 1) -> int:
         """Add ``amount`` scans for this user and line. Safe if two scans arrive together."""

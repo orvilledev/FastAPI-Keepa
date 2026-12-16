@@ -650,7 +650,7 @@ def scan_fba_shipment(
     current_user: dict = Depends(get_fba_order_checker_user),
     db: Client = Depends(get_supabase),
 ):
-    """Count ``quantity`` units for the scanned external-id. Counts are shared on the shipment."""
+    """Count ``quantity`` units for the scanned external-id or Merchant SKU. Counts are shared on the shipment."""
     barcode = strip_upc_label(body.barcode or "")
     if not barcode:
         raise HTTPException(status_code=400, detail="Scan an external-id barcode.")

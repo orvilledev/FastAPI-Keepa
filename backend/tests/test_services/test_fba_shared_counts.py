@@ -74,6 +74,66 @@ def _repo():
     return FbaShipmentLibraryRepository(db)
 
 
+def test_a_scan_matches_merchant_sku_only_when_external_id_does_not():
+    db = _Db(
+        {
+            "fba_shipment_lines": [
+                {
+                    "id": LINE_A,
+                    "upload_id": UPLOAD,
+                    "line_number": 1,
+                    "merchant_sku": "841580100380",
+                    "external_id": "053455031150",
+                    "shipped": 4,
+                },
+                {
+                    "id": LINE_B,
+                    "upload_id": UPLOAD,
+                    "line_number": 2,
+                    "merchant_sku": "111",
+                    "external_id": "222",
+                    "shipped": 1,
+                },
+                {
+                    "id": "line-c",
+                    "upload_id": UPLOAD,
+                    "line_number": 3,
+                    "merchant_sku": "SKU-C",
+                    "external_id": "111",
+                    "shipped": 1,
+                },
+            ]
+        }
+    )
+    repo = FbaShipmentLibraryRepository(db)
+
+    by_sku = repo.lines_for_barcode(UPLOAD, "841580100380")
+    by_external = repo.lines_for_barcode(UPLOAD, "053455031150")
+    external_wins = repo.lines_for_barcode(UPLOAD, "111")
+    missing = repo.lines_for_barcode(UPLOAD, "999")
+
+    assert [row["id"] for row in by_sku] == [LINE_A]
+    assert [row["id"] for row in by_external] == [LINE_A]
+    assert [row["id"] for row in external_wins] == ["line-c"]
+    assert missing == []
+
+    prefixed = _Db(
+        {
+            "fba_shipment_lines": [
+                {
+                    "id": LINE_A,
+                    "upload_id": UPLOAD,
+                    "line_number": 1,
+                    "merchant_sku": "UPC: 841580100380",
+                    "external_id": "053455031150",
+                    "shipped": 4,
+                }
+            ]
+        }
+    )
+    assert [row["id"] for row in FbaShipmentLibraryRepository(prefixed).lines_for_barcode(UPLOAD, "841580100380")] == [LINE_A]
+
+
 def test_every_person_sees_the_same_line_counts():
     repo = _repo()
     assert repo.counts_for_lines([LINE_A, LINE_B]) == {LINE_A: 3, LINE_B: 4}

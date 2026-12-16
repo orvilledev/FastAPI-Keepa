@@ -34,7 +34,10 @@ class FakeRepo:
         return {"id": upload_id, "progress_status": status}
 
     def lines_for_barcode(self, upload_id, barcode):
-        return [dict(row) for row in self.lines if row["external_id"] == barcode]
+        external = [dict(row) for row in self.lines if row["external_id"] == barcode]
+        if external:
+            return external
+        return [dict(row) for row in self.lines if row["merchant_sku"] == barcode]
 
     def counts_for_lines(self, line_ids, user_id=None):
         return {key: value for key, value in self.counts.items() if key in line_ids}
@@ -164,6 +167,49 @@ def test_a_scan_without_a_box_number_is_rejected(wire):
     assert "box number" in caught.value.detail.lower()
     assert repo.counts == {}
     assert repo.box_rows == {}
+    assert repo.unknowns == {}
+
+
+def test_scanning_the_merchant_sku_counts_the_line_when_external_id_differs(wire):
+    repo = FakeRepo()
+    repo.lines = [
+        {
+            "id": LINE_ID,
+            "line_number": 1,
+            "merchant_sku": "841580100380",
+            "external_id": "053455031150",
+            "shipped": 4,
+        }
+    ]
+    wire(repo)
+
+    by_sku = _scan("841580100380", 1)
+    by_external = _scan("053455031150", 1)
+
+    assert by_sku.line.not_in_list is False
+    assert str(by_sku.line.id) == LINE_ID
+    assert by_sku.line.merchant_sku == "841580100380"
+    assert by_sku.line.external_id == "053455031150"
+    assert by_external.line.counted == 2
+    assert repo.counts == {LINE_ID: 2}
+    assert repo.unknowns == {}
+    assert [row["external_id"] for row in repo.box_rows.values()] == ["053455031150", "053455031150"]
+    assert all(row["line_id"] == LINE_ID for row in repo.box_rows.values())
+
+
+def test_an_external_id_scan_stays_on_that_line_when_another_line_uses_it_as_sku(wire):
+    other_id = "33333333-3333-3333-3333-333333333333"
+    repo = FakeRepo()
+    repo.lines = [
+        {"id": LINE_ID, "line_number": 1, "merchant_sku": "SKU-A", "external_id": "111", "shipped": 2},
+        {"id": other_id, "line_number": 2, "merchant_sku": "111", "external_id": "222", "shipped": 2},
+    ]
+    wire(repo)
+
+    result = _scan("111", 1)
+
+    assert str(result.line.id) == LINE_ID
+    assert repo.counts == {LINE_ID: 1}
     assert repo.unknowns == {}
 
 
