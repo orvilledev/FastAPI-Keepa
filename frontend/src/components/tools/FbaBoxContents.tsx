@@ -3,6 +3,7 @@ import { fbaBoxContentsApi } from '../../services/api'
 import { useUser } from '../../contexts/UserContext'
 import { canAccessFbaBoxContents } from '../../lib/fbaBoxContentsAccess'
 import StampCartonNumbersPanel from './StampCartonNumbersPanel'
+import DnkWeeklySchedule from './DnkWeeklySchedule'
 
 const ACCEPTED =
   '.xls,.xlsx,.xlsm,application/vnd.ms-excel,' +
@@ -1178,6 +1179,8 @@ function DnkToolPanel() {
               )}
             </div>
           </div>
+
+          <DnkWeeklySchedule />
         </div>
       )}
     </section>
