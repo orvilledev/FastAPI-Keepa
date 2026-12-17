@@ -140,11 +140,30 @@ class FakeRepo:
         return {"id": UNKNOWN_ID, "external_id": external_id, "counted": self.unknowns[external_id]}
 
 
+class FakeCatalog:
+    def __init__(self, rows=None):
+        self.rows = dict(rows or {})
+        self.calls: list[list[str]] = []
+
+    def lookup_by_fnskus(self, fnskus):
+        keys = [(value or "").strip() for value in fnskus]
+        self.calls.append(keys)
+        found = {}
+        for key in keys:
+            row = self.rows.get(key)
+            if row:
+                found[key] = dict(row)
+        return found
+
+
 @pytest.fixture()
 def wire(monkeypatch):
-    def install(repo: FakeRepo):
+    def install(repo: FakeRepo, catalog: FakeCatalog | None = None):
+        catalog = catalog or FakeCatalog()
         monkeypatch.setattr(api, "FbaShipmentLibraryRepository", lambda db: repo)
+        monkeypatch.setattr(api, "WarehouseProductRepository", lambda db: catalog)
         monkeypatch.setattr(api, "is_superadmin_user", lambda user, db: False)
+        return catalog
 
     return install
 
@@ -195,6 +214,101 @@ def test_scanning_the_merchant_sku_counts_the_line_when_external_id_differs(wire
     assert repo.unknowns == {}
     assert [row["external_id"] for row in repo.box_rows.values()] == ["053455031150", "053455031150"]
     assert all(row["line_id"] == LINE_ID for row in repo.box_rows.values())
+
+
+def test_scanning_an_fnsku_counts_the_catalog_upc_on_the_shipment(wire):
+    repo = FakeRepo()
+    repo.lines = [
+        {
+            "id": LINE_ID,
+            "line_number": 1,
+            "merchant_sku": "198268838852-FNSKU",
+            "external_id": "198268838852",
+            "shipped": 2,
+        }
+    ]
+    catalog = FakeCatalog(
+        {
+            "X0059LQJFB": {
+                "upc": "198268838852",
+                "sku": "198268838852-FNSKU",
+                "fnsku": "X0059LQJFB",
+            }
+        }
+    )
+    wire(repo, catalog)
+
+    result = _scan("X0059LQJFB", 1)
+
+    assert result.line.not_in_list is False
+    assert str(result.line.id) == LINE_ID
+    assert result.line.external_id == "198268838852"
+    assert result.line.counted == 1
+    assert repo.counts == {LINE_ID: 1}
+    assert repo.unknowns == {}
+    assert [row["external_id"] for row in repo.box_rows.values()] == ["198268838852"]
+    assert catalog.calls == [["X0059LQJFB"]]
+
+
+def test_scanning_a_short_sku_fnsku_counts_the_catalog_upc(wire):
+    repo = FakeRepo()
+    repo.lines = [
+        {
+            "id": LINE_ID,
+            "line_number": 1,
+            "merchant_sku": "9990242-FNSKU",
+            "external_id": "197642691687",
+            "shipped": 1,
+        }
+    ]
+    catalog = FakeCatalog(
+        {
+            "X005BHR96L": {
+                "upc": "197642691687",
+                "sku": "9990242-FNSKU",
+                "fnsku": "X005BHR96L",
+            }
+        }
+    )
+    wire(repo, catalog)
+
+    result = _scan("x005bhr96l", 1)
+
+    assert result.line.not_in_list is False
+    assert str(result.line.id) == LINE_ID
+    assert repo.box_rows["box-1"]["external_id"] == "197642691687"
+    assert catalog.calls == [["x005bhr96l", "X005BHR96L"]]
+
+
+def test_an_fnsku_that_is_not_on_the_shipment_stays_unknown(wire):
+    repo = FakeRepo()
+    catalog = FakeCatalog(
+        {
+            "X0059LQJFB": {
+                "upc": "198268838852",
+                "sku": "198268838852-FNSKU",
+                "fnsku": "X0059LQJFB",
+            }
+        }
+    )
+    wire(repo, catalog)
+
+    result = _scan("X0059LQJFB", 1)
+
+    assert result.line.not_in_list is True
+    assert result.barcode == "X0059LQJFB"
+    assert repo.unknowns == {"X0059LQJFB": 1}
+    assert repo.counts == {}
+
+
+def test_a_upc_scan_does_not_need_the_catalog(wire):
+    repo = FakeRepo()
+    catalog = wire(repo)
+
+    result = _scan("111", 1)
+
+    assert result.line.not_in_list is False
+    assert catalog.calls == []
 
 
 def test_an_external_id_scan_stays_on_that_line_when_another_line_uses_it_as_sku(wire):

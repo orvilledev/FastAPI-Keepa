@@ -9,6 +9,7 @@ import csv
 import re
 from dataclasses import dataclass
 from io import StringIO
+from typing import Any, List, Mapping, Optional, Protocol
 
 _UPC_PREFIX = re.compile(r"^UPC:\s*", re.IGNORECASE)
 
@@ -122,6 +123,63 @@ def choose_line_for_scan(matches: list[dict]) -> dict:
         if int(row.get("counted") or 0) < int(row.get("shipped") or 0):
             return row
     return ordered[0]
+
+
+class _CatalogFnskuLookup(Protocol):
+    def lookup_by_fnskus(self, fnskus: list[str]) -> dict: ...
+
+
+class _ShipmentBarcodeLookup(Protocol):
+    def lines_for_barcode(self, upload_id: str, barcode: str) -> List[dict]: ...
+
+
+def catalog_row_for_fnsku(catalog: _CatalogFnskuLookup, barcode: str) -> Optional[dict]:
+    """Return the Label Station catalog row for an FNSKU scan, if one exists."""
+    code = strip_upc_label(barcode)
+    if not code:
+        return None
+    keys = [code]
+    upper = code.upper()
+    if upper not in keys:
+        keys.append(upper)
+    found = catalog.lookup_by_fnskus(keys) or {}
+    return found.get(code) or found.get(upper)
+
+
+def catalog_scan_codes(row: Mapping[str, Any]) -> List[str]:
+    """Shipment codes that identify this catalog product: UPC first, then Merchant SKU / SKU."""
+    from app.repositories.warehouse_product_repository import (
+        merchant_sku_from_catalog_row,
+        sku_lookup_keys,
+    )
+
+    codes: List[str] = []
+
+    def add(value: Any) -> None:
+        text = strip_upc_label(str(value or "")).strip()
+        if text and text not in codes:
+            codes.append(text)
+
+    add(row.get("upc"))
+    merchant = merchant_sku_from_catalog_row(row)
+    add(merchant)
+    add(row.get("sku"))
+    for key in sku_lookup_keys(str(row.get("sku") or "")):
+        add(key)
+    for key in sku_lookup_keys(merchant):
+        add(key)
+    return codes
+
+
+def lines_from_catalog_row(
+    shipment: _ShipmentBarcodeLookup, upload_id: str, row: Mapping[str, Any]
+) -> List[dict]:
+    """Match a catalog product to shipment lines, UPC first."""
+    for code in catalog_scan_codes(row):
+        matches = shipment.lines_for_barcode(upload_id, code)
+        if matches:
+            return matches
+    return []
 
 
 class FbaShipmentParseError(ValueError):

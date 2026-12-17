@@ -390,7 +390,7 @@ function ScanEntryForm({
             noteShipmentEdit()
             setBarcode(event.target.value)
           }}
-          placeholder="Scan external-id / UPC"
+          placeholder="Scan UPC, SKU, or FNSKU"
           autoComplete="off"
           className="w-72 rounded-lg border border-gray-300 px-3 py-2 text-sm"
         />
@@ -408,7 +408,8 @@ function ScanEntryForm({
       </button>
       <p className="basis-full text-xs text-gray-500">
         Type the box number first. Box numbers start at 1 and cannot skip, so box 3 is only allowed once
-        box 2 exists. Set Qty for how many units to count with one scan (default 1, max {MAX_SCAN_QUANTITY}).
+        box 2 exists. Scan the UPC, Merchant SKU, or printed FNSKU. Set Qty for how many units to count
+        with one scan (default 1, max {MAX_SCAN_QUANTITY}).
         Every scan is placed in that box and listed on the Boxed tab of the report. Shipped stays the file
         quantity. Counts are shared, so scans by anyone on this shipment show for everyone.
         {boxReady

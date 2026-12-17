@@ -13,6 +13,8 @@ from app.services.fba_shipment_library import (
     STATUS_NOT_IN_LIST,
     STATUS_OVERAGE,
     accounting_report_filename,
+    catalog_row_for_fnsku,
+    catalog_scan_codes,
     choose_blocking_shipment_copy,
     duplicate_shipment_message,
     assert_box_number_follows,
@@ -21,6 +23,7 @@ from app.services.fba_shipment_library import (
     build_boxed_rows,
     build_boxed_sku_rows,
     labels_by_box,
+    lines_from_catalog_row,
     share_audience,
     shipment_open_to,
     upload_visibility_filter,
@@ -552,3 +555,65 @@ def test_official_sample_file():
     assert parsed.lines[1].shipped == 3
     assert len(parsed.lines) == 287
     assert parsed.total_shipped == 1512
+
+
+class _Catalog:
+    def __init__(self, rows):
+        self.rows = rows
+        self.calls = []
+
+    def lookup_by_fnskus(self, fnskus):
+        self.calls.append(list(fnskus))
+        return {key: dict(self.rows[key]) for key in fnskus if key in self.rows}
+
+
+class _Shipment:
+    def __init__(self, lines):
+        self.lines = lines
+        self.calls = []
+
+    def lines_for_barcode(self, upload_id, barcode):
+        self.calls.append(barcode)
+        external = [dict(row) for row in self.lines if row["external_id"] == barcode]
+        if external:
+            return external
+        return [dict(row) for row in self.lines if row["merchant_sku"] == barcode]
+
+
+def test_catalog_row_for_fnsku_accepts_printed_label_case():
+    catalog = _Catalog(
+        {
+            "X0059LQJFB": {
+                "upc": "198268838852",
+                "sku": "198268838852-FNSKU",
+                "fnsku": "X0059LQJFB",
+            }
+        }
+    )
+
+    assert catalog_row_for_fnsku(catalog, "X0059LQJFB")["upc"] == "198268838852"
+    assert catalog_row_for_fnsku(catalog, "x0059lqjfb")["fnsku"] == "X0059LQJFB"
+    assert catalog_row_for_fnsku(catalog, "MISSING") is None
+
+
+def test_fnsku_catalog_row_matches_shipment_upc_before_sku():
+    row = {
+        "upc": "197642691687",
+        "sku": "9990242-FNSKU",
+        "fnsku": "X005BHR96L",
+    }
+    assert catalog_scan_codes(row)[0] == "197642691687"
+    assert "9990242-FNSKU" in catalog_scan_codes(row)
+
+    shipment = _Shipment(
+        [
+            {
+                "id": "line-1",
+                "merchant_sku": "9990242-FNSKU",
+                "external_id": "197642691687",
+            }
+        ]
+    )
+    matches = lines_from_catalog_row(shipment, "upload-1", row)
+    assert [item["id"] for item in matches] == ["line-1"]
+    assert shipment.calls[0] == "197642691687"

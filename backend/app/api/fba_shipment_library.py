@@ -52,10 +52,12 @@ from app.services.fba_shipment_library import (
     assert_box_number_follows,
     build_accounting_workbook,
     labels_by_box,
+    catalog_row_for_fnsku,
     choose_blocking_shipment_copy,
     choose_line_for_scan,
     duplicate_shipment_message,
     is_fully_accounted,
+    lines_from_catalog_row,
     parse_fba_shipment_tsv,
     share_audience,
     shipment_open_to,
@@ -650,10 +652,10 @@ def scan_fba_shipment(
     current_user: dict = Depends(get_fba_order_checker_user),
     db: Client = Depends(get_supabase),
 ):
-    """Count ``quantity`` units for the scanned external-id or Merchant SKU. Counts are shared on the shipment."""
+    """Count ``quantity`` units for the scanned UPC, Merchant SKU, or FNSKU. Counts are shared on the shipment."""
     barcode = strip_upc_label(body.barcode or "")
     if not barcode:
-        raise HTTPException(status_code=400, detail="Scan an external-id barcode.")
+        raise HTTPException(status_code=400, detail="Scan a UPC, Merchant SKU, or FNSKU barcode.")
     if body.box_number is None:
         raise HTTPException(
             status_code=400,
@@ -674,6 +676,15 @@ def scan_fba_shipment(
         assert_box_number_follows(box_number, repo.box_number_counts(upload_id))
         user_id = str(current_user["id"])
         matches = repo.lines_for_barcode(upload_id, barcode)
+        if not matches:
+            # Printed FNSKU labels barcode the catalog FNSKU, which is not stored on the shipment line.
+            try:
+                catalog_row = catalog_row_for_fnsku(WarehouseProductRepository(db), barcode)
+            except Exception:
+                logger.exception("FBA Order Checker FNSKU catalog lookup failed for %s", barcode)
+                catalog_row = None
+            if catalog_row:
+                matches = lines_from_catalog_row(repo, upload_id, catalog_row)
         if not matches:
             # Box rows are saved first so a missing table stops the scan before it is counted.
             box_scan_ids = repo.record_box_scans(

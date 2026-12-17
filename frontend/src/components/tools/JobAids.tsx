@@ -247,7 +247,8 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
         FBA Order Checker stores the yellow columns from the official Amazon FBA shipment .tsv: Shipment ID, Merchant
         SKU, external-id, and Shipped. Each upload is kept, even if you leave the page. Everyone with BC Tools access
         can see every upload and use the stored lines. A new upload does not delete someone else’s. You can remove only
-        an upload you created.
+        an upload you created. Scan the UPC, Merchant SKU, or printed FNSKU to count a unit; FNSKU scans use the Label
+        Station catalog to find the matching shipment line.
       </>
     ),
   },
