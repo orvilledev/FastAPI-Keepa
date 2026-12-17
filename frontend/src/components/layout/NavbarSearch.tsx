@@ -19,7 +19,6 @@ import { canAccessMasterSheetTrimmer } from '../../lib/masterSheetTrimmerAccess'
 import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
 import { canAccessBinCounter } from '../../lib/binCounterAccess'
 import { canAccessPurchasePriceCatalog } from '../../lib/purchasePriceCatalogAccess'
-import { canWarehouseAccessFnskuLabels } from '../../constants/warehouseAccess'
 import { isLabelCenterAvailable } from '../../lib/privatePath'
 
 type SearchItem = {
@@ -40,7 +39,6 @@ function buildSearchItems(
   showFreightClass: boolean,
   showDimensioner: boolean,
   showFbaOrderChecker: boolean,
-  showFnskuLabels: boolean,
   showLabelCenter: boolean,
   showNsTool: boolean,
   showBuyBox: boolean,
@@ -59,9 +57,6 @@ function buildSearchItems(
     ]
     if (showLabelCenter) {
       warehouseItems.unshift({ label: 'Label Center', path: '/label-center', section: 'Warehouse Tools' })
-    }
-    if (showFnskuLabels) {
-      warehouseItems.push({ label: 'FNSKU Labels', path: '/fnsku-labels', section: 'Warehouse Tools' })
     }
     warehouseItems.push(
       { label: 'FNSKU Pack Station', path: '/fnsku-pack-station', section: 'Warehouse Tools' },
@@ -162,7 +157,6 @@ function buildSearchItems(
   items.push(
     { label: 'Micro Tools', path: '/micro-tools', section: 'Warehouse Tools' },
     { label: 'Tracking Extractor', path: '/tracking-scanner', section: 'Warehouse Tools' },
-    { label: 'FNSKU Labels', path: '/fnsku-labels', section: 'Warehouse Tools' },
     { label: 'FNSKU Pack Station', path: '/fnsku-pack-station', section: 'Warehouse Tools' },
     { label: 'Manifest Generator', path: '/manifest-generator', section: 'Warehouse Tools' },
     { label: 'DNK AllInventory', path: '/dnk-all-inventory', section: 'Warehouse Tools' },
@@ -288,7 +282,6 @@ export default function NavbarSearch() {
     isSuperadmin,
   )
   const accountEmail = userInfo?.email || authUser?.email
-  const showFnskuLabels = canWarehouseAccessFnskuLabels(accountEmail)
   const showLabelCenter = isLabelCenterAvailable(accountEmail)
   const showNsTool = canAccessNsTool(accountEmail, isSuperadmin)
   const showBuyBox = canAccessBuyBox(accountEmail, isSuperadmin)
@@ -323,7 +316,6 @@ export default function NavbarSearch() {
         showFreightClass,
         showDimensioner,
         showFbaOrderChecker,
-        showFnskuLabels,
         showLabelCenter,
         showNsTool,
         showBuyBox,
@@ -335,7 +327,7 @@ export default function NavbarSearch() {
         showBinCounter,
         showPurchasePriceCatalog,
       ),
-    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showFnskuLabels, showLabelCenter, showNsTool, showBuyBox, showMasterSheetTrimmer, showSessionAudit, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers, showBinCounter, showPurchasePriceCatalog],
+    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showLabelCenter, showNsTool, showBuyBox, showMasterSheetTrimmer, showSessionAudit, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers, showBinCounter, showPurchasePriceCatalog],
   )
 
   const results = useMemo(() => {

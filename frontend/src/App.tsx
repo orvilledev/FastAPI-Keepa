@@ -59,7 +59,6 @@ const HowToGuide = lazy(() => import('./components/tools/PublicTools'))
 const JobAids = lazy(() => import('./components/tools/JobAids'))
 const MicroTools = lazy(() => import('./components/tools/MicroTools'))
 const TrackingScanner = lazy(() => import('./components/scanner/TrackingScanner'))
-const FNSKULabelGenerator = lazy(() => import('./components/scanner/FNSKULabelGenerator'))
 const ManifestGenerator = lazy(() => import('./components/tools/ManifestGenerator'))
 const ProductCatalogFormatter = lazy(() => import('./components/tools/ProductCatalogFormatter'))
 const LabelFormatChecker = lazy(() => import('./components/tools/LabelFormatChecker'))
@@ -520,7 +519,7 @@ function AppRoutes() {
           <Route path="micro-tools" element={<MicroTools />} />
           <Route path="keepa-import-export" element={<Navigate to="/dashboard" replace />} />
           <Route path="tracking-scanner" element={<TrackingScanner />} />
-          <Route path="fnsku-labels" element={<FNSKULabelGenerator />} />
+          <Route path="fnsku-labels" element={<Navigate to="/dashboard" replace />} />
           <Route path="fnsku-pack-station" element={<FnskuBoxPivot />} />
           <Route path="fnsku-box-pivot" element={<Navigate to="/fnsku-pack-station" replace />} />
           <Route

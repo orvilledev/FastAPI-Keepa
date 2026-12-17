@@ -32,7 +32,6 @@ import { canAccessNsTool } from '../../lib/nsToolAccess'
 import { canAccessBuyBox } from '../../lib/buyBoxAccess'
 import { canAccessMasterSheetTrimmer } from '../../lib/masterSheetTrimmerAccess'
 import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
-import { canWarehouseAccessFnskuLabels } from '../../constants/warehouseAccess'
 import { isLabelCenterAvailable } from '../../lib/privatePath'
 import { useChatUnreadCount } from '../../hooks/useChatUnreadCount'
 import { canAccessTeamChat } from '../../lib/teamChatAccess'
@@ -151,11 +150,6 @@ const Icons = {
   trackingExtractor: (
     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-    </svg>
-  ),
-  fnskuLabels: (
-    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
     </svg>
   ),
   fnskuBoxPivot: (
@@ -312,7 +306,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
     accountEmail,
     isSuperadmin,
   )
-  const canUseFnskuLabels = canWarehouseAccessFnskuLabels(accountEmail)
   const canUseShipmentManager = canAccessShipmentManager(accountEmail)
   const canUseFbaOrderChecker = canAccessFbaOrderChecker(
     accountEmail,
@@ -427,7 +420,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
       '/catalog/purchase-price': Icons.purchasePriceCatalog,
       '/micro-tools': Icons.toolbox,
       '/tracking-scanner': Icons.trackingExtractor,
-      '/fnsku-labels': Icons.fnskuLabels,
       '/fnsku-pack-station': Icons.fnskuBoxPivot,
       '/manifest-generator': Icons.manifestGenerator,
       '/dnk-all-inventory': Icons.dnkAllInventory,
@@ -989,10 +981,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
                   <ToolLink to="/label-station" label="Label Station" icon={Icons.barcode} id="label-station" />
                   <ToolLink to="/label-station-2" label="Label Station II" icon={Icons.barcode} id="label-station-2" />
 
-                  {canUseFnskuLabels && (
-                    <ToolLink to="/fnsku-labels" label="FNSKU Labels" icon={Icons.fnskuLabels} id="fnsku-labels" />
-                  )}
-
                   <ToolLink
                     to="/fnsku-pack-station"
                     label="FNSKU Pack Station"
@@ -1170,7 +1158,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
             icon={Icons.trackingExtractor}
             id="tracking-scanner"
           />
-          <ToolLink to="/fnsku-labels" label="FNSKU Labels" icon={Icons.fnskuLabels} id="fnsku-labels" />
           <ToolLink
             to="/fnsku-pack-station"
             label="FNSKU Pack Station"

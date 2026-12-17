@@ -197,7 +197,7 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
     q: 'What is in the Tools section?',
     a: (
       <>
-        Tools includes <strong>Micro Tools</strong>, <strong>Tracking Extractor</strong>, <strong>FNSKU Labels</strong>,{' '}
+        Tools includes <strong>Micro Tools</strong>, <strong>Tracking Extractor</strong>,{' '}
         <strong>FNSKU Pack Station</strong>, <strong>Manifest Generator</strong>, <strong>DNK AllInventory</strong>, and{' '}
         <strong>Label Station</strong>, plus <strong>SPD Label Format Checker</strong> and{' '}
         <strong>LTL Label Format Checker</strong> for every signed-in user except hello@warehouserepublic.com.{' '}
@@ -207,11 +207,7 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
         <strong>Shipment Manager</strong> for every signed-in user except those same floor stations and Hello, plus{' '}
         <strong>Freight Class</strong> for signed-in users who are allowed that tool.{' '}
         <strong>Label Station</strong> requires Keepa access or a warehouse-only account. Warehouse-only accounts also get{' '}
-        <strong>FNSKU Pack Station</strong> and <strong>Freight Class</strong> (except hello@warehouserepublic.com).{' '}
-        The floor stations (<strong>warehouse1</strong>, <strong>label1–label8</strong>, <strong>pack1–pack6</strong>),{' '}
-        <strong>cameron@pmshoesinc.com</strong>,{' '}
-        <strong>corp1997@pmshoesinc.com</strong>, <strong>ap@pmshoesinc.com</strong>, and{' '}
-        <strong>brittany@metroshoewarehouse.com</strong> can also open <strong>FNSKU Labels</strong>.
+        <strong>FNSKU Pack Station</strong> and <strong>Freight Class</strong> (except hello@warehouserepublic.com).
       </>
     ),
   },
@@ -230,16 +226,6 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
       <>
         Tracking Extractor accepts carrier PDFs or ZIP archives, extracts tracking numbers, and exports them to Excel. Past
         scans are kept in history so you can reopen or delete previous uploads.
-      </>
-    ),
-  },
-  {
-    q: 'What is FNSKU Labels?',
-    a: (
-      <>
-        FNSKU Labels parses FBA shipment spreadsheets (CSV, Excel, or ZIP bundles) and generates FNSKU label PDFs or
-        workbooks for warehouse labeling. Past runs are kept in history — delete individual entries or use{' '}
-        <strong>Clear history</strong> to remove them all.
       </>
     ),
   },

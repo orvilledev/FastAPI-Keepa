@@ -1,4 +1,3 @@
-import { FLOOR_STATION_EMAILS } from './warehouseStations'
 import { canAccessBinCounter } from '../lib/binCounterAccess'
 import { canAccessPurchasePriceCatalog } from '../lib/purchasePriceCatalogAccess'
 import { canAccessDimensioner } from '../lib/dimensionerAccess'
@@ -32,20 +31,6 @@ export const WAREHOUSE_ALLOWED_PATHS = new Set([
   '/feedback',
 ])
 
-/** FNSKU Labels stays off the shared warehouse menu except for these station accounts. */
-const FNSKU_LABELS_PATH = '/fnsku-labels'
-const FNSKU_LABELS_WAREHOUSE_EMAILS = new Set([
-  ...FLOOR_STATION_EMAILS,
-  'cameron@pmshoesinc.com',
-  'corp1997@pmshoesinc.com',
-  'ap@pmshoesinc.com',
-  'brittany@metroshoewarehouse.com',
-])
-
-export function canWarehouseAccessFnskuLabels(email?: string | null): boolean {
-  return FNSKU_LABELS_WAREHOUSE_EMAILS.has((email || '').trim().toLowerCase())
-}
-
 export function isWarehouseAllowedPath(pathname: string, email?: string | null): boolean {
   if (pathname === FREIGHT_CLASS_PATH) {
     return canAccessFreightClassCalculator(email)
@@ -68,8 +53,7 @@ export function isWarehouseAllowedPath(pathname: string, email?: string | null):
   if (pathname === PURCHASE_PRICE_CATALOG_PATH) {
     return canAccessPurchasePriceCatalog(email)
   }
-  if (WAREHOUSE_ALLOWED_PATHS.has(pathname)) return true
-  return pathname === FNSKU_LABELS_PATH && canWarehouseAccessFnskuLabels(email)
+  return WAREHOUSE_ALLOWED_PATHS.has(pathname)
 }
 
 /** Post-login destination for MFA-exempt shared station accounts. */
