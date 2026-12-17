@@ -58,9 +58,6 @@ function buildSearchItems(
     if (showLabelCenter) {
       warehouseItems.unshift({ label: 'Label Center', path: '/label-center', section: 'Warehouse Tools' })
     }
-    warehouseItems.push(
-      { label: 'FNSKU Pack Station', path: '/fnsku-pack-station', section: 'Warehouse Tools' },
-    )
     if (showBinCounter) {
       warehouseItems.push({ label: 'Bin Counter', path: '/bin-counter', section: 'Warehouse Tools' })
     }
@@ -157,7 +154,6 @@ function buildSearchItems(
   items.push(
     { label: 'Micro Tools', path: '/micro-tools', section: 'Warehouse Tools' },
     { label: 'Tracking Extractor', path: '/tracking-scanner', section: 'Warehouse Tools' },
-    { label: 'FNSKU Pack Station', path: '/fnsku-pack-station', section: 'Warehouse Tools' },
     { label: 'Manifest Generator', path: '/manifest-generator', section: 'Warehouse Tools' },
   )
   if (showBinCounter) {

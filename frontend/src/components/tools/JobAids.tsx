@@ -10,8 +10,8 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
         {APP_NAME} is MetroShoe Warehouse&apos;s workspace for Keepa-based pricing compliance and day-to-day
         operational tools. The sidebar is organized into <strong>Menu</strong> (monitoring, project tracking, and shared data),{' '}
         <strong>Tools</strong> (document, shipment, and label utilities), and <strong>General</strong> (about, FAQ, and
-        feedback). Warehouse station accounts open <strong>Label Station</strong>,{' '}
-        <strong>FNSKU Pack Station</strong>, and <strong>Freight Class</strong>, plus General pages. See the{' '}
+        feedback). Warehouse station accounts open <strong>Label Station</strong> and{' '}
+        <strong>Freight Class</strong>, plus General pages. See the{' '}
         <Link to="/about" className="text-[#404040] font-medium underline">
           About
         </Link>{' '}
@@ -198,7 +198,7 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
     a: (
       <>
         Tools includes <strong>Micro Tools</strong>, <strong>Tracking Extractor</strong>,{' '}
-        <strong>FNSKU Pack Station</strong>, <strong>Manifest Generator</strong>, and{' '}
+        <strong>Manifest Generator</strong>, and{' '}
         <strong>Label Station</strong>, plus <strong>SPD Label Format Checker</strong> and{' '}
         <strong>LTL Label Format Checker</strong> for every signed-in user except hello@warehouserepublic.com.{' '}
         <strong>BC Tools</strong> holds <strong>FBA Box Contents</strong>,{' '}
@@ -207,7 +207,7 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
         <strong>Shipment Manager</strong> for every signed-in user except those same floor stations and Hello, plus{' '}
         <strong>Freight Class</strong> for signed-in users who are allowed that tool.{' '}
         <strong>Label Station</strong> requires Keepa access or a warehouse-only account. Warehouse-only accounts also get{' '}
-        <strong>FNSKU Pack Station</strong> and <strong>Freight Class</strong> (except hello@warehouserepublic.com).
+        <strong>Freight Class</strong> (except hello@warehouserepublic.com).
       </>
     ),
   },
@@ -226,16 +226,6 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
       <>
         Tracking Extractor accepts carrier PDFs or ZIP archives, extracts tracking numbers, and exports them to Excel. Past
         scans are kept in history so you can reopen or delete previous uploads.
-      </>
-    ),
-  },
-  {
-    q: 'What is FNSKU Pack Station?',
-    a: (
-      <>
-        FNSKU Pack Station accepts an FNSKU + BOX# scan sheet. Each FNSKU is looked up in the warehouse product catalog,
-        then the download includes a scanned-data sheet and a quantity pivot by merchant SKU and box. Available to all
-        signed-in users, including warehouse-only station accounts.
       </>
     ),
   },
@@ -389,7 +379,7 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
       <>
         Use the <strong>search box</strong> in the top bar. Type part of a page name (for example &quot;Express&quot;,
         &quot;MAP&quot;, or &quot;FAQ&quot;) and pick from the grouped results under Menu, Tools, or General.
-        Warehouse-only accounts see a shorter list focused on Label Station, FNSKU Pack Station, Freight Class, and
+        Warehouse-only accounts see a shorter list focused on Label Station, Freight Class, and
         General pages.
       </>
     ),
@@ -431,9 +421,9 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
     a: (
       <>
         Warehouse-only accounts are restricted logins for shared station PCs. The sidebar shows{' '}
-        <strong>Label Station</strong>, <strong>FNSKU Pack Station</strong>, <strong>Freight Class</strong>, and General
+        <strong>Label Station</strong>, <strong>Freight Class</strong>, and General
         pages (About, FAQ, Feedback) — not the full Menu or other Tools. This keeps packing stations focused on
-        scan-and-print, pack pivots, and freight class without access to unrelated compliance tools.
+        scan-and-print and freight class without access to unrelated compliance tools.
       </>
     ),
   },
@@ -442,7 +432,7 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
     a: (
       <>
         Those Menu items require Keepa access on your account. If you have a warehouse-only login, you will only see
-        Label Station, FNSKU Pack Station, Freight Class, and General. If Keepa pages are missing from a normal account,
+        Label Station, Freight Class, and General. If Keepa pages are missing from a normal account,
         ask an administrator to enable the right permissions for your role.
       </>
     ),
@@ -496,7 +486,7 @@ export default function JobAids() {
 
       <p className="text-xs text-gray-400">
         Keepa-related Menu items and Label Station require the right account access; most other Tools are available to
-        signed-in non-warehouse users. Warehouse-only accounts see Label Station, FNSKU Pack Station, Freight Class, and
+        signed-in non-warehouse users. Warehouse-only accounts see Label Station, Freight Class, and
         General only.
       </p>
     </div>

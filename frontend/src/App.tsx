@@ -66,7 +66,6 @@ const LtlLabelFormatChecker = lazy(() => import('./components/tools/LtlLabelForm
 const NsTool = lazy(() => import('./components/tools/NsTool'))
 const BuyBox = lazy(() => import('./components/tools/BuyBox'))
 const MasterSheetTrimmer = lazy(() => import('./components/tools/MasterSheetTrimmer'))
-const FnskuBoxPivot = lazy(() => import('./components/tools/FnskuBoxPivot'))
 const FbaBoxContents = lazy(() => import('./components/tools/FbaBoxContents'))
 const StampCartonNumbers = lazy(() => import('./components/tools/StampCartonNumbers'))
 const FbaShipmentLibrary = lazy(() => import('./components/tools/FbaShipmentLibrary'))
@@ -519,8 +518,8 @@ function AppRoutes() {
           <Route path="keepa-import-export" element={<Navigate to="/dashboard" replace />} />
           <Route path="tracking-scanner" element={<TrackingScanner />} />
           <Route path="fnsku-labels" element={<Navigate to="/dashboard" replace />} />
-          <Route path="fnsku-pack-station" element={<FnskuBoxPivot />} />
-          <Route path="fnsku-box-pivot" element={<Navigate to="/fnsku-pack-station" replace />} />
+          <Route path="fnsku-pack-station" element={<Navigate to="/dashboard" replace />} />
+          <Route path="fnsku-box-pivot" element={<Navigate to="/dashboard" replace />} />
           <Route
             path="fba-box-contents"
             element={

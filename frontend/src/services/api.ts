@@ -2117,15 +2117,6 @@ export const manifestGeneratorApi = {
   },
 }
 
-export type FnskuBoxPivotResult = {
-  blob: Blob
-  filename: string
-  rowCount: number
-  skuCount: number
-  unmatchedCount: number
-  unmatchedFnskus: string
-}
-
 async function readBlobError(err: unknown): Promise<never> {
   const ax = err as {
     response?: { data?: Blob | { detail?: string }; status?: number }
@@ -2148,59 +2139,6 @@ async function readBlobError(err: unknown): Promise<never> {
     }
   }
   throw err
-}
-
-export const fnskuBoxPivotApi = {
-  generate: async (file: File): Promise<FnskuBoxPivotResult> => {
-    const form = new FormData()
-    form.append('file', file)
-    try {
-      const response = await api.post<Blob>('/api/v1/fnsku-pack-station/generate', form, {
-        responseType: 'blob',
-        timeout: 120_000,
-      })
-      const headers = response.headers || {}
-      const filenameHeader = headers['x-box-pivot-filename']
-      const disposition = headers['content-disposition'] as string | undefined
-      let filename =
-        (typeof filenameHeader === 'string' && filenameHeader.trim()) || file.name || 'Output.xlsx'
-      if ((!filenameHeader || !String(filenameHeader).trim()) && disposition) {
-        const match = /filename="?([^";]+)"?/i.exec(disposition)
-        if (match?.[1]) filename = match[1]
-      }
-      return {
-        blob: response.data,
-        filename,
-        rowCount: Number(headers['x-box-pivot-row-count'] || 0),
-        skuCount: Number(headers['x-box-pivot-sku-count'] || 0),
-        unmatchedCount: Number(headers['x-box-pivot-unmatched-count'] || 0),
-        unmatchedFnskus: String(headers['x-box-pivot-unmatched-fnskus'] || ''),
-      }
-    } catch (err: unknown) {
-      return readBlobError(err)
-    }
-  },
-  downloadTemplate: async (): Promise<{ blob: Blob; filename: string }> => {
-    try {
-      const response = await api.get<Blob>('/api/v1/fnsku-pack-station/template', {
-        responseType: 'blob',
-        timeout: 30_000,
-      })
-      const headers = response.headers || {}
-      const filenameHeader = headers['x-box-pivot-filename']
-      const disposition = headers['content-disposition'] as string | undefined
-      let filename =
-        (typeof filenameHeader === 'string' && filenameHeader.trim()) ||
-        'FNSKU Pack Station Template.xlsx'
-      if ((!filenameHeader || !String(filenameHeader).trim()) && disposition) {
-        const match = /filename="?([^";]+)"?/i.exec(disposition)
-        if (match?.[1]) filename = match[1]
-      }
-      return { blob: response.data, filename }
-    } catch (err: unknown) {
-      return readBlobError(err)
-    }
-  },
 }
 
 export type FbaBoxContentsResult = {

@@ -28,7 +28,14 @@ function isToolBookmark(link: QuickAccessLink): boolean {
 }
 
 function isToolboxEntry(link: QuickAccessLink): boolean {
-  if (link.url === '/fnsku-labels' || link.url === '/dnk-all-inventory') return false
+  if (
+    link.url === '/fnsku-labels' ||
+    link.url === '/dnk-all-inventory' ||
+    link.url === '/fnsku-pack-station' ||
+    link.url === '/fnsku-box-pivot'
+  ) {
+    return false
+  }
   return isToolBookmark(link) || isToolboxDivider(link)
 }
 

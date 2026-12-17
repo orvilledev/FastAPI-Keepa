@@ -23,7 +23,6 @@ export const WAREHOUSE_ALLOWED_PATHS = new Set([
   WAREHOUSE_HOME_PATH,
   '/label-station-2',
   '/label-center',
-  '/fnsku-pack-station',
   '/my-space',
   '/about',
   '/faq',

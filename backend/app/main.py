@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from slowapi.errors import RateLimitExceeded
 from app.config import settings
 from app.database import init_db
-from app.api import auth, jobs, batches, reports, upcs, scheduler, tools, quick_access, dashboard, map, notifications, sellers, email_recipients, cli_chat, public, feedback, tracking_scanner, warehouse_products, label_station2_products, keepa_import_export, analytics, presence, manifest_generator, freight_class_calculator, audit, catalog_upc_dims, catalog_ship_to, catalog_old_skus, master_sheet, notes, shipments, fnsku_box_pivot, fba_box_contents, fba_shipment_library, product_catalog_formatter, label_format_checker, ltl_label_format_checker, dimensioner, messenger, buy_box, bin_counter, purchase_price_catalog
+from app.api import auth, jobs, batches, reports, upcs, scheduler, tools, quick_access, dashboard, map, notifications, sellers, email_recipients, cli_chat, public, feedback, tracking_scanner, warehouse_products, label_station2_products, keepa_import_export, analytics, presence, manifest_generator, freight_class_calculator, audit, catalog_upc_dims, catalog_ship_to, catalog_old_skus, master_sheet, notes, shipments, fba_box_contents, fba_shipment_library, product_catalog_formatter, label_format_checker, ltl_label_format_checker, dimensioner, messenger, buy_box, bin_counter, purchase_price_catalog
 from app.scheduler import (
     setup_scheduler,
     setup_completed_jobs_retention_cleanup,
@@ -133,11 +133,6 @@ app.add_middleware(
         "X-Shipment-Ship-To-Code",
         "X-Shipment-Upload-Count",
         "X-Shipment-Text-Filename",
-        "X-Box-Pivot-Filename",
-        "X-Box-Pivot-Row-Count",
-        "X-Box-Pivot-Sku-Count",
-        "X-Box-Pivot-Unmatched-Count",
-        "X-Box-Pivot-Unmatched-Fnskus",
         "X-Fba-Filename",
         "X-Fba-Row-Count",
         "X-Fba-Box-Count",
@@ -438,7 +433,6 @@ app.include_router(
     tags=["ltl-label-format-checker"],
     dependencies=[Depends(require_app_access), Depends(get_ltl_label_format_checker_user)],
 )
-app.include_router(fnsku_box_pivot.router, prefix=settings.api_v1_str, tags=["fnsku-pack-station"], dependencies=[Depends(require_app_access)])
 app.include_router(fba_box_contents.router, prefix=settings.api_v1_str, tags=["fba-box-contents"], dependencies=[Depends(require_app_access)])
 app.include_router(fba_shipment_library.router, prefix=settings.api_v1_str, tags=["fba-shipment-library"], dependencies=[Depends(require_app_access)])
 app.include_router(bin_counter.router, prefix=settings.api_v1_str, tags=["bin-counter"], dependencies=[Depends(require_app_access)])
