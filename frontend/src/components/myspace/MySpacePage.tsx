@@ -1,38 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { mySpaceNotesApi, quickAccessApi, getApiBaseUrl } from '../../services/api'
 import type { MySpaceNote, QuickAccessLink } from '../../types'
 import { getApiErrorDetail } from '../../utils/apiErrorMessage'
-import { isLabelCenterAvailable } from '../../lib/privatePath'
-import { canAccessShipmentManager } from '../../lib/shipmentManagerAccess'
-import { canAccessDimensioner } from '../../lib/dimensionerAccess'
-import { canAccessNsTool } from '../../lib/nsToolAccess'
-import { canAccessBuyBox } from '../../lib/buyBoxAccess'
-import { canAccessMasterSheetTrimmer } from '../../lib/masterSheetTrimmerAccess'
-import { canAccessLabelFormatChecker } from '../../lib/labelFormatCheckerAccess'
-import { canAccessLtlLabelFormatChecker } from '../../lib/ltlLabelFormatCheckerAccess'
-import { canAccessStampCartonNumbers } from '../../lib/stampCartonNumbersAccess'
-import { canAccessTeamChat } from '../../lib/teamChatAccess'
-import { canAccessBinCounter } from '../../lib/binCounterAccess'
-import { canAccessPurchasePriceCatalog } from '../../lib/purchasePriceCatalogAccess'
-import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
-import { useUser } from '../../contexts/UserContext'
-import { useToolBookmarks } from '../../contexts/ToolBookmarksContext'
 import CustomLinksPanel from './CustomLinksPanel'
 import NoteContent from './NoteContent'
 import {
-  BOOKMARKABLE_TOOLS,
   CUSTOM_LINK_ICON,
   TOOL_BOOKMARK_ICON,
   isAppToolUrl,
   isToolboxDivider,
-  type BookmarkableTool,
 } from './toolCatalog'
 
-type TabId = 'bookmarks' | 'links' | 'notes'
+type TabId = 'links' | 'notes'
 
 const TABS: { id: TabId; label: string; hint: string }[] = [
-  { id: 'bookmarks', label: 'Tool bookmarks', hint: 'Search for a tool, then pin it' },
   { id: 'links', label: 'Custom links', hint: 'Group links into a category and share it with registered accounts' },
   { id: 'notes', label: 'Notes', hint: 'Write notes with clickable links' },
 ]
@@ -44,27 +25,6 @@ function formatWhen(iso: string | null | undefined): string {
   } catch {
     return iso
   }
-}
-
-const TILES = [
-  'bg-lime-300 text-[#1c3308]',
-  'bg-sky-300 text-[#082033]',
-  'bg-amber-300 text-[#3d2a08]',
-  'bg-fuchsia-300 text-[#3a1030]',
-  'bg-teal-300 text-[#08332c]',
-  'bg-orange-300 text-[#3d1a08]',
-  'bg-indigo-300 text-[#15103a]',
-  'bg-rose-300 text-[#3a1018]',
-]
-
-function toolMark(label: string): { initials: string; tile: string } {
-  const words = label.trim().split(/\s+/).filter(Boolean)
-  const initials = (
-    words.length <= 1 ? (words[0] || '?').slice(0, 2) : words.slice(0, 2).map((word) => word[0]).join('')
-  ).toUpperCase()
-  let hash = 0
-  for (const char of label) hash = (hash + char.charCodeAt(0)) % TILES.length
-  return { initials, tile: TILES[hash] }
 }
 
 const fieldClass =
@@ -82,47 +42,7 @@ function loadErrorMessage(err: unknown, kind: string): string {
 }
 
 export default function MySpacePage() {
-  const { userInfo, authUser, isSuperadmin, isWarehouseOnly } = useUser()
-  const accountEmail = userInfo?.email || authUser?.email
-  const labelCenterAvailable = isLabelCenterAvailable(accountEmail)
-  const shipmentManagerAvailable = canAccessShipmentManager(accountEmail)
-  const dimensionerAvailable = canAccessDimensioner(accountEmail, isSuperadmin)
-  const nsToolAvailable = canAccessNsTool(accountEmail, isSuperadmin)
-  const buyBoxAvailable = canAccessBuyBox(accountEmail, isSuperadmin)
-  const masterSheetTrimmerAvailable = canAccessMasterSheetTrimmer(accountEmail, isSuperadmin)
-  const labelFormatCheckerAvailable = canAccessLabelFormatChecker(accountEmail)
-  const ltlLabelFormatCheckerAvailable = canAccessLtlLabelFormatChecker(
-    accountEmail,
-    isSuperadmin,
-  )
-  const stampCartonNumbersAvailable = canAccessStampCartonNumbers(
-    accountEmail,
-    isSuperadmin,
-  )
-  const teamChatAvailable = canAccessTeamChat(accountEmail, isSuperadmin)
-  const sessionAuditAvailable = canAccessSessionAudit(accountEmail, isSuperadmin)
-  const binCounterAvailable = canAccessBinCounter(accountEmail, isSuperadmin)
-  const purchasePriceCatalogAvailable = canAccessPurchasePriceCatalog(
-    accountEmail,
-    isSuperadmin,
-  )
-  const {
-    bookmarks: toolBookmarks,
-    bookmarkedPaths,
-    busyPath,
-    toggleBookmark,
-    refreshBookmarks,
-  } = useToolBookmarks()
-  // Station accounts (Hello / Pack / Warehouse / Label) cannot use My Toolbox bookmarks.
-  const availableTabs = useMemo(
-    () => (isWarehouseOnly ? TABS.filter((item) => item.id !== 'bookmarks') : TABS),
-    [isWarehouseOnly],
-  )
-  const [tab, setTab] = useState<TabId>(() => (isWarehouseOnly ? 'links' : 'bookmarks'))
-
-  useEffect(() => {
-    if (isWarehouseOnly && tab === 'bookmarks') setTab('links')
-  }, [isWarehouseOnly, tab])
+  const [tab, setTab] = useState<TabId>('links')
   const [links, setLinks] = useState<QuickAccessLink[]>([])
   const [groupedLinkCount, setGroupedLinkCount] = useState(0)
   const [notes, setNotes] = useState<MySpaceNote[]>([])
@@ -137,7 +57,6 @@ export default function MySpacePage() {
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null)
   const [noteFormError, setNoteFormError] = useState('')
   const [showNoteEditor, setShowNoteEditor] = useState(false)
-  const [toolFilter, setToolFilter] = useState('')
   const contentRef = useRef<HTMLTextAreaElement>(null)
 
   const customLinks = useMemo(
@@ -150,57 +69,6 @@ export default function MySpacePage() {
       ),
     [links],
   )
-
-  const toolSearchQuery = toolFilter.trim().toLowerCase()
-  const filteredTools = useMemo(() => {
-    if (!toolSearchQuery) return []
-    return BOOKMARKABLE_TOOLS.filter(
-      (t) =>
-        (t.path !== '/label-center' || labelCenterAvailable) &&
-        (t.path !== '/shipment-manager' || shipmentManagerAvailable) &&
-        (t.path !== '/dimensioner' || dimensionerAvailable) &&
-        (t.path !== '/ns-tool' || nsToolAvailable) &&
-        (t.path !== '/buy-box' || buyBoxAvailable) &&
-        (t.path !== '/master-sheet-trimmer' || masterSheetTrimmerAvailable) &&
-        (t.path !== '/label-format-checker' || labelFormatCheckerAvailable) &&
-        (t.path !== '/ltl-label-format-checker' || ltlLabelFormatCheckerAvailable) &&
-        (t.path !== '/stamp-carton-numbers' || stampCartonNumbersAvailable) &&
-        (t.path !== '/chat' || teamChatAvailable) &&
-        (t.path !== '/bin-counter' || binCounterAvailable) &&
-        (t.path !== '/catalog/purchase-price' || purchasePriceCatalogAvailable) &&
-        (t.path !== '/admin/users' || isSuperadmin) &&
-        (t.path !== '/admin/live-sessions' || sessionAuditAvailable) &&
-        (t.path !== '/admin/audit-log' || sessionAuditAvailable) &&
-        (t.label.toLowerCase().includes(toolSearchQuery) ||
-          t.path.toLowerCase().includes(toolSearchQuery)),
-    )
-  }, [
-    toolSearchQuery,
-    labelCenterAvailable,
-    shipmentManagerAvailable,
-    dimensionerAvailable,
-    nsToolAvailable,
-    buyBoxAvailable,
-    masterSheetTrimmerAvailable,
-    labelFormatCheckerAvailable,
-    ltlLabelFormatCheckerAvailable,
-    stampCartonNumbersAvailable,
-    teamChatAvailable,
-    binCounterAvailable,
-    purchasePriceCatalogAvailable,
-    sessionAuditAvailable,
-    isSuperadmin,
-  ])
-
-  const toolsByGroup = useMemo(() => {
-    const map = new Map<string, BookmarkableTool[]>()
-    for (const tool of filteredTools) {
-      const list = map.get(tool.group) || []
-      list.push(tool)
-      map.set(tool.group, list)
-    }
-    return map
-  }, [filteredTools])
 
   const selectedNote = useMemo(
     () => notes.find((n) => n.id === selectedNoteId) || null,
@@ -217,12 +85,6 @@ export default function MySpacePage() {
     } catch (linkErr) {
       setLinks([])
       errors.push(loadErrorMessage(linkErr, 'custom links'))
-    }
-
-    try {
-      await refreshBookmarks()
-    } catch (bookmarkErr) {
-      errors.push(loadErrorMessage(bookmarkErr, 'bookmarks'))
     }
 
     try {
@@ -243,23 +105,11 @@ export default function MySpacePage() {
 
     if (errors.length) setError(errors.join(' '))
     setLoading(false)
-  }, [refreshBookmarks])
+  }, [])
 
   useEffect(() => {
     void loadAll()
   }, [loadAll])
-
-  const toggleToolBookmark = async (tool: BookmarkableTool) => {
-    setBusyKey(`tool:${tool.path}`)
-    setError('')
-    try {
-      await toggleBookmark({ path: tool.path, label: tool.label })
-    } catch (err) {
-      setError(getApiErrorDetail(err) || 'Could not update bookmark.')
-    } finally {
-      setBusyKey(null)
-    }
-  }
 
   const resetNoteEditor = () => {
     setNoteTitle('')
@@ -365,7 +215,6 @@ export default function MySpacePage() {
   }
 
   const tabCounts: Record<TabId, number> = {
-    bookmarks: toolBookmarks.length,
     links: customLinks.length + groupedLinkCount,
     notes: notes.length,
   }
@@ -385,9 +234,7 @@ export default function MySpacePage() {
             <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#c6e58a]">Personal</p>
             <h1 className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">My Space</h1>
             <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/70">
-              {isWarehouseOnly
-                ? 'Save custom links and keep notes — all private to you.'
-                : 'Bookmark tools, save custom links, and keep notes — all private to you.'}
+              Save custom links and keep notes — all private to you.
             </p>
           </div>
         </div>
@@ -413,7 +260,7 @@ export default function MySpacePage() {
       )}
 
       <div className="mb-6 flex flex-wrap gap-2">
-        {availableTabs.map((item) => {
+        {TABS.map((item) => {
           const active = tab === item.id
           return (
             <button
@@ -442,143 +289,8 @@ export default function MySpacePage() {
       </div>
 
       <p className="mb-5 text-sm text-gray-500 dark:text-content-muted">
-        {availableTabs.find((t) => t.id === tab)?.hint}
+        {TABS.find((t) => t.id === tab)?.hint}
       </p>
-
-      {tab === 'bookmarks' && !isWarehouseOnly && (
-        <section className="space-y-8">
-          {toolBookmarks.length > 0 && (
-            <div>
-              <h2 className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-gray-400">
-                Pinned
-              </h2>
-              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {toolBookmarks.map((link) => {
-                  const mark = toolMark(link.title)
-                  return (
-                    <li
-                      key={link.id}
-                      className="group relative overflow-hidden rounded-2xl bg-white p-4 shadow-sm ring-1 ring-gray-200/80 transition hover:-translate-y-0.5 hover:shadow-md hover:ring-[#81B81D]/60 dark:bg-surface dark:ring-border"
-                    >
-                      <div className="pointer-events-none absolute -right-6 -top-8 h-20 w-20 rounded-full bg-[#81B81D]/15 blur-2xl" />
-                      <div className="relative flex items-start gap-3">
-                        <span
-                          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold ${mark.tile}`}
-                        >
-                          {mark.initials}
-                        </span>
-                        <div className="min-w-0 pr-12">
-                          <Link
-                            to={link.url}
-                            className="block truncate text-sm font-semibold text-[#404040] hover:text-[#5a8a12] dark:text-slate-100"
-                          >
-                            {link.title}
-                          </Link>
-                          <p className="mt-0.5 truncate font-mono text-[11px] text-gray-400">{link.url}</p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={busyKey === `tool:${link.url}` || busyPath === link.url}
-                        onClick={() => {
-                          void toggleToolBookmark({
-                            path: link.url,
-                            label: link.title,
-                            group: 'Tools',
-                          })
-                        }}
-                        className="absolute right-3 top-3 rounded-full bg-gray-100 px-2 py-1 text-[11px] font-medium text-gray-500 transition hover:bg-red-50 hover:text-red-600 dark:bg-surface-muted"
-                      >
-                        Unpin
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
-          )}
-
-          <div className="rounded-3xl bg-white/80 p-4 shadow-sm ring-1 ring-gray-200/80 dark:bg-surface/60 dark:ring-border sm:p-5">
-            <label className="relative block">
-              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400">
-                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" />
-                </svg>
-              </span>
-              <input
-                type="search"
-                value={toolFilter}
-                onChange={(e) => setToolFilter(e.target.value)}
-                placeholder="Search tools to pin…"
-                className="w-full rounded-2xl border border-gray-200 bg-gray-50 py-3 pl-10 pr-4 text-sm text-gray-800 outline-none ring-[#81B81D]/30 placeholder:text-gray-400 focus:bg-white focus:ring-2 dark:border-border dark:bg-surface-muted dark:text-slate-200 dark:focus:bg-surface"
-              />
-            </label>
-
-            {!toolSearchQuery ? (
-              <div className="mt-4 rounded-2xl border border-dashed border-[#81B81D]/40 bg-[#81B81D]/5 px-4 py-6 text-center">
-                <p className="text-sm font-medium text-[#404040] dark:text-slate-100">
-                  {toolBookmarks.length === 0
-                    ? 'Nothing pinned yet.'
-                    : 'Your pins are ready above.'}
-                </p>
-                <p className="mt-1 text-sm text-gray-500">
-                  Search for a tool and pin it so it lives here.
-                </p>
-              </div>
-            ) : filteredTools.length === 0 ? (
-              <p className="mt-5 text-sm text-gray-400">No tools match that search.</p>
-            ) : (
-              <div className="mt-5 space-y-5">
-                {[...toolsByGroup.entries()].map(([group, tools]) => (
-                  <div key={group}>
-                    <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-gray-400">
-                      {group}
-                    </h3>
-                    <ul className="grid gap-2 sm:grid-cols-2">
-                      {tools.map((tool) => {
-                        const pinned = bookmarkedPaths.has(tool.path)
-                        const mark = toolMark(tool.label)
-                        return (
-                          <li key={tool.path}>
-                            <button
-                              type="button"
-                              disabled={busyKey === `tool:${tool.path}` || busyPath === tool.path}
-                              onClick={() => void toggleToolBookmark(tool)}
-                              className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm transition ${
-                                pinned
-                                  ? 'bg-[#81B81D]/15 ring-1 ring-[#81B81D]/40'
-                                  : 'bg-gray-50 ring-1 ring-transparent hover:bg-white hover:ring-gray-200 dark:bg-surface-muted dark:hover:bg-surface-hover'
-                              }`}
-                            >
-                              <span
-                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold ${mark.tile}`}
-                              >
-                                {mark.initials}
-                              </span>
-                              <span className="min-w-0 flex-1 truncate font-medium text-[#404040] dark:text-slate-100">
-                                {tool.label}
-                              </span>
-                              <span
-                                className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                                  pinned
-                                    ? 'bg-[#81B81D] text-[#1c3308]'
-                                    : 'bg-white text-gray-500 ring-1 ring-gray-200 dark:bg-surface dark:ring-border'
-                                }`}
-                              >
-                                {pinned ? 'Pinned' : 'Pin'}
-                              </span>
-                            </button>
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-      )}
 
       {tab === 'links' && (
         <CustomLinksPanel
