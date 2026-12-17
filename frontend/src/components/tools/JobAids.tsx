@@ -198,7 +198,7 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
     a: (
       <>
         Tools includes <strong>Micro Tools</strong>, <strong>Tracking Extractor</strong>,{' '}
-        <strong>FNSKU Pack Station</strong>, <strong>Manifest Generator</strong>, <strong>DNK AllInventory</strong>, and{' '}
+        <strong>FNSKU Pack Station</strong>, <strong>Manifest Generator</strong>, and{' '}
         <strong>Label Station</strong>, plus <strong>SPD Label Format Checker</strong> and{' '}
         <strong>LTL Label Format Checker</strong> for every signed-in user except hello@warehouserepublic.com.{' '}
         <strong>BC Tools</strong> holds <strong>FBA Box Contents</strong>,{' '}
@@ -280,15 +280,6 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
         one PRODUCTS workbook: UPC, SKU, fnsku, STYLE NAME, and Condition. The shipment-plan UPC label is removed. A WR
         SKU Update sets Condition to New and leaves dimensions out. A UPC that appears more than once is kept only from
         the first row. Available to all signed-in non-warehouse users under Tools.
-      </>
-    ),
-  },
-  {
-    q: 'What is DNK AllInventory?',
-    a: (
-      <>
-        DNK AllInventory turns a PMSH01 available-inventory export into a workbook with one worksheet per PONumber.
-        Quantities and UPCs are stored as numbers, not text. Available to all signed-in non-warehouse users under Tools.
       </>
     ),
   },

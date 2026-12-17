@@ -28,7 +28,7 @@ function isToolBookmark(link: QuickAccessLink): boolean {
 }
 
 function isToolboxEntry(link: QuickAccessLink): boolean {
-  if (link.url === '/fnsku-labels') return false
+  if (link.url === '/fnsku-labels' || link.url === '/dnk-all-inventory') return false
   return isToolBookmark(link) || isToolboxDivider(link)
 }
 

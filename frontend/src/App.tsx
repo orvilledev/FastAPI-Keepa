@@ -70,7 +70,6 @@ const FnskuBoxPivot = lazy(() => import('./components/tools/FnskuBoxPivot'))
 const FbaBoxContents = lazy(() => import('./components/tools/FbaBoxContents'))
 const StampCartonNumbers = lazy(() => import('./components/tools/StampCartonNumbers'))
 const FbaShipmentLibrary = lazy(() => import('./components/tools/FbaShipmentLibrary'))
-const DnkAllInventory = lazy(() => import('./components/tools/DnkAllInventory'))
 const BinCounter = lazy(() => import('./components/tools/BinCounter'))
 const ShipmentManager = lazy(() => import('./components/tools/ShipmentManager'))
 const RegisterShipmentPage = lazy(() => import('./components/tools/RegisterShipmentPage'))
@@ -588,7 +587,7 @@ function AppRoutes() {
               </ProtectedRoute>
             }
           />
-          <Route path="dnk-all-inventory" element={<DnkAllInventory />} />
+          <Route path="dnk-all-inventory" element={<Navigate to="/dashboard" replace />} />
           <Route
             path="bin-counter"
             element={

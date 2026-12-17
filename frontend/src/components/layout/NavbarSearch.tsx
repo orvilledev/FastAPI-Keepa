@@ -159,7 +159,6 @@ function buildSearchItems(
     { label: 'Tracking Extractor', path: '/tracking-scanner', section: 'Warehouse Tools' },
     { label: 'FNSKU Pack Station', path: '/fnsku-pack-station', section: 'Warehouse Tools' },
     { label: 'Manifest Generator', path: '/manifest-generator', section: 'Warehouse Tools' },
-    { label: 'DNK AllInventory', path: '/dnk-all-inventory', section: 'Warehouse Tools' },
   )
   if (showBinCounter) {
     items.push({ label: 'Bin Counter', path: '/bin-counter', section: 'Warehouse Tools' })

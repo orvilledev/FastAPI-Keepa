@@ -212,11 +212,6 @@ const Icons = {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 15l3 3 4-4" />
     </svg>
   ),
-  dnkAllInventory: (
-    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 10h16M4 14h10M4 18h10M15 14l5 5m0-5v5h-5" />
-    </svg>
-  ),
   binCounter: (
     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7h16M4 12h10M4 17h7M15 14l2 2 4-4" />
@@ -422,7 +417,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
       '/tracking-scanner': Icons.trackingExtractor,
       '/fnsku-pack-station': Icons.fnskuBoxPivot,
       '/manifest-generator': Icons.manifestGenerator,
-      '/dnk-all-inventory': Icons.dnkAllInventory,
       '/bin-counter': Icons.binCounter,
       '/label-center': Icons.labelCenter,
       '/label-station': Icons.scanner,
@@ -1169,12 +1163,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
             label="Manifest Generator"
             icon={Icons.manifestGenerator}
             id="manifest-generator"
-          />
-          <ToolLink
-            to="/dnk-all-inventory"
-            label="DNK AllInventory"
-            icon={Icons.dnkAllInventory}
-            id="dnk-all-inventory"
           />
           {canUseBinCounter && (
             <ToolLink
