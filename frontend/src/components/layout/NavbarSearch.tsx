@@ -14,6 +14,7 @@ import { canAccessFbaOrderChecker } from '../../lib/fbaOrderCheckerAccess'
 import { canAccessFreightClassCalculator } from '../../lib/freightClassAccess'
 import { canAccessDimensioner } from '../../lib/dimensionerAccess'
 import { canAccessNsTool } from '../../lib/nsToolAccess'
+import { canAccessUggPivot } from '../../lib/uggPivotAccess'
 import { canAccessBuyBox } from '../../lib/buyBoxAccess'
 import { canAccessMasterSheetTrimmer } from '../../lib/masterSheetTrimmerAccess'
 import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
@@ -41,6 +42,7 @@ function buildSearchItems(
   showFbaOrderChecker: boolean,
   showLabelCenter: boolean,
   showNsTool: boolean,
+  showUggPivot: boolean,
   showBuyBox: boolean,
   showMasterSheetTrimmer: boolean,
   showSessionAudit: boolean,
@@ -212,6 +214,9 @@ function buildSearchItems(
   if (showNsTool) {
     items.push({ label: 'NS Tool', path: '/ns-tool', section: 'BC Tools' })
   }
+  if (showUggPivot) {
+    items.push({ label: 'UGG Pivot', path: '/ugg-pivot', section: 'BC Tools' })
+  }
   if (showBuyBox) {
     items.push({ label: 'Buy Box', path: '/buy-box', section: 'BC Tools' })
   }
@@ -279,6 +284,7 @@ export default function NavbarSearch() {
   const accountEmail = userInfo?.email || authUser?.email
   const showLabelCenter = isLabelCenterAvailable(accountEmail)
   const showNsTool = canAccessNsTool(accountEmail, isSuperadmin)
+  const showUggPivot = canAccessUggPivot(accountEmail, isSuperadmin)
   const showBuyBox = canAccessBuyBox(accountEmail, isSuperadmin)
   const showMasterSheetTrimmer = canAccessMasterSheetTrimmer(accountEmail, isSuperadmin)
   const showSessionAudit = canAccessSessionAudit(accountEmail, isSuperadmin)
@@ -313,6 +319,7 @@ export default function NavbarSearch() {
         showFbaOrderChecker,
         showLabelCenter,
         showNsTool,
+        showUggPivot,
         showBuyBox,
         showMasterSheetTrimmer,
         showSessionAudit,
@@ -322,7 +329,7 @@ export default function NavbarSearch() {
         showBinCounter,
         showPurchasePriceCatalog,
       ),
-    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showLabelCenter, showNsTool, showBuyBox, showMasterSheetTrimmer, showSessionAudit, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers, showBinCounter, showPurchasePriceCatalog],
+    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showLabelCenter, showNsTool, showUggPivot, showBuyBox, showMasterSheetTrimmer, showSessionAudit, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers, showBinCounter, showPurchasePriceCatalog],
   )
 
   const results = useMemo(() => {

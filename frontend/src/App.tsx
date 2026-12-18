@@ -64,6 +64,7 @@ const ProductCatalogFormatter = lazy(() => import('./components/tools/ProductCat
 const LabelFormatChecker = lazy(() => import('./components/tools/LabelFormatChecker'))
 const LtlLabelFormatChecker = lazy(() => import('./components/tools/LtlLabelFormatChecker'))
 const NsTool = lazy(() => import('./components/tools/NsTool'))
+const UggPivot = lazy(() => import('./components/tools/UggPivot'))
 const BuyBox = lazy(() => import('./components/tools/BuyBox'))
 const MasterSheetTrimmer = lazy(() => import('./components/tools/MasterSheetTrimmer'))
 const FbaBoxContents = lazy(() => import('./components/tools/FbaBoxContents'))
@@ -567,6 +568,14 @@ function AppRoutes() {
             element={
               <ProtectedRoute requireNsToolAccess={true}>
                 <NsTool />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="ugg-pivot"
+            element={
+              <ProtectedRoute requireUggPivotAccess={true}>
+                <UggPivot />
               </ProtectedRoute>
             }
           />

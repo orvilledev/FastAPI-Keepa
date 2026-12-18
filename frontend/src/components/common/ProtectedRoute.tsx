@@ -8,6 +8,7 @@ import { canAccessFbaOrderChecker } from '../../lib/fbaOrderCheckerAccess'
 import { canAccessFreightClassCalculator } from '../../lib/freightClassAccess'
 import { canAccessDimensioner } from '../../lib/dimensionerAccess'
 import { canAccessNsTool } from '../../lib/nsToolAccess'
+import { canAccessUggPivot } from '../../lib/uggPivotAccess'
 import { canAccessBuyBox } from '../../lib/buyBoxAccess'
 import { canAccessMasterSheetTrimmer } from '../../lib/masterSheetTrimmerAccess'
 import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
@@ -30,6 +31,7 @@ interface ProtectedRouteProps {
   requireDimensionerAccess?: boolean
   requireFbaOrderCheckerAccess?: boolean
   requireNsToolAccess?: boolean
+  requireUggPivotAccess?: boolean
   requireBuyBoxAccess?: boolean
   requireMasterSheetTrimmerAccess?: boolean
   requireSessionAuditAccess?: boolean
@@ -53,6 +55,7 @@ export default function ProtectedRoute({
   requireDimensionerAccess = false,
   requireFbaOrderCheckerAccess = false,
   requireNsToolAccess = false,
+  requireUggPivotAccess = false,
   requireBuyBoxAccess = false,
   requireMasterSheetTrimmerAccess = false,
   requireSessionAuditAccess = false,
@@ -144,6 +147,13 @@ export default function ProtectedRoute({
   if (requireNsToolAccess) {
     const email = userInfo.email || authUser?.email || null
     if (!canAccessNsTool(email, isSuperadmin)) {
+      return <Navigate to={isWarehouseOnly ? '/label-station' : '/dashboard'} replace />
+    }
+  }
+
+  if (requireUggPivotAccess) {
+    const email = userInfo.email || authUser?.email || null
+    if (!canAccessUggPivot(email, isSuperadmin)) {
       return <Navigate to={isWarehouseOnly ? '/label-station' : '/dashboard'} replace />
     }
   }
