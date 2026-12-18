@@ -30,7 +30,6 @@ import { canAccessFreightClassCalculator } from '../../lib/freightClassAccess'
 import { canAccessDimensioner } from '../../lib/dimensionerAccess'
 import { canAccessNsTool } from '../../lib/nsToolAccess'
 import { canAccessUggPivot } from '../../lib/uggPivotAccess'
-import { canAccessBuyBox } from '../../lib/buyBoxAccess'
 import { canAccessMasterSheetTrimmer } from '../../lib/masterSheetTrimmerAccess'
 import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
 import { isLabelCenterAvailable } from '../../lib/privatePath'
@@ -200,12 +199,6 @@ const Icons = {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 10h16M4 14h10M4 18h7M15 14l2 2 4-4" />
     </svg>
   ),
-  buyBox: (
-    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7h18M3 12h12M3 17h8" />
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 15l3 3 4-5" />
-    </svg>
-  ),
   masterSheetTrimmer: (
     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7h16M4 12h16M4 17h10" />
@@ -314,7 +307,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
   const canViewSessionAudit = canAccessSessionAudit(accountEmail, isSuperadmin)
   const canUseNsTool = canAccessNsTool(accountEmail, isSuperadmin)
   const canUseUggPivot = canAccessUggPivot(accountEmail, isSuperadmin)
-  const canUseBuyBox = canAccessBuyBox(accountEmail, isSuperadmin)
   const canUseMasterSheetTrimmer = canAccessMasterSheetTrimmer(accountEmail, isSuperadmin)
   const canUseTeamChat = canAccessTeamChat(accountEmail, isSuperadmin)
   const chatUnread = useChatUnreadCount(Boolean(authUser) && canUseTeamChat)
@@ -431,7 +423,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
       '/product-catalog-formatter': Icons.productCatalog,
       '/ns-tool': Icons.nsTool,
       '/ugg-pivot': Icons.uggPivot,
-      '/buy-box': Icons.buyBox,
       '/master-sheet-trimmer': Icons.masterSheetTrimmer,
       '/shipment-manager': Icons.shipmentManager,
       '/about': Icons.info,
@@ -1223,7 +1214,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
           )}
         </div>
 
-        {(canUseBcTools || canUseShipmentManager || canUseNsTool || canUseUggPivot || canUseStampCartonNumbers || canUseBuyBox || canUseMasterSheetTrimmer) && (
+        {(canUseBcTools || canUseShipmentManager || canUseNsTool || canUseUggPivot || canUseStampCartonNumbers || canUseMasterSheetTrimmer) && (
           <>
             <div className="my-3 border-t border-gray-300/80" role="separator" aria-hidden="true" />
 
@@ -1259,9 +1250,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
               )}
               {canUseUggPivot && (
                 <ToolLink to="/ugg-pivot" label="UGG Pivot" icon={Icons.uggPivot} id="ugg-pivot" />
-              )}
-              {canUseBuyBox && (
-                <ToolLink to="/buy-box" label="Buy Box" icon={Icons.buyBox} id="buy-box" />
               )}
               {canUseMasterSheetTrimmer && (
                 <ToolLink

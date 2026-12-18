@@ -65,7 +65,6 @@ const LabelFormatChecker = lazy(() => import('./components/tools/LabelFormatChec
 const LtlLabelFormatChecker = lazy(() => import('./components/tools/LtlLabelFormatChecker'))
 const NsTool = lazy(() => import('./components/tools/NsTool'))
 const UggPivot = lazy(() => import('./components/tools/UggPivot'))
-const BuyBox = lazy(() => import('./components/tools/BuyBox'))
 const MasterSheetTrimmer = lazy(() => import('./components/tools/MasterSheetTrimmer'))
 const FbaBoxContents = lazy(() => import('./components/tools/FbaBoxContents'))
 const StampCartonNumbers = lazy(() => import('./components/tools/StampCartonNumbers'))
@@ -580,14 +579,6 @@ function AppRoutes() {
             }
           />
           <Route
-            path="buy-box"
-            element={
-              <ProtectedRoute requireBuyBoxAccess={true}>
-                <BuyBox />
-              </ProtectedRoute>
-            }
-          />
-          <Route
             path="master-sheet-trimmer"
             element={
               <ProtectedRoute requireMasterSheetTrimmerAccess={true}>
@@ -595,6 +586,7 @@ function AppRoutes() {
               </ProtectedRoute>
             }
           />
+          <Route path="buy-box" element={<Navigate to="/dashboard" replace />} />
           <Route path="dnk-all-inventory" element={<Navigate to="/dashboard" replace />} />
           <Route
             path="bin-counter"
