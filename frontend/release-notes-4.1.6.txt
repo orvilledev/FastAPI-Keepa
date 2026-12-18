@@ -1,0 +1,13 @@
+MSW Overwatch 4.1.6 — desktop and web release
+
+Patch release since 4.1.5. Installers and auto-update use GitHub Releases. The desktop app checks for updates on its own (startup, every 4 hours, and after sleep) and installs a downloaded update the next time you quit. You can still use **Check for Updates** / **Install now** to apply immediately.
+
+## What's new
+- FBA Order Checker: printed FNSKU scans also match Label Station catalog UPC or Merchant SKU
+- My Space: tool bookmarks removed — page is custom links and notes only
+- Removed the FNSKU Labels tool from the app
+- Removed the DNK AllInventory tool from the app
+- Removed the FNSKU Pack Station tool from the app
+
+## Upgrade from 4.1.5
+Windows desktop: open MSW Overwatch and wait a few seconds — it should find 4.1.6, download it, then prompt to install now or later. Web/PWA users get 4.1.6 on the next deploy/refresh.
