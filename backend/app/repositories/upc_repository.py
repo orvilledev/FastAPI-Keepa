@@ -281,6 +281,49 @@ class UPCRepository:
         if not result.data:
             raise HTTPException(status_code=404, detail="UPC not found")
         return True
+
+    def delete_upcs_by_list(self, upcs: List[str], category: str) -> Dict[str, object]:
+        """
+        Delete listed UPCs for one vendor category (chunked).
+
+        Returns deleted row count, requested unique count, and UPCs with no matching row.
+        """
+        cleaned: List[str] = []
+        seen: Set[str] = set()
+        for raw in upcs:
+            u = str(raw or "").strip()
+            if not u or u in seen:
+                continue
+            seen.add(u)
+            cleaned.append(u)
+
+        if not cleaned:
+            return {"deleted": 0, "upcs_requested": 0, "upcs_not_found": []}
+
+        deleted_upcs: Set[str] = set()
+        deleted = 0
+        batch_size = 500
+        for i in range(0, len(cleaned), batch_size):
+            chunk = cleaned[i : i + batch_size]
+            res = (
+                self.db.table(self.table)
+                .delete()
+                .eq("category", category)
+                .in_("upc", chunk)
+                .execute()
+            )
+            for row in res.data or []:
+                deleted += 1
+                code = row.get("upc")
+                if code:
+                    deleted_upcs.add(str(code))
+
+        not_found = [u for u in cleaned if u not in deleted_upcs]
+        return {
+            "deleted": deleted,
+            "upcs_requested": len(cleaned),
+            "upcs_not_found": not_found,
+        }
     
     def delete_all_upcs(self, category: Optional[str] = None) -> None:
         """Delete all UPCs, optionally filtered by category."""

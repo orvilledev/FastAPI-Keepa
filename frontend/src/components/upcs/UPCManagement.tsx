@@ -6,24 +6,6 @@ import { downloadBlob, parseMicroToolDownloadResponse } from '../../utils/downlo
 
 const VENDOR_CODE_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/
 
-async function runChunked<T>(
-  items: T[],
-  worker: (item: T) => Promise<unknown>,
-  chunkSize = 8
-): Promise<{ ok: number; failed: number }> {
-  let ok = 0
-  let failed = 0
-  for (let i = 0; i < items.length; i += chunkSize) {
-    const chunk = items.slice(i, i + chunkSize)
-    const results = await Promise.allSettled(chunk.map((item) => worker(item)))
-    for (const r of results) {
-      if (r.status === 'fulfilled') ok += 1
-      else failed += 1
-    }
-  }
-  return { ok, failed }
-}
-
 export default function UPCManagement() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [category, setCategory] = useState<string>('dnk')
@@ -270,12 +252,14 @@ export default function UPCManagement() {
     setBulkDeleting(true)
     setError('')
     try {
-      const { ok, failed } = await runChunked(deleteQueue, (upc) => upcsApi.deleteUPC(upc, category))
+      const result = await upcsApi.deleteUPCsByList(deleteQueue, category)
+      const deleted = result.deleted || 0
+      const missing = result.upcs_not_found?.length || 0
       setDeleteQueue([])
       setSuccess(
-        failed
-          ? `Deleted ${ok} UPC(s). ${failed} could not be deleted (missing or error).`
-          : `Deleted ${ok} UPC(s).`
+        missing
+          ? `Deleted ${deleted} UPC(s). ${missing} were not found for ${category.toUpperCase()}.`
+          : `Deleted ${deleted} UPC(s).`
       )
       await loadUPCCount()
       await loadUPCs()

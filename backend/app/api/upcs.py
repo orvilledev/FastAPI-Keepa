@@ -3,7 +3,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from typing import List, Optional
 from app.dependencies import get_current_user, get_keepa_access_user
-from app.models.upc import UPCResponse, UPCsCreateRequest
+from app.models.upc import (
+    UPCResponse,
+    UPCsCreateRequest,
+    UPCsDeleteByUPCsBody,
+    UPCsDeleteByUPCsResponse,
+)
 from app.database import get_supabase
 from app.repositories.upc_repository import UPCRepository
 from app.utils.catalog_update_notifications import notify_upc_catalog_updated
@@ -302,6 +307,41 @@ def get_upc_count(
     upc_repo = UPCRepository(db)
     count = upc_repo.get_upc_count(category=category, search=search)
     return {"count": count}
+
+
+@router.post("/upcs/delete-by-upcs", response_model=UPCsDeleteByUPCsResponse)
+@handle_api_errors("delete UPCs by list")
+def delete_upcs_by_list(
+    body: UPCsDeleteByUPCsBody,
+    current_user: dict = Depends(get_keepa_access_user),
+    db: Client = Depends(get_supabase),
+):
+    """
+    Delete listed UPCs for one vendor category in one request.
+
+    Emits a single Manage UPCs catalog notification for the whole batch
+    (instead of one notification per UPC).
+    """
+    if not body.upcs:
+        raise HTTPException(status_code=400, detail="No UPCs provided")
+    if len(body.upcs) > 10000:
+        raise HTTPException(status_code=400, detail="At most 10000 UPCs per request")
+
+    category = body.category
+    upc_repo = UPCRepository(db)
+    previous_count = upc_repo.get_upc_count(category=category)
+    result = upc_repo.delete_upcs_by_list(body.upcs, category=category)
+    deleted = int(result["deleted"] or 0)
+    if deleted > 0:
+        notify_upc_catalog_updated(
+            db,
+            current_user,
+            vendor=category,
+            previous_count=previous_count,
+            new_count=max(0, previous_count - deleted),
+            removed=deleted,
+        )
+    return UPCsDeleteByUPCsResponse(**result)
 
 
 @router.delete("/upcs/{upc}", response_model=dict)

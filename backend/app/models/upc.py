@@ -54,6 +54,29 @@ class UPCsCreateRequest(BaseModel):
     )
 
 
+class UPCsDeleteByUPCsBody(BaseModel):
+    """Bulk delete: remove listed UPCs for one vendor category."""
+    upcs: List[str] = Field(..., description="List of UPC codes to delete")
+    category: str = Field(..., description="Vendor category code (e.g. dnk, clk)")
+
+    @field_validator("category")
+    @classmethod
+    def validate_category_field(cls, v: str) -> str:
+        nv = normalize_vendor_code(v)
+        if not nv or not is_valid_vendor_code(nv):
+            raise ValueError(
+                "Invalid category code. Use 1–32 lowercase letters, digits, hyphens, or underscores; "
+                "must start with a letter or digit."
+            )
+        return nv
+
+
+class UPCsDeleteByUPCsResponse(BaseModel):
+    deleted: int
+    upcs_requested: int
+    upcs_not_found: List[str]
+
+
 class UPCResponse(BaseModel):
     """Model for UPC response."""
     id: UUID

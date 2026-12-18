@@ -169,6 +169,8 @@ _ROUTES: Tuple[_Route, ...] = (
 
     # --- Manage UPCs / MAP / sellers ------------------------------------------
     _r("POST", r"^/api/v1/upcs$", "upc.add", "data", "Added UPCs to Manage UPCs"),
+    _r("POST", r"^/api/v1/upcs/delete-by-upcs$",
+       "upc.delete_by_upcs", "data", "Deleted Manage UPCs by list"),
     _r("DELETE", r"^/api/v1/upcs/[^/]+$", "upc.delete", "data", "Deleted a UPC"),
     _r("DELETE", r"^/api/v1/upcs$", "upc.delete_all", "data", "Deleted all UPCs"),
     _r("POST", r"^/api/v1/map/check-duplicates$",

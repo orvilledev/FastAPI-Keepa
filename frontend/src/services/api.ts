@@ -815,6 +815,16 @@ export const upcsApi = {
     const response = await api.delete(`/api/v1/upcs/${upc}${categoryParam}`)
     return response.data
   },
+
+  /** Bulk-delete listed UPCs for one vendor (one catalog notification for the batch). */
+  deleteUPCsByList: async (upcs: string[], category: string) => {
+    const response = await api.post<{
+      deleted: number
+      upcs_requested: number
+      upcs_not_found: string[]
+    }>('/api/v1/upcs/delete-by-upcs', { upcs, category })
+    return response.data
+  },
   
   deleteAllUPCs: async (category?: string) => {
     const categoryParam = category ? `?category=${category}` : ''
