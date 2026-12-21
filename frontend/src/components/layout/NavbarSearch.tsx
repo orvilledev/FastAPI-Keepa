@@ -16,6 +16,7 @@ import { canAccessDimensioner } from '../../lib/dimensionerAccess'
 import { canAccessNsTool } from '../../lib/nsToolAccess'
 import { canAccessUggPivot } from '../../lib/uggPivotAccess'
 import { canAccessMasterSheetTrimmer } from '../../lib/masterSheetTrimmerAccess'
+import { canAccessExcelPerformanceAnalyzer } from '../../lib/excelPerformanceAnalyzerAccess'
 import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
 import { canAccessBinCounter } from '../../lib/binCounterAccess'
 import { canAccessPurchasePriceCatalog } from '../../lib/purchasePriceCatalogAccess'
@@ -43,6 +44,7 @@ function buildSearchItems(
   showNsTool: boolean,
   showUggPivot: boolean,
   showMasterSheetTrimmer: boolean,
+  showExcelPerformanceAnalyzer: boolean,
   showSessionAudit: boolean,
   showLabelFormatChecker: boolean,
   showLtlLabelFormatChecker: boolean,
@@ -218,6 +220,13 @@ function buildSearchItems(
   if (showMasterSheetTrimmer) {
     items.push({ label: 'Master Sheet Trimmer', path: '/master-sheet-trimmer', section: 'BC Tools' })
   }
+  if (showExcelPerformanceAnalyzer) {
+    items.push({
+      label: 'Excel Performance Analyzer',
+      path: '/excel-performance-analyzer',
+      section: 'BC Tools',
+    })
+  }
   if (showShipmentManager) {
     items.push({ label: 'Shipment Manager', path: '/shipment-manager', section: 'BC Tools' })
   }
@@ -281,6 +290,7 @@ export default function NavbarSearch() {
   const showNsTool = canAccessNsTool(accountEmail, isSuperadmin)
   const showUggPivot = canAccessUggPivot(accountEmail, isSuperadmin)
   const showMasterSheetTrimmer = canAccessMasterSheetTrimmer(accountEmail, isSuperadmin)
+  const showExcelPerformanceAnalyzer = canAccessExcelPerformanceAnalyzer(accountEmail, isSuperadmin)
   const showSessionAudit = canAccessSessionAudit(accountEmail, isSuperadmin)
   const showLabelFormatChecker = canAccessLabelFormatChecker(accountEmail)
   const showLtlLabelFormatChecker = canAccessLtlLabelFormatChecker(
@@ -315,6 +325,7 @@ export default function NavbarSearch() {
         showNsTool,
         showUggPivot,
         showMasterSheetTrimmer,
+        showExcelPerformanceAnalyzer,
         showSessionAudit,
         showLabelFormatChecker,
         showLtlLabelFormatChecker,
@@ -322,7 +333,7 @@ export default function NavbarSearch() {
         showBinCounter,
         showPurchasePriceCatalog,
       ),
-    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showLabelCenter, showNsTool, showUggPivot, showMasterSheetTrimmer, showSessionAudit, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers, showBinCounter, showPurchasePriceCatalog],
+    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showLabelCenter, showNsTool, showUggPivot, showMasterSheetTrimmer, showExcelPerformanceAnalyzer, showSessionAudit, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers, showBinCounter, showPurchasePriceCatalog],
   )
 
   const results = useMemo(() => {

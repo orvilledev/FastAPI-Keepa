@@ -66,6 +66,7 @@ const LtlLabelFormatChecker = lazy(() => import('./components/tools/LtlLabelForm
 const NsTool = lazy(() => import('./components/tools/NsTool'))
 const UggPivot = lazy(() => import('./components/tools/UggPivot'))
 const MasterSheetTrimmer = lazy(() => import('./components/tools/MasterSheetTrimmer'))
+const ExcelPerformanceAnalyzer = lazy(() => import('./components/tools/ExcelPerformanceAnalyzer'))
 const FbaBoxContents = lazy(() => import('./components/tools/FbaBoxContents'))
 const StampCartonNumbers = lazy(() => import('./components/tools/StampCartonNumbers'))
 const FbaShipmentLibrary = lazy(() => import('./components/tools/FbaShipmentLibrary'))
@@ -583,6 +584,14 @@ function AppRoutes() {
             element={
               <ProtectedRoute requireMasterSheetTrimmerAccess={true}>
                 <MasterSheetTrimmer />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="excel-performance-analyzer"
+            element={
+              <ProtectedRoute requireExcelPerformanceAnalyzerAccess={true}>
+                <ExcelPerformanceAnalyzer />
               </ProtectedRoute>
             }
           />

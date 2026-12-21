@@ -32,13 +32,13 @@ export type TrimmedWorkbook = {
   byteSize: number
 }
 
-type ByteSource = {
+export type ByteSource = {
   readonly size: number
   read(start: number, end: number): Promise<Uint8Array>
   slice(start: number, end: number): Blob
 }
 
-type ZipEntry = {
+export type ZipEntry = {
   name: string
   nameBytes: Uint8Array
   versionMade: number
@@ -110,7 +110,7 @@ function concatBytes(chunks: Uint8Array[]): Uint8Array {
   return out
 }
 
-function sourceFromBlob(file: Blob): ByteSource {
+export function sourceFromBlob(file: Blob): ByteSource {
   return {
     size: file.size,
     async read(start, end) {
@@ -137,7 +137,7 @@ export function blobPartSize(part: BlobPart): number {
   return part.byteLength
 }
 
-function decodeXml(value: string): string {
+export function decodeXml(value: string): string {
   return value.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (all, ent: string) => {
     if (ent === 'amp') return '&'
     if (ent === 'lt') return '<'
@@ -162,13 +162,13 @@ function encodeXml(value: string): string {
     .replace(/"/g, '&quot;')
 }
 
-function xmlAttr(element: string, name: string): string | null {
+export function xmlAttr(element: string, name: string): string | null {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const match = element.match(new RegExp(`(?:^|\\s)${escaped}="([^"]*)"`))
   return match ? decodeXml(match[1]) : null
 }
 
-function resolveZipPath(baseDir: string, target: string): string {
+export function resolveZipPath(baseDir: string, target: string): string {
   if (target.startsWith('/')) return target.replace(/^\/+/, '')
   const parts = baseDir.split('/').filter(Boolean)
   for (const segment of target.split('/')) {
@@ -178,7 +178,7 @@ function resolveZipPath(baseDir: string, target: string): string {
   return parts.join('/')
 }
 
-function sheetRelsPath(sheetPath: string): string {
+export function sheetRelsPath(sheetPath: string): string {
   return sheetPath.replace(/\/([^/]+)$/, '/_rels/$1.rels')
 }
 
@@ -270,7 +270,7 @@ async function findEocd(source: ByteSource): Promise<{ offset: number; bytes: Ui
   throw new MasterSheetTrimmerError('This file is not a valid .xlsx or .xlsm workbook.')
 }
 
-async function readCentralDirectory(source: ByteSource): Promise<ZipEntry[]> {
+export async function readCentralDirectory(source: ByteSource): Promise<ZipEntry[]> {
   const eocd = await findEocd(source)
   const eocdBytes = eocd.bytes
   const at = eocd.index
@@ -416,7 +416,7 @@ async function readEntryText(source: ByteSource, entry: ZipEntry): Promise<strin
   return new TextDecoder('utf-8').decode(bytes)
 }
 
-function entryMap(entries: ZipEntry[]): Map<string, ZipEntry> {
+export function entryMap(entries: ZipEntry[]): Map<string, ZipEntry> {
   const map = new Map<string, ZipEntry>()
   for (const entry of entries) {
     if (!map.has(entry.name)) map.set(entry.name, entry)
@@ -424,7 +424,7 @@ function entryMap(entries: ZipEntry[]): Map<string, ZipEntry> {
   return map
 }
 
-type SheetRecord = {
+export type SheetRecord = {
   index: number
   name: string
   state: MasterSheetTabState
@@ -432,7 +432,7 @@ type SheetRecord = {
   tag: string
 }
 
-function parseSheets(workbookXml: string): SheetRecord[] {
+export function parseSheets(workbookXml: string): SheetRecord[] {
   const block = workbookXml.match(/<sheets\b[^>]*>[\s\S]*?<\/sheets>/)
   if (!block) throw new MasterSheetTrimmerError('No worksheets were found in this file.')
   const tags = block[0].match(/<sheet\b[^>]*\/>|<sheet\b[^>]*>[\s\S]*?<\/sheet>/g) || []
@@ -451,7 +451,7 @@ function parseSheets(workbookXml: string): SheetRecord[] {
   })
 }
 
-function parseWorksheetRels(relsXml: string): Map<string, string> {
+export function parseWorksheetRels(relsXml: string): Map<string, string> {
   const map = new Map<string, string>()
   const elements = relsXml.match(/<Relationship\b[^>]*\/>|<Relationship\b[^>]*>[\s\S]*?<\/Relationship>/g) || []
   for (const element of elements) {
