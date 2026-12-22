@@ -127,6 +127,18 @@ def test_health_scoring_prefers_down_over_degraded():
         app_healthy=True,
         has_any_signal=True,
     )
+    assert (status, percent, label) == ("healthy", 100, "Healthy")
+
+    status, percent, label = score_health(
+        runs_24h=10,
+        errors_24h=1,
+        last_failed=True,
+        stuck=False,
+        dependency_down=False,
+        client_side=False,
+        app_healthy=True,
+        has_any_signal=True,
+    )
     assert status == "degraded"
     assert 35 <= percent <= 72
 

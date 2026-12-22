@@ -478,9 +478,11 @@ def score_health(
         return "down", 12, "Down"
     if last_failed and errors_24h >= 3:
         return "down", 20, "Down"
-    if errors_24h > 0 or last_failed:
+    # Earlier failures stay in the 24-hour error count, but a later successful
+    # action means the tool has recovered and should show as healthy again.
+    if last_failed:
         rate = (errors_24h / runs_24h) if runs_24h else 1.0
-        percent = max(35, min(72, 100 - int(rate * 80) - (18 if last_failed else 0)))
+        percent = max(35, min(72, 100 - int(rate * 80) - 18))
         return "degraded", percent, "Degraded"
     if runs_24h > 0:
         return "healthy", 100, "Healthy"

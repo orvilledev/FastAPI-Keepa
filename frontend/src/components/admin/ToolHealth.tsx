@@ -557,7 +557,15 @@ function ToolDetail({ tool, onClose }: { tool: ToolHealthTool; onClose: () => vo
           <p className="mt-3 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">{tool.working_detail}</p>
         )}
         {tool.last_error && (
-          <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{tool.last_error}</p>
+          <p
+            className={`mt-3 rounded-lg px-3 py-2 text-sm ${
+              tool.health_status === 'healthy'
+                ? 'bg-gray-50 text-gray-600 dark:bg-surface-muted dark:text-content-secondary'
+                : 'bg-red-50 text-red-800'
+            }`}
+          >
+            {tool.health_status === 'healthy' ? `Earlier error, since recovered: ${tool.last_error}` : tool.last_error}
+          </p>
         )}
         {tool.dependencies_down.length > 0 && (
           <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
