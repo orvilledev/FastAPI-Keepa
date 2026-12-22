@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
-import { authApi, schedulerApi } from '../../services/api'
+import { authApi, schedulerApi, type ModeScheduleResponse } from '../../services/api'
+import DailyRunModeSchedule from './DailyRunModeSchedule'
 import type { SchedulerSettings } from '../../types'
 import EmailRecipientsPicker, { normalizeRecipientPair } from './EmailRecipientsPicker'
 import KeepaUploadSuccessModal, { type KeepaUploadSuccessDetails } from './KeepaUploadSuccessModal'
@@ -127,6 +128,13 @@ export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
 
   const inputMode = schedulerSettings?.input_mode === 'uploaded' ? 'uploaded' : 'api'
   const isUploadMode = inputMode === 'uploaded'
+  const [modeSchedule, setModeSchedule] = useState<ModeScheduleResponse | null>(null)
+  const handleModeScheduleChange = useCallback((schedule: ModeScheduleResponse | null) => {
+    setModeSchedule(schedule)
+  }, [])
+  const automaticScheduleUsesImport = Boolean(modeSchedule?.enabled && modeSchedule.uses_import_mode)
+  const showUploadPanel = isUploadMode || automaticScheduleUsesImport
+  const automaticModeActive = Boolean(modeSchedule?.enabled)
   const normalizeRecipientString = (raw?: string | null) =>
     (raw || '')
       .split(',')
@@ -745,6 +753,21 @@ export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
             >
               {isUploadMode ? 'Import' : 'API'}
             </span>
+            {automaticModeActive && modeSchedule && (
+              <span className="ml-3">
+                Next scheduled Daily Run:{' '}
+                <span
+                  className={`px-2 py-0.5 rounded font-semibold ${
+                    modeSchedule.next_run_mode === 'uploaded'
+                      ? 'bg-[#81B81D]/20 text-[#111827]'
+                      : 'bg-green-100 text-green-800'
+                  }`}
+                >
+                  {modeSchedule.next_run_mode === 'uploaded' ? 'Import Mode' : 'API Mode'}
+                </span>
+                <span className="ml-1 text-gray-500">(automatic mode schedule)</span>
+              </span>
+            )}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -1027,10 +1050,15 @@ export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
         )}
       </div>
 
-      {/* Upload Configuration card -- only when input mode is set to "uploaded".
-          Switching to API mode automatically hides this and the scheduler reverts
-          to Keepa API-driven runs. */}
-      {isUploadMode && (
+      <DailyRunModeSchedule
+        vendor={vendor}
+        manualMode={inputMode}
+        onScheduleChange={handleModeScheduleChange}
+      />
+
+      {/* Upload Configuration card -- shown when input mode is set to "uploaded",
+          or when the automatic mode schedule uses Import Mode on a scheduled run. */}
+      {showUploadPanel && (
         <div className="card p-6 border-[#81B81D]/55 bg-[#81B81D]/10 space-y-5">
           <div className="flex items-start gap-3">
             <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-[#111827] flex-shrink-0 mt-0.5" viewBox="0 0 20 20" fill="currentColor">
@@ -1154,7 +1182,7 @@ export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
         </div>
       )}
 
-      {error && !isUploadMode && (
+      {error && !showUploadPanel && (
         <div className="card p-4 bg-red-50 border-red-200">
           <div className="text-red-800">{error}</div>
         </div>

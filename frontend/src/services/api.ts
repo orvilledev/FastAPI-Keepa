@@ -1118,6 +1118,25 @@ export const sellersApi = {
   },
 }
 
+export type DailyRunInputMode = 'api' | 'uploaded'
+
+export interface ModeScheduleResponse {
+  category: string
+  enabled: boolean
+  weekday_modes: Record<string, DailyRunInputMode>
+  date_overrides: Array<{ date: string; mode: DailyRunInputMode }>
+  storage_ready: boolean
+  manual_input_mode: DailyRunInputMode
+  timezone: string
+  today: string
+  today_mode: DailyRunInputMode
+  next_run_date: string
+  next_run_local: string | null
+  next_run_mode: DailyRunInputMode
+  uses_import_mode: boolean
+  updated_at?: string | null
+}
+
 // Scheduler API
 export const schedulerApi = {
   getNextRun: async (category: 'dnk' | 'clk' | 'obz' | 'ref' | 'bor' | 'sff' | 'tev' | 'cha' | 'jfs') => {
@@ -1244,6 +1263,24 @@ export const schedulerApi = {
   rerunUploadedReport: async (category: 'dnk' | 'clk' | 'obz' | 'ref' | 'bor' | 'sff' | 'tev' | 'cha' | 'jfs') => {
     const response = await api.post(`/api/v1/scheduler/uploaded-report/rerun?category=${category}`)
     return response.data as { message: string }
+  },
+  getModeSchedule: async (category: 'dnk' | 'clk' | 'obz' | 'ref' | 'bor' | 'sff' | 'tev' | 'cha' | 'jfs') => {
+    const response = await api.get<ModeScheduleResponse>(`/api/v1/scheduler/mode-schedule?category=${category}`)
+    return response.data
+  },
+  updateModeSchedule: async (
+    schedule: {
+      enabled: boolean
+      weekday_modes: Record<string, 'api' | 'uploaded'>
+      date_overrides: Array<{ date: string; mode: 'api' | 'uploaded' }>
+    },
+    category: 'dnk' | 'clk' | 'obz' | 'ref' | 'bor' | 'sff' | 'tev' | 'cha' | 'jfs',
+  ) => {
+    const response = await api.put<ModeScheduleResponse & { message: string }>(
+      `/api/v1/scheduler/mode-schedule?category=${category}`,
+      schedule,
+    )
+    return response.data
   },
   getSameDayRun: async (category: 'dnk' | 'clk' | 'obz' | 'ref' | 'bor' | 'sff' | 'tev' | 'cha' | 'jfs') => {
     const response = await api.get<{

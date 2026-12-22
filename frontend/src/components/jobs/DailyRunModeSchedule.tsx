@@ -1,0 +1,337 @@
+import { useCallback, useEffect, useState } from 'react'
+import { schedulerApi, type DailyRunInputMode, type ModeScheduleResponse } from '../../services/api'
+
+type VendorCode = 'dnk' | 'clk' | 'obz' | 'ref' | 'bor' | 'sff' | 'tev' | 'cha' | 'jfs'
+
+interface DailyRunModeScheduleProps {
+  vendor: VendorCode
+  manualMode: DailyRunInputMode
+  onScheduleChange?: (schedule: ModeScheduleResponse | null) => void
+}
+
+const WEEKDAYS = [
+  { value: 'mon', label: 'Monday' },
+  { value: 'tue', label: 'Tuesday' },
+  { value: 'wed', label: 'Wednesday' },
+  { value: 'thu', label: 'Thursday' },
+  { value: 'fri', label: 'Friday' },
+  { value: 'sat', label: 'Saturday' },
+  { value: 'sun', label: 'Sunday' },
+] as const
+
+function modeLabel(mode: DailyRunInputMode | string | undefined) {
+  return mode === 'uploaded' ? 'Import Mode' : 'API Mode'
+}
+
+function weekdayModesFrom(manualMode: DailyRunInputMode): Record<string, DailyRunInputMode> {
+  return Object.fromEntries(WEEKDAYS.map((day) => [day.value, manualMode]))
+}
+
+export default function DailyRunModeSchedule({
+  vendor,
+  manualMode,
+  onScheduleChange,
+}: DailyRunModeScheduleProps) {
+  const [saved, setSaved] = useState<ModeScheduleResponse | null>(null)
+  const [enabled, setEnabled] = useState(false)
+  const [weekdayModes, setWeekdayModes] = useState<Record<string, DailyRunInputMode>>(
+    () => weekdayModesFrom(manualMode),
+  )
+  const [overrides, setOverrides] = useState<Array<{ date: string; mode: DailyRunInputMode }>>([])
+  const [newDate, setNewDate] = useState('')
+  const [newMode, setNewMode] = useState<DailyRunInputMode>('api')
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+
+  const applySchedule = useCallback(
+    (schedule: ModeScheduleResponse) => {
+      setSaved(schedule)
+      setEnabled(Boolean(schedule.enabled))
+      setWeekdayModes({ ...weekdayModesFrom(manualMode), ...(schedule.weekday_modes || {}) })
+      setOverrides([...(schedule.date_overrides || [])])
+      onScheduleChange?.(schedule)
+    },
+    [manualMode, onScheduleChange],
+  )
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    setError('')
+    setSuccess('')
+    schedulerApi
+      .getModeSchedule(vendor)
+      .then((schedule) => {
+        if (!cancelled) applySchedule(schedule)
+      })
+      .catch((err: any) => {
+        if (cancelled) return
+        setError(err?.response?.data?.detail || 'Could not load the automatic mode schedule.')
+        onScheduleChange?.(null)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+    // Reload when the vendor changes. Manual mode only seeds unsaved weekday defaults.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vendor])
+
+  const addOverride = () => {
+    setError('')
+    if (!newDate) {
+      setError('Choose a date for the override.')
+      return
+    }
+    if (overrides.some((item) => item.date === newDate)) {
+      setError(`${newDate} already has an override. Remove it before adding it again.`)
+      return
+    }
+    if (overrides.length >= 60) {
+      setError('You can add up to 60 date overrides.')
+      return
+    }
+    setOverrides((current) =>
+      [...current, { date: newDate, mode: newMode }].sort((a, b) => a.date.localeCompare(b.date)),
+    )
+    setNewDate('')
+  }
+
+  const save = async () => {
+    setSaving(true)
+    setError('')
+    setSuccess('')
+    try {
+      const result = await schedulerApi.updateModeSchedule(
+        {
+          enabled,
+          weekday_modes: weekdayModes,
+          date_overrides: overrides,
+        },
+        vendor,
+      )
+      applySchedule(result)
+      setSuccess(
+        result.enabled
+          ? `${vendor.toUpperCase()} automatic mode schedule saved and turned on.`
+          : `${vendor.toUpperCase()} automatic mode schedule saved and turned off. Scheduled runs use the manual mode.`,
+      )
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail
+      setError(typeof detail === 'string' ? detail : 'Could not save the automatic mode schedule.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const applyWeekdayExample = () => {
+    setWeekdayModes({
+      mon: 'uploaded',
+      tue: 'uploaded',
+      wed: 'uploaded',
+      thu: 'uploaded',
+      fri: 'uploaded',
+      sat: 'api',
+      sun: 'api',
+    })
+  }
+
+  return (
+    <div className="card space-y-5 border border-[#81B81D]/40 p-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 className="text-xl font-semibold text-gray-900">Automatic Mode Schedule</h2>
+          <p className="mt-1 text-sm text-gray-600">
+            Choose API Mode or Import Mode for each weekday of the {vendor.toUpperCase()} recurring
+            scheduled Daily Run. The mode is chosen when that run starts, using the run time and
+            timezone already set for this vendor.
+          </p>
+          <p className="mt-1 text-sm text-gray-600">
+            This leaves the manual Input Mode toggle unchanged. Same Day Run and Trigger Import Run
+            Now keep their current behavior.
+          </p>
+        </div>
+        <label className="inline-flex shrink-0 items-center gap-2 text-sm font-medium text-gray-800">
+          <input
+            type="checkbox"
+            checked={enabled}
+            onChange={(event) => setEnabled(event.target.checked)}
+            disabled={loading || saving}
+            className="h-4 w-4 rounded border-gray-300"
+          />
+          Use automatic mode schedule
+        </label>
+      </div>
+
+      {loading ? (
+        <p className="text-sm text-gray-500">Loading automatic mode schedule...</p>
+      ) : (
+        <>
+          {saved && !saved.storage_ready && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              Automatic mode schedule storage is not set up yet. Run{' '}
+              <code>backend/database/migrations/create_daily_run_mode_schedules.sql</code> in
+              Supabase. Until then, scheduled runs keep using the manual mode.
+            </div>
+          )}
+
+          {saved?.enabled && (
+            <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
+              <p>
+                Manual Input Mode:{' '}
+                <span className="font-semibold">{modeLabel(saved.manual_input_mode)}</span>
+              </p>
+              <p>
+                Next scheduled Daily Run
+                {saved.next_run_local ? ` (${saved.next_run_local})` : ` on ${saved.next_run_date}`}
+                : <span className="font-semibold">{modeLabel(saved.next_run_mode)}</span>
+              </p>
+            </div>
+          )}
+
+          <div>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-gray-800">Mode by weekday</h3>
+              <button
+                type="button"
+                onClick={applyWeekdayExample}
+                disabled={saving}
+                className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Mon–Fri Import Mode, Sat–Sun API Mode
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {WEEKDAYS.map((day) => (
+                <label key={day.value} className="flex items-center justify-between gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm">
+                  <span className="font-medium text-gray-800">{day.label}</span>
+                  <select
+                    value={weekdayModes[day.value] || 'api'}
+                    onChange={(event) =>
+                      setWeekdayModes((current) => ({
+                        ...current,
+                        [day.value]: event.target.value as DailyRunInputMode,
+                      }))
+                    }
+                    disabled={saving}
+                    aria-label={`${day.label} mode`}
+                    className="rounded-md border border-gray-300 px-2 py-1 text-sm"
+                  >
+                    <option value="api">API Mode</option>
+                    <option value="uploaded">Import Mode</option>
+                  </select>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <h3 className="text-sm font-semibold text-gray-800">Specific date overrides</h3>
+            <p className="mt-1 text-xs text-gray-500">
+              A date override applies only on that date and takes priority over the weekday mode.
+              Dates use the vendor timezone{saved?.timezone ? ` (${saved.timezone})` : ''}.
+            </p>
+
+            {overrides.length > 0 && (
+              <ul className="mt-3 space-y-2">
+                {overrides.map((item) => (
+                  <li
+                    key={item.date}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm"
+                  >
+                    <span className="font-medium text-gray-800">{item.date}</span>
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={item.mode}
+                        onChange={(event) =>
+                          setOverrides((current) =>
+                            current.map((entry) =>
+                              entry.date === item.date
+                                ? { ...entry, mode: event.target.value as DailyRunInputMode }
+                                : entry,
+                            ),
+                          )
+                        }
+                        disabled={saving}
+                        aria-label={`Mode for ${item.date}`}
+                        className="rounded-md border border-gray-300 px-2 py-1 text-sm"
+                      >
+                        <option value="api">API Mode</option>
+                        <option value="uploaded">Import Mode</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOverrides((current) => current.filter((entry) => entry.date !== item.date))
+                        }
+                        disabled={saving}
+                        className="rounded-md border border-red-200 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="mt-3 flex flex-wrap items-end gap-2">
+              <label className="text-sm text-gray-700">
+                <span className="mb-1 block text-xs font-medium">Date</span>
+                <input
+                  type="date"
+                  value={newDate}
+                  onChange={(event) => setNewDate(event.target.value)}
+                  disabled={saving}
+                  className="rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+                />
+              </label>
+              <label className="text-sm text-gray-700">
+                <span className="mb-1 block text-xs font-medium">Mode</span>
+                <select
+                  value={newMode}
+                  onChange={(event) => setNewMode(event.target.value as DailyRunInputMode)}
+                  disabled={saving}
+                  className="rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+                >
+                  <option value="api">API Mode</option>
+                  <option value="uploaded">Import Mode</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                onClick={addOverride}
+                disabled={saving}
+                className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Add date override
+              </button>
+            </div>
+          </div>
+
+          {error && (
+            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>
+          )}
+          {success && (
+            <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">{success}</div>
+          )}
+
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => void save()}
+              disabled={saving || (saved !== null && !saved.storage_ready)}
+              className="rounded-lg bg-[#404040] px-4 py-2 text-sm font-medium text-white hover:bg-[#3B3B3B] disabled:opacity-50"
+            >
+              {saving ? 'Saving...' : 'Save Automatic Mode Schedule'}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}

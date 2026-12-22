@@ -381,8 +381,16 @@ _scheduler_configs = {
 }
 
 
-async def run_daily_job_for_category(category: str = 'dnk', forced_input_mode: Optional[str] = None):
-    """Execute daily batch job for a specific category (DNK or CLK)."""
+async def run_daily_job_for_category(
+    category: str = 'dnk',
+    forced_input_mode: Optional[str] = None,
+    apply_mode_schedule: bool = False,
+):
+    """Execute daily batch job for a specific category (DNK or CLK).
+
+    apply_mode_schedule is set only by the recurring scheduled job. Same Day Run
+    and forced Import reruns leave it false so they keep the manual input mode.
+    """
     forced = bool((forced_input_mode or "").strip())
     if forced:
         # Trigger Import / rerun must still run and email after the in-progress job.
@@ -395,12 +403,20 @@ async def run_daily_job_for_category(category: str = 'dnk', forced_input_mode: O
         return
 
     try:
-        await _run_daily_job_for_category_impl(category, forced_input_mode)
+        await _run_daily_job_for_category_impl(
+            category,
+            forced_input_mode,
+            apply_mode_schedule=apply_mode_schedule,
+        )
     finally:
         release_category_daily_run_lock(category)
 
 
-async def _run_daily_job_for_category_impl(category: str = 'dnk', forced_input_mode: Optional[str] = None):
+async def _run_daily_job_for_category_impl(
+    category: str = 'dnk',
+    forced_input_mode: Optional[str] = None,
+    apply_mode_schedule: bool = False,
+):
     """Inner daily run implementation (caller holds the per-category lock)."""
     from datetime import datetime
     db = None
@@ -494,6 +510,12 @@ async def _run_daily_job_for_category_impl(category: str = 'dnk', forced_input_m
                 "Overriding %s run mode to %s (forced)",
                 category.upper(),
                 input_mode,
+            )
+        elif apply_mode_schedule:
+            from app.services.daily_run_mode_schedule import resolve_recurring_run_mode
+
+            input_mode = await _run_sync(
+                lambda: resolve_recurring_run_mode(db, category, input_mode, current_time)
             )
 
         run_date = current_time.strftime("%Y-%m-%d")
@@ -1078,6 +1100,7 @@ def setup_scheduler(
         run_daily_job_for_category,
         trigger=trigger,
         args=[category],
+        kwargs={"apply_mode_schedule": True},
         id=job_id,
         name=f"{category.upper()} MSW Overwatch Job - {schedule_description}",
         replace_existing=True,

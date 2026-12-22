@@ -91,6 +91,18 @@ class SameDayRunRequest(BaseModel):
     delay_minutes: int = 0
 
 
+class ModeScheduleDateOverride(BaseModel):
+    date: str
+    mode: str
+
+
+class ModeScheduleUpdate(BaseModel):
+    """Automatic mode rules for one vendor's recurring scheduled Daily Run."""
+    enabled: bool = False
+    weekday_modes: dict
+    date_overrides: List[ModeScheduleDateOverride] = []
+
+
 VALID_RUN_MODES = {"daily", "every_other_day", "custom_days"}
 VALID_WEEKDAYS = {"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
 VALID_INPUT_MODES = {"api", "uploaded"}
@@ -1399,4 +1411,127 @@ def delete_same_day_run(
         "category": category,
         "cancelled": True,
     }
+
+
+def _manual_input_mode_and_timezone(db: Client, category: str) -> tuple[str, str]:
+    manual_mode = "api"
+    timezone_name = "America/Chicago"
+    try:
+        response = (
+            db.table("scheduler_settings")
+            .select("input_mode, timezone")
+            .eq("category", category)
+            .limit(1)
+            .execute()
+        )
+        if response.data:
+            raw_mode = str(response.data[0].get("input_mode") or "").strip().lower()
+            if raw_mode in VALID_INPUT_MODES:
+                manual_mode = raw_mode
+            timezone_name = str(response.data[0].get("timezone") or timezone_name)
+    except Exception as exc:
+        logger.warning("Could not load manual input mode for %s: %s", category.upper(), exc)
+    return manual_mode, timezone_name
+
+
+def _mode_schedule_response(db: Client, category: str) -> dict:
+    from pytz import timezone as pytz_timezone
+    from app.services.daily_run_mode_schedule import (
+        load_mode_schedule,
+        resolve_mode_for_date,
+        schedule_uses_import_mode,
+    )
+
+    manual_mode, timezone_name = _manual_input_mode_and_timezone(db, category)
+    schedule = load_mode_schedule(db, category, manual_mode)
+    try:
+        tz = pytz_timezone(timezone_name)
+    except Exception:
+        timezone_name = "America/Chicago"
+        tz = pytz_timezone(timezone_name)
+    today = datetime.now(tz).date()
+
+    next_run_date = None
+    next_run_local = None
+    try:
+        job = scheduler.get_job(f"daily_{category}_job")
+        if job and job.next_run_time:
+            next_local = job.next_run_time.astimezone(tz)
+            next_run_date = next_local.date()
+            next_run_local = next_local.strftime("%Y-%m-%d %H:%M:%S %Z")
+    except Exception:
+        next_run_date = None
+
+    target_date = next_run_date or today
+    return {
+        **schedule,
+        "category": category,
+        "manual_input_mode": manual_mode,
+        "timezone": timezone_name,
+        "today": today.isoformat(),
+        "today_mode": resolve_mode_for_date(schedule, today, manual_mode),
+        "next_run_date": target_date.isoformat(),
+        "next_run_local": next_run_local,
+        "next_run_mode": resolve_mode_for_date(schedule, target_date, manual_mode),
+        "uses_import_mode": schedule_uses_import_mode(schedule),
+    }
+
+
+@router.get("/scheduler/mode-schedule")
+@handle_api_errors("get automatic mode schedule")
+def get_mode_schedule(
+    category: str = Query(default="dnk", regex="^(dnk|clk|obz|ref|bor|sff|tev|cha|jfs)$"),
+    current_user: dict = Depends(get_current_user),
+    db: Client = Depends(get_supabase),
+):
+    """Return the automatic mode schedule for a vendor's recurring Daily Run."""
+    return _mode_schedule_response(db, category)
+
+
+@router.put("/scheduler/mode-schedule")
+@handle_api_errors("update automatic mode schedule")
+def update_mode_schedule(
+    body: ModeScheduleUpdate,
+    category: str = Query(default="dnk", regex="^(dnk|clk|obz|ref|bor|sff|tev|cha|jfs)$"),
+    current_user: dict = Depends(get_current_user),
+    db: Client = Depends(get_supabase),
+):
+    """Save automatic mode rules. Does not change scheduler_settings.input_mode."""
+    from app.services.daily_run_mode_schedule import (
+        ModeScheduleValidationError,
+        save_mode_schedule,
+        validate_schedule_payload,
+    )
+
+    try:
+        payload = validate_schedule_payload(
+            body.enabled,
+            body.weekday_modes,
+            [item.model_dump() for item in body.date_overrides],
+        )
+    except ModeScheduleValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    try:
+        save_mode_schedule(db, category, payload, str(current_user.get("id") or "") or None)
+    except Exception as exc:
+        text = str(exc).lower()
+        if "daily_run_mode_schedules" in text and (
+            "does not exist" in text
+            or "could not find" in text
+            or "pgrst205" in text
+            or "schema cache" in text
+        ):
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "Automatic mode schedule storage is not set up yet. "
+                    "Run backend/database/migrations/create_daily_run_mode_schedules.sql in Supabase."
+                ),
+            ) from exc
+        raise
+
+    result = _mode_schedule_response(db, category)
+    result["message"] = f"{category.upper()} automatic mode schedule saved"
+    return result
 

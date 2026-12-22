@@ -123,6 +123,8 @@ _ROUTES: Tuple[_Route, ...] = (
     # --- Daily Run scheduler ---------------------------------------------------
     _r("PUT", r"^/api/v1/scheduler/settings$",
        "scheduler.settings_update", "settings", "Updated Daily Run scheduler settings"),
+    _r("PUT", r"^/api/v1/scheduler/mode-schedule$",
+       "scheduler.mode_schedule_update", "settings", "Updated automatic Daily Run mode schedule"),
     _r("POST", r"^/api/v1/scheduler/uploaded-report/rerun$",
        "scheduler.upload_rerun", "tool", "Re-ran Import Mode Daily Run from an uploaded Keepa report"),
     _r("DELETE", r"^/api/v1/scheduler/uploaded-report/[^/]+$",
@@ -491,6 +493,8 @@ def _enrich_label(
 
     if action == "scheduler.settings_update" and category:
         return f"Updated {category} Daily Run scheduler settings"
+    if action == "scheduler.mode_schedule_update" and category:
+        return f"Updated {category} automatic Daily Run mode schedule"
     if action == "scheduler.upload_delete" and category:
         return f"Deleted an uploaded Keepa report for {category}"
     if action == "scheduler.upload_rerun" and category:
