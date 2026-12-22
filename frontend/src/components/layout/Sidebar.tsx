@@ -33,6 +33,7 @@ import { canAccessUggPivot } from '../../lib/uggPivotAccess'
 import { canAccessMasterSheetTrimmer } from '../../lib/masterSheetTrimmerAccess'
 import { canAccessExcelPerformanceAnalyzer } from '../../lib/excelPerformanceAnalyzerAccess'
 import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
+import { canAccessToolHealth } from '../../lib/toolHealthAccess'
 import { isLabelCenterAvailable } from '../../lib/privatePath'
 import { useChatUnreadCount } from '../../hooks/useChatUnreadCount'
 import { canAccessTeamChat } from '../../lib/teamChatAccess'
@@ -320,6 +321,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
   )
   const canUseDimensioner = canAccessDimensioner(accountEmail, isSuperadmin)
   const canViewSessionAudit = canAccessSessionAudit(accountEmail, isSuperadmin)
+  const canViewToolHealth = canAccessToolHealth(accountEmail, isSuperadmin)
   const canUseNsTool = canAccessNsTool(accountEmail, isSuperadmin)
   const canUseUggPivot = canAccessUggPivot(accountEmail, isSuperadmin)
   const canUseMasterSheetTrimmer = canAccessMasterSheetTrimmer(accountEmail, isSuperadmin)
@@ -1315,7 +1317,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
               id="admin-users"
             />
           )}
-          {isSuperadmin && (
+          {canViewToolHealth && (
             <ToolLink
               to="/admin/tool-health"
               label="Tool Health"

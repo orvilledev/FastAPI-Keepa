@@ -1,4 +1,4 @@
-"""Superadmin-only tool occupancy and health snapshot."""
+"""Tool occupancy and health snapshot for superadmin, Stephanie, and Sunshine."""
 from __future__ import annotations
 
 import asyncio
@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends
 from supabase import Client
 
 from app.database import get_supabase
-from app.dependencies import get_superadmin_user
+from app.dependencies import get_tool_health_user
 from app.services.keepa_client import MultiKeyKeepaClient
 from app.services.tool_health_snapshot import assemble_snapshot, collect_database_snapshot
 from app.utils.error_handler import handle_api_errors
@@ -29,10 +29,10 @@ async def _keepa_status() -> dict:
 @router.get("/admin/tool-health")
 @handle_api_errors("load tool health")
 async def get_tool_health(
-    _current_user: dict = Depends(get_superadmin_user),
+    _current_user: dict = Depends(get_tool_health_user),
     db: Client = Depends(get_supabase),
 ):
-    """Live occupancy and health for every tracked tool. Superadmin only."""
+    """Live occupancy and health for every tracked tool. Superadmin, Stephanie, and Sunshine."""
     keepa_task = asyncio.create_task(_keepa_status())
     db_snapshot = await asyncio.to_thread(collect_database_snapshot, db)
     keepa = await keepa_task

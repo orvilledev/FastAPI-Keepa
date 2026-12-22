@@ -1,11 +1,22 @@
 /**
- * Master Sheet Trimmer — superadmin only for now.
+ * Master Sheet Trimmer — superadmin, Stephanie, and Sunshine.
  */
+
+export const MASTER_SHEET_TRIMMER_ALLOWED_EMAILS = [
+  'stephanie@metroshoewarehouse.com',
+  'sunshine@metroshoewarehouse.com',
+] as const
+
+const MASTER_SHEET_TRIMMER_ALLOWED_SET = new Set(
+  MASTER_SHEET_TRIMMER_ALLOWED_EMAILS.map((email) => email.toLowerCase()),
+)
 
 /** True when this signed-in user may see and open Master Sheet Trimmer. */
 export function canAccessMasterSheetTrimmer(
-  _email?: string | null,
+  email?: string | null,
   isSuperadmin = false,
 ): boolean {
-  return isSuperadmin
+  if (isSuperadmin) return true
+  const normalized = (email || '').trim().toLowerCase()
+  return Boolean(normalized) && MASTER_SHEET_TRIMMER_ALLOWED_SET.has(normalized)
 }

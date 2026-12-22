@@ -18,6 +18,7 @@ import { canAccessUggPivot } from '../../lib/uggPivotAccess'
 import { canAccessMasterSheetTrimmer } from '../../lib/masterSheetTrimmerAccess'
 import { canAccessExcelPerformanceAnalyzer } from '../../lib/excelPerformanceAnalyzerAccess'
 import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
+import { canAccessToolHealth } from '../../lib/toolHealthAccess'
 import { canAccessBinCounter } from '../../lib/binCounterAccess'
 import { canAccessPurchasePriceCatalog } from '../../lib/purchasePriceCatalogAccess'
 import { isLabelCenterAvailable } from '../../lib/privatePath'
@@ -46,6 +47,7 @@ function buildSearchItems(
   showMasterSheetTrimmer: boolean,
   showExcelPerformanceAnalyzer: boolean,
   showSessionAudit: boolean,
+  showToolHealth: boolean,
   showLabelFormatChecker: boolean,
   showLtlLabelFormatChecker: boolean,
   showStampCartonNumbers: boolean,
@@ -240,6 +242,8 @@ function buildSearchItems(
 
   if (isSuperadmin) {
     items.push({ label: 'User Management', path: '/admin/users', section: 'General' })
+  }
+  if (showToolHealth) {
     items.push({ label: 'Tool Health', path: '/admin/tool-health', section: 'General' })
   }
   if (showSessionAudit) {
@@ -293,6 +297,7 @@ export default function NavbarSearch() {
   const showMasterSheetTrimmer = canAccessMasterSheetTrimmer(accountEmail, isSuperadmin)
   const showExcelPerformanceAnalyzer = canAccessExcelPerformanceAnalyzer(accountEmail, isSuperadmin)
   const showSessionAudit = canAccessSessionAudit(accountEmail, isSuperadmin)
+  const showToolHealth = canAccessToolHealth(accountEmail, isSuperadmin)
   const showLabelFormatChecker = canAccessLabelFormatChecker(accountEmail)
   const showLtlLabelFormatChecker = canAccessLtlLabelFormatChecker(
     accountEmail,
@@ -328,13 +333,14 @@ export default function NavbarSearch() {
         showMasterSheetTrimmer,
         showExcelPerformanceAnalyzer,
         showSessionAudit,
+        showToolHealth,
         showLabelFormatChecker,
         showLtlLabelFormatChecker,
         showStampCartonNumbers,
         showBinCounter,
         showPurchasePriceCatalog,
       ),
-    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showLabelCenter, showNsTool, showUggPivot, showMasterSheetTrimmer, showExcelPerformanceAnalyzer, showSessionAudit, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers, showBinCounter, showPurchasePriceCatalog],
+    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showLabelCenter, showNsTool, showUggPivot, showMasterSheetTrimmer, showExcelPerformanceAnalyzer, showSessionAudit, showToolHealth, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers, showBinCounter, showPurchasePriceCatalog],
   )
 
   const results = useMemo(() => {

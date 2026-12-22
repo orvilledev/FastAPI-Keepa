@@ -681,7 +681,7 @@ function AppRoutes() {
           <Route
             path="admin/tool-health"
             element={
-              <ProtectedRoute requireSuperadmin={true}>
+              <ProtectedRoute requireToolHealthAccess={true}>
                 <ToolHealth />
               </ProtectedRoute>
             }

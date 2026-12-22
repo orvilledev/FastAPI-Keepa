@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { authApi, type ToolHealthSnapshot, type ToolHealthTool } from '../../services/api'
 import { useUser } from '../../contexts/UserContext'
+import { canAccessToolHealth } from '../../lib/toolHealthAccess'
 
 const SECTION_ORDER = ['Keepa', 'Warehouse Tools', 'BC Tools', 'General']
 const POLL_MS = 20_000
@@ -227,7 +228,8 @@ const Icons = {
 }
 
 export default function ToolHealth() {
-  const { isSuperadmin, userInfoLoading } = useUser()
+  const { isSuperadmin, userInfoLoading, userInfo, authUser } = useUser()
+  const canViewToolHealth = canAccessToolHealth(userInfo?.email || authUser?.email, isSuperadmin)
   const [snapshot, setSnapshot] = useState<ToolHealthSnapshot | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -251,15 +253,15 @@ export default function ToolHealth() {
   }
 
   useEffect(() => {
-    if (userInfoLoading || !isSuperadmin) return
+    if (userInfoLoading || !canViewToolHealth) return
     void load()
-  }, [userInfoLoading, isSuperadmin])
+  }, [userInfoLoading, canViewToolHealth])
 
   useEffect(() => {
-    if (!isSuperadmin || userInfoLoading) return
+    if (!canViewToolHealth || userInfoLoading) return
     const timer = window.setInterval(() => void load(), POLL_MS)
     return () => window.clearInterval(timer)
-  }, [isSuperadmin, userInfoLoading])
+  }, [canViewToolHealth, userInfoLoading])
 
   const grouped = useMemo(() => {
     const tools = snapshot?.tools || []
@@ -279,13 +281,13 @@ export default function ToolHealth() {
     )
   }
 
-  if (!isSuperadmin) {
+  if (!canViewToolHealth) {
     return (
       <div className="flex items-center justify-center py-12">
         <div className="text-center">
           <div className="mb-4 text-4xl">🔒</div>
           <h2 className="mb-2 text-2xl font-bold text-gray-900">Access Restricted</h2>
-          <p className="text-gray-600">Only superadmin can access this page.</p>
+          <p className="text-gray-600">This page is limited to superadmin, Stephanie, and Sunshine.</p>
         </div>
       </div>
     )

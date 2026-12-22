@@ -12,6 +12,7 @@ import { canAccessUggPivot } from '../../lib/uggPivotAccess'
 import { canAccessMasterSheetTrimmer } from '../../lib/masterSheetTrimmerAccess'
 import { canAccessExcelPerformanceAnalyzer } from '../../lib/excelPerformanceAnalyzerAccess'
 import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
+import { canAccessToolHealth } from '../../lib/toolHealthAccess'
 import { canAccessTeamChat } from '../../lib/teamChatAccess'
 import { canAccessLabelFormatChecker } from '../../lib/labelFormatCheckerAccess'
 import { canAccessLtlLabelFormatChecker } from '../../lib/ltlLabelFormatCheckerAccess'
@@ -35,6 +36,7 @@ interface ProtectedRouteProps {
   requireMasterSheetTrimmerAccess?: boolean
   requireExcelPerformanceAnalyzerAccess?: boolean
   requireSessionAuditAccess?: boolean
+  requireToolHealthAccess?: boolean
   requireTeamChatAccess?: boolean
   requireLabelFormatCheckerAccess?: boolean
   requireLtlLabelFormatCheckerAccess?: boolean
@@ -60,6 +62,7 @@ export default function ProtectedRoute({
   requireMasterSheetTrimmerAccess = false,
   requireExcelPerformanceAnalyzerAccess = false,
   requireSessionAuditAccess = false,
+  requireToolHealthAccess = false,
   requireTeamChatAccess = false,
   requireLabelFormatCheckerAccess = false,
   requireLtlLabelFormatCheckerAccess = false,
@@ -177,6 +180,13 @@ export default function ProtectedRoute({
   if (requireSessionAuditAccess) {
     const email = userInfo.email || authUser?.email || null
     if (!canAccessSessionAudit(email, isSuperadmin)) {
+      return <Navigate to={isWarehouseOnly ? '/label-station' : '/dashboard'} replace />
+    }
+  }
+
+  if (requireToolHealthAccess) {
+    const email = userInfo.email || authUser?.email || null
+    if (!canAccessToolHealth(email, isSuperadmin)) {
       return <Navigate to={isWarehouseOnly ? '/label-station' : '/dashboard'} replace />
     }
   }

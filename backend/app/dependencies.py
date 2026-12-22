@@ -245,6 +245,35 @@ def is_session_audit_allowed_user(current_user: dict, db: Client) -> bool:
     return email in allowed
 
 
+_TOOL_HEALTH_ALLOWED = frozenset(
+    {
+        "stephanie@metroshoewarehouse.com",
+        "sunshine@metroshoewarehouse.com",
+    }
+)
+
+
+def is_tool_health_allowed_user(current_user: dict, db: Client) -> bool:
+    """True for superadmin or Stephanie and Sunshine (Tool Health)."""
+    if is_superadmin_user(current_user, db):
+        return True
+    email = (current_user.get("email") or "").strip().lower()
+    return bool(email) and email in _TOOL_HEALTH_ALLOWED
+
+
+def get_tool_health_user(
+    current_user: dict = Depends(get_current_user),
+    db: Client = Depends(get_supabase),
+) -> dict:
+    """Verify user may view Tool Health."""
+    if not is_tool_health_allowed_user(current_user, db):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tool Health is restricted to authorized users",
+        )
+    return current_user
+
+
 def get_session_audit_user(
     current_user: dict = Depends(get_current_user),
     db: Client = Depends(get_supabase),
