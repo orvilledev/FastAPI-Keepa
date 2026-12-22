@@ -1120,11 +1120,32 @@ export const sellersApi = {
 
 export type DailyRunInputMode = 'api' | 'uploaded'
 
+export interface ModeScheduleRecipientRule {
+  custom: boolean
+  email_recipients: string
+  email_bcc_recipients: string
+}
+
+export interface ModeScheduleDateOverride {
+  date: string
+  mode: DailyRunInputMode
+  custom_recipients?: boolean
+  email_recipients?: string
+  email_bcc_recipients?: string
+}
+
 export interface ModeScheduleResponse {
   category: string
   enabled: boolean
   weekday_modes: Record<string, DailyRunInputMode>
-  date_overrides: Array<{ date: string; mode: DailyRunInputMode }>
+  date_overrides: ModeScheduleDateOverride[]
+  weekday_recipients?: Record<string, ModeScheduleRecipientRule>
+  run_time?: string | null
+  default_email_recipients?: string
+  default_email_bcc_recipients?: string
+  next_run_email_recipients?: string
+  next_run_email_bcc_recipients?: string
+  next_run_recipient_source?: 'vendor' | 'weekday' | 'date'
   storage_ready: boolean
   manual_input_mode: DailyRunInputMode
   timezone: string
@@ -1272,7 +1293,8 @@ export const schedulerApi = {
     schedule: {
       enabled: boolean
       weekday_modes: Record<string, 'api' | 'uploaded'>
-      date_overrides: Array<{ date: string; mode: 'api' | 'uploaded' }>
+      date_overrides: ModeScheduleDateOverride[]
+      weekday_recipients?: Record<string, ModeScheduleRecipientRule>
     },
     category: 'dnk' | 'clk' | 'obz' | 'ref' | 'bor' | 'sff' | 'tev' | 'cha' | 'jfs',
   ) => {

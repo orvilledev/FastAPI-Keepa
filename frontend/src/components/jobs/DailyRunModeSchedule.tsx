@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { schedulerApi, type DailyRunInputMode, type ModeScheduleResponse } from '../../services/api'
+import {
+  schedulerApi,
+  type DailyRunInputMode,
+  type ModeScheduleDateOverride,
+  type ModeScheduleRecipientRule,
+  type ModeScheduleResponse,
+} from '../../services/api'
+import EmailRecipientsPicker from './EmailRecipientsPicker'
 
 type VendorCode = 'dnk' | 'clk' | 'obz' | 'ref' | 'bor' | 'sff' | 'tev' | 'cha' | 'jfs'
 
@@ -21,6 +28,120 @@ const WEEKDAYS = [
 
 function modeLabel(mode: DailyRunInputMode | string | undefined) {
   return mode === 'uploaded' ? 'Import Mode' : 'API Mode'
+}
+
+function emptyRecipientRule(): ModeScheduleRecipientRule {
+  return { custom: false, email_recipients: '', email_bcc_recipients: '' }
+}
+
+function weekdayRecipientsFrom(
+  source?: Record<string, ModeScheduleRecipientRule>,
+): Record<string, ModeScheduleRecipientRule> {
+  return Object.fromEntries(
+    WEEKDAYS.map((day) => {
+      const rule = source?.[day.value]
+      return [
+        day.value,
+        {
+          custom: Boolean(rule?.custom),
+          email_recipients: rule?.email_recipients || '',
+          email_bcc_recipients: rule?.email_bcc_recipients || '',
+        },
+      ]
+    }),
+  )
+}
+
+function recipientCount(to?: string, bcc?: string) {
+  const emails = new Set(
+    `${to || ''},${bcc || ''}`
+      .split(',')
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean),
+  )
+  return emails.size
+}
+
+function RecipientEditor({
+  custom,
+  to,
+  bcc,
+  defaultTo,
+  defaultBcc,
+  disabled,
+  open,
+  onToggleOpen,
+  onCustomChange,
+  onRecipientsChange,
+  label,
+  fallbackLabel,
+}: {
+  custom: boolean
+  to: string
+  bcc: string
+  defaultTo: string
+  defaultBcc: string
+  disabled?: boolean
+  open: boolean
+  onToggleOpen: () => void
+  onCustomChange: (custom: boolean) => void
+  onRecipientsChange: (next: { to: string; bcc: string }) => void
+  label: string
+  fallbackLabel: string
+}) {
+  const count = recipientCount(custom ? to : defaultTo, custom ? bcc : defaultBcc)
+  return (
+    <div className="mt-2">
+      <button
+        type="button"
+        onClick={onToggleOpen}
+        aria-expanded={open}
+        className="text-xs font-medium text-gray-700 underline-offset-2 hover:underline"
+      >
+        {open ? 'Hide recipients' : 'Email recipients'}
+        {' · '}
+        {custom ? `Custom (${count})` : `${fallbackLabel} (${count})`}
+      </button>
+      {open && (
+        <div className="mt-2 space-y-2 rounded-md border border-gray-200 bg-gray-50 p-3">
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-gray-800">
+            <input
+              type="checkbox"
+              checked={custom}
+              disabled={disabled}
+              onChange={(event) => onCustomChange(event.target.checked)}
+              className="h-4 w-4 rounded border-gray-300"
+            />
+            Customize email recipients for {label}
+          </label>
+          {custom ? (
+            <>
+              <EmailRecipientsPicker
+                value={to}
+                bccValue={bcc}
+                onChange={(value) => onRecipientsChange({ to: value, bcc })}
+                onBccChange={(value) => onRecipientsChange({ to, bcc: value })}
+                onRecipientsChange={onRecipientsChange}
+                disabled={disabled}
+                emptyMeansNoRecipients
+                allowVendorBcc
+              />
+              <p className="text-xs text-gray-500">
+                Leaving this selection empty sends no email for this recurring Daily Run.
+              </p>
+            </>
+          ) : (
+            <p className="text-xs text-gray-600">
+              This run uses {fallbackLabel.toLowerCase()}.
+              {recipientCount(defaultTo, defaultBcc) === 0
+                ? ' No recipients are selected there.'
+                : ` ${[defaultTo, defaultBcc].filter(Boolean).join(', ')}`}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  )
 }
 
 function weekdayModesFrom(manualMode: DailyRunInputMode): Record<string, DailyRunInputMode> {
@@ -128,7 +249,11 @@ export default function DailyRunModeSchedule({
   const [weekdayModes, setWeekdayModes] = useState<Record<string, DailyRunInputMode>>(
     () => weekdayModesFrom(manualMode),
   )
-  const [overrides, setOverrides] = useState<Array<{ date: string; mode: DailyRunInputMode }>>([])
+  const [overrides, setOverrides] = useState<ModeScheduleDateOverride[]>([])
+  const [weekdayRecipients, setWeekdayRecipients] = useState<Record<string, ModeScheduleRecipientRule>>(
+    () => weekdayRecipientsFrom(),
+  )
+  const [openRecipients, setOpenRecipients] = useState<Record<string, boolean>>({})
   const [newDate, setNewDate] = useState('')
   const [newMode, setNewMode] = useState<DailyRunInputMode>('api')
   const [loading, setLoading] = useState(true)
@@ -141,7 +266,15 @@ export default function DailyRunModeSchedule({
       setSaved(schedule)
       setEnabled(Boolean(schedule.enabled))
       setWeekdayModes({ ...weekdayModesFrom(manualMode), ...(schedule.weekday_modes || {}) })
-      setOverrides([...(schedule.date_overrides || [])])
+      setOverrides(
+        (schedule.date_overrides || []).map((item) => ({
+          ...item,
+          custom_recipients: Boolean(item.custom_recipients),
+          email_recipients: item.email_recipients || '',
+          email_bcc_recipients: item.email_bcc_recipients || '',
+        })),
+      )
+      setWeekdayRecipients(weekdayRecipientsFrom(schedule.weekday_recipients))
       onScheduleChange?.(schedule)
     },
     [manualMode, onScheduleChange],
@@ -187,7 +320,16 @@ export default function DailyRunModeSchedule({
       return
     }
     setOverrides((current) =>
-      [...current, { date: newDate, mode: newMode }].sort((a, b) => a.date.localeCompare(b.date)),
+      [
+        ...current,
+        {
+          date: newDate,
+          mode: newMode,
+          custom_recipients: false,
+          email_recipients: '',
+          email_bcc_recipients: '',
+        },
+      ].sort((a, b) => a.date.localeCompare(b.date)),
     )
     setNewDate('')
   }
@@ -201,7 +343,14 @@ export default function DailyRunModeSchedule({
         {
           enabled,
           weekday_modes: weekdayModes,
-          date_overrides: overrides,
+          date_overrides: overrides.map((item) => ({
+            date: item.date,
+            mode: item.mode,
+            custom_recipients: Boolean(item.custom_recipients),
+            email_recipients: item.email_recipients || '',
+            email_bcc_recipients: item.email_bcc_recipients || '',
+          })),
+          weekday_recipients: weekdayRecipients,
         },
         vendor,
       )
@@ -209,7 +358,7 @@ export default function DailyRunModeSchedule({
       setSuccess(
         result.enabled
           ? `${vendor.toUpperCase()} automatic mode schedule saved and turned on.`
-          : `${vendor.toUpperCase()} automatic mode schedule saved and turned off. Scheduled runs use the manual mode.`,
+          : `${vendor.toUpperCase()} automatic mode schedule saved and turned off. Scheduled runs use the manual mode. Custom recipients saved for each day still apply to the recurring Daily Run.`,
       )
     } catch (err: any) {
       const detail = err?.response?.data?.detail
@@ -244,6 +393,10 @@ export default function DailyRunModeSchedule({
           <p className="mt-1 text-sm text-gray-600">
             This leaves the manual Input Mode toggle unchanged. Same Day Run and Trigger Import Run
             Now keep their current behavior.
+          </p>
+          <p className="mt-1 text-sm text-gray-600">
+            Email recipients can be customized for each weekday and for each specific date. These
+            recipient choices apply to the recurring scheduled Daily Run.
           </p>
         </div>
         <label className="inline-flex shrink-0 items-center gap-2 text-sm font-medium text-gray-800">
@@ -302,23 +455,86 @@ export default function DailyRunModeSchedule({
                 Mon–Fri Import Mode, Sat–Sun API Mode
               </button>
             </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              {WEEKDAYS.map((day) => (
-                <label key={day.value} className="flex items-center justify-between gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm">
-                  <span className="font-medium text-gray-800">{day.label}</span>
-                  <ModeSelect
-                    value={weekdayModes[day.value] || 'api'}
-                    onChange={(mode) =>
-                      setWeekdayModes((current) => ({
-                        ...current,
-                        [day.value]: mode,
-                      }))
-                    }
-                    disabled={saving}
-                    label={`${day.label} mode`}
-                  />
-                </label>
-              ))}
+            <p className="mb-2 text-xs text-gray-500">
+              Each weekday can use its own email recipients for the recurring Daily Run
+              {saved?.run_time ? ` at ${saved.run_time}` : ''}
+              {saved?.timezone ? ` (${saved.timezone})` : ''}. A weekday without custom recipients uses
+              the vendor's saved recipients. Custom recipients apply even when automatic mode switching is off.
+            </p>
+            <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+              {WEEKDAYS.map((day) => {
+                const rule = weekdayRecipients[day.value] || emptyRecipientRule()
+                const openKey = `weekday-${day.value}`
+                return (
+                  <div key={day.value} className="rounded-lg border border-gray-200 px-3 py-2 text-sm">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-gray-800">
+                        {day.label}
+                        {saved?.run_time && (
+                          <span className="ml-2 text-xs font-normal text-gray-500">{saved.run_time}</span>
+                        )}
+                      </span>
+                      <ModeSelect
+                        value={weekdayModes[day.value] || 'api'}
+                        onChange={(mode) =>
+                          setWeekdayModes((current) => ({
+                            ...current,
+                            [day.value]: mode,
+                          }))
+                        }
+                        disabled={saving}
+                        label={`${day.label} mode`}
+                      />
+                    </div>
+                    <RecipientEditor
+                      custom={rule.custom}
+                      to={rule.email_recipients}
+                      bcc={rule.email_bcc_recipients}
+                      defaultTo={saved?.default_email_recipients || ''}
+                      defaultBcc={saved?.default_email_bcc_recipients || ''}
+                      disabled={saving}
+                      open={Boolean(openRecipients[openKey])}
+                      onToggleOpen={() =>
+                        setOpenRecipients((current) => ({ ...current, [openKey]: !current[openKey] }))
+                      }
+                      onCustomChange={(custom) =>
+                        setWeekdayRecipients((current) => {
+                          const previous = current[day.value] || emptyRecipientRule()
+                          const hasSelection = Boolean(previous.email_recipients || previous.email_bcc_recipients)
+                          return {
+                            ...current,
+                            [day.value]: {
+                              ...previous,
+                              custom,
+                              email_recipients:
+                                custom && !hasSelection
+                                  ? saved?.default_email_recipients || ''
+                                  : previous.email_recipients,
+                              email_bcc_recipients:
+                                custom && !hasSelection
+                                  ? saved?.default_email_bcc_recipients || ''
+                                  : previous.email_bcc_recipients,
+                            },
+                          }
+                        })
+                      }
+                      onRecipientsChange={(next) =>
+                        setWeekdayRecipients((current) => ({
+                          ...current,
+                          [day.value]: {
+                            ...(current[day.value] || emptyRecipientRule()),
+                            custom: true,
+                            email_recipients: next.to,
+                            email_bcc_recipients: next.bcc,
+                          },
+                        }))
+                      }
+                      label={day.label}
+                      fallbackLabel="Vendor recipients"
+                    />
+                  </div>
+                )
+              })}
             </div>
           </div>
 
@@ -326,43 +542,110 @@ export default function DailyRunModeSchedule({
             <h3 className="text-sm font-semibold text-gray-800">Specific date overrides</h3>
             <p className="mt-1 text-xs text-gray-500">
               A date override applies only on that date and takes priority over the weekday mode.
+              Custom recipients on a date take priority over the weekday recipients.
               Dates use the vendor timezone{saved?.timezone ? ` (${saved.timezone})` : ''}.
             </p>
 
             {overrides.length > 0 && (
               <ul className="mt-3 space-y-2">
-                {overrides.map((item) => (
-                  <li
-                    key={item.date}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm"
-                  >
-                    <span className="font-medium text-gray-800">{item.date}</span>
-                    <div className="flex items-center gap-2">
-                      <ModeSelect
-                        value={item.mode}
-                        onChange={(mode) =>
+                {overrides.map((item) => {
+                  const openKey = `date-${item.date}`
+                  const weekday = WEEKDAYS[(new Date(`${item.date}T00:00:00`).getDay() + 6) % 7]
+                  const weekdayRule = weekdayRecipients[weekday.value] || emptyRecipientRule()
+                  const fallbackCustom = weekdayRule.custom
+                  return (
+                    <li
+                      key={item.date}
+                      className="rounded-lg border border-gray-200 px-3 py-2 text-sm"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-medium text-gray-800">
+                          {item.date}
+                          <span className="ml-2 text-xs font-normal text-gray-500">
+                            {weekday.label}
+                            {saved?.run_time ? ` · ${saved.run_time}` : ''}
+                          </span>
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <ModeSelect
+                            value={item.mode}
+                            onChange={(mode) =>
+                              setOverrides((current) =>
+                                current.map((entry) =>
+                                  entry.date === item.date ? { ...entry, mode } : entry,
+                                ),
+                              )
+                            }
+                            disabled={saving}
+                            label={`Mode for ${item.date}`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOverrides((current) => current.filter((entry) => entry.date !== item.date))
+                            }
+                            disabled={saving}
+                            className="rounded-md border border-red-200 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                      <RecipientEditor
+                        custom={Boolean(item.custom_recipients)}
+                        to={item.email_recipients || ''}
+                        bcc={item.email_bcc_recipients || ''}
+                        defaultTo={fallbackCustom ? weekdayRule.email_recipients : saved?.default_email_recipients || ''}
+                        defaultBcc={fallbackCustom ? weekdayRule.email_bcc_recipients : saved?.default_email_bcc_recipients || ''}
+                        disabled={saving}
+                        open={Boolean(openRecipients[openKey])}
+                        onToggleOpen={() =>
+                          setOpenRecipients((current) => ({ ...current, [openKey]: !current[openKey] }))
+                        }
+                        onCustomChange={(custom) =>
+                          setOverrides((current) =>
+                            current.map((entry) => {
+                              if (entry.date !== item.date) return entry
+                              const hasSelection = Boolean(entry.email_recipients || entry.email_bcc_recipients)
+                              return {
+                                ...entry,
+                                custom_recipients: custom,
+                                email_recipients:
+                                  custom && !hasSelection
+                                    ? fallbackCustom
+                                      ? weekdayRule.email_recipients
+                                      : saved?.default_email_recipients || ''
+                                    : entry.email_recipients || '',
+                                email_bcc_recipients:
+                                  custom && !hasSelection
+                                    ? fallbackCustom
+                                      ? weekdayRule.email_bcc_recipients
+                                      : saved?.default_email_bcc_recipients || ''
+                                    : entry.email_bcc_recipients || '',
+                              }
+                            }),
+                          )
+                        }
+                        onRecipientsChange={(next) =>
                           setOverrides((current) =>
                             current.map((entry) =>
-                              entry.date === item.date ? { ...entry, mode } : entry,
+                              entry.date === item.date
+                                ? {
+                                    ...entry,
+                                    custom_recipients: true,
+                                    email_recipients: next.to,
+                                    email_bcc_recipients: next.bcc,
+                                  }
+                                : entry,
                             ),
                           )
                         }
-                        disabled={saving}
-                        label={`Mode for ${item.date}`}
+                        label={item.date}
+                        fallbackLabel={fallbackCustom ? `${weekday.label} recipients` : 'Vendor recipients'}
                       />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setOverrides((current) => current.filter((entry) => entry.date !== item.date))
-                        }
-                        disabled={saving}
-                        className="rounded-md border border-red-200 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  </li>
-                ))}
+                    </li>
+                  )
+                })}
               </ul>
             )}
 

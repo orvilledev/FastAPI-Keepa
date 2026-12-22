@@ -9,6 +9,7 @@ from app.scheduler import run_daily_job_for_category
 from app.services.daily_run_mode_schedule import (
     ModeScheduleValidationError,
     resolve_mode_for_date,
+    resolve_recipients_for_date,
     resolve_recurring_run_mode,
     validate_schedule_payload,
 )
@@ -63,6 +64,89 @@ def test_validation_rejects_bad_mode_and_duplicate_dates():
                 {"date": "2026-12-25", "mode": "uploaded"},
             ],
         )
+
+
+def test_weekday_and_date_recipients_override_vendor_recipients():
+    schedule = {
+        "enabled": False,
+        "weekday_modes": WEEKDAY_MODES,
+        "weekday_recipients": {
+            "mon": {
+                "custom": True,
+                "email_recipients": "monday@example.com",
+                "email_bcc_recipients": "bcc@example.com",
+            },
+            "fri": {
+                "custom": True,
+                "email_recipients": "friday@example.com",
+                "email_bcc_recipients": "",
+            },
+        },
+        "date_overrides": [
+            {
+                "date": "2026-12-25",
+                "mode": "api",
+                "custom_recipients": True,
+                "email_recipients": "holiday@example.com",
+                "email_bcc_recipients": "",
+            }
+        ],
+    }
+    assert resolve_recipients_for_date(schedule, date(2026, 12, 21), "vendor@example.com", None) == (
+        "monday@example.com",
+        "bcc@example.com",
+        "weekday",
+    )
+    assert resolve_recipients_for_date(schedule, date(2026, 12, 25), "vendor@example.com", None) == (
+        "holiday@example.com",
+        None,
+        "date",
+    )
+    assert resolve_recipients_for_date(schedule, date(2026, 12, 22), "vendor@example.com", "copy@example.com") == (
+        "vendor@example.com",
+        "copy@example.com",
+        "vendor",
+    )
+
+
+def test_custom_empty_recipient_list_is_kept_empty():
+    schedule = {
+        "weekday_recipients": {
+            "mon": {"custom": True, "email_recipients": "", "email_bcc_recipients": ""},
+        },
+        "date_overrides": [],
+    }
+    assert resolve_recipients_for_date(schedule, date(2026, 12, 21), "vendor@example.com", None) == (
+        None,
+        None,
+        "weekday",
+    )
+
+
+def test_validation_keeps_custom_recipients():
+    payload = validate_schedule_payload(
+        False,
+        WEEKDAY_MODES,
+        [{
+            "date": "2026-12-25",
+            "mode": "api",
+            "custom_recipients": True,
+            "email_recipients": "Holiday@Example.com",
+            "email_bcc_recipients": "",
+        }],
+        {
+            "mon": {
+                "custom": True,
+                "email_recipients": "monday@example.com, shared@example.com",
+                "email_bcc_recipients": "shared@example.com",
+            }
+        },
+    )
+    assert payload["date_overrides"][0]["custom_recipients"] is True
+    assert payload["date_overrides"][0]["email_recipients"] == "holiday@example.com"
+    assert payload["weekday_recipients"]["mon"]["email_recipients"] == "monday@example.com"
+    assert payload["weekday_recipients"]["mon"]["email_bcc_recipients"] == "shared@example.com"
+    assert payload["weekday_recipients"]["tue"]["custom"] is False
 
 
 def test_missing_storage_keeps_manual_mode():

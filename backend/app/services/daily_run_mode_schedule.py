@@ -7,8 +7,9 @@ Trigger Import Run Now keep using their existing behavior.
 from __future__ import annotations
 
 import logging
+import re
 from datetime import date, datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +19,7 @@ WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 VALID_MODES = {"api", "uploaded"}
 VALID_CATEGORIES = {"dnk", "clk", "obz", "ref", "bor", "sff", "tev", "cha", "jfs"}
 MAX_DATE_OVERRIDES = 60
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class ModeScheduleValidationError(ValueError):
@@ -35,8 +37,60 @@ def default_schedule(category: str, manual_mode: str = "api") -> Dict[str, Any]:
         "enabled": False,
         "weekday_modes": default_weekday_modes(manual_mode),
         "date_overrides": [],
+        "weekday_recipients": default_weekday_recipients(),
         "storage_ready": True,
     }
+
+
+def default_recipient_rule() -> Dict[str, Any]:
+    return {
+        "custom": False,
+        "email_recipients": "",
+        "email_bcc_recipients": "",
+    }
+
+
+def default_weekday_recipients() -> Dict[str, Dict[str, Any]]:
+    return {day: default_recipient_rule() for day in WEEKDAYS}
+
+
+def normalize_recipient_csv(raw: Any, allowed: Optional[set] = None) -> str:
+    if raw is None:
+        return ""
+    if isinstance(raw, (list, tuple)):
+        parts = [str(item) for item in raw]
+    else:
+        parts = str(raw).split(",")
+    seen = set()
+    emails: List[str] = []
+    for part in parts:
+        email = part.strip().lower()
+        if not email or not _EMAIL_RE.match(email) or email in seen:
+            continue
+        if allowed is not None and email not in allowed:
+            continue
+        seen.add(email)
+        emails.append(email)
+    return ",".join(emails)
+
+
+def normalize_recipient_rule(raw: Any, allowed: Optional[set] = None) -> Dict[str, Any]:
+    source = raw if isinstance(raw, dict) else {}
+    to_emails = normalize_recipient_csv(source.get("email_recipients"), allowed)
+    bcc_emails = normalize_recipient_csv(source.get("email_bcc_recipients"), allowed)
+    bcc_set = {email for email in bcc_emails.split(",") if email}
+    to_emails = ",".join(email for email in to_emails.split(",") if email and email not in bcc_set)
+    custom = bool(source.get("custom", source.get("custom_recipients", False)))
+    return {
+        "custom": custom,
+        "email_recipients": to_emails,
+        "email_bcc_recipients": bcc_emails,
+    }
+
+
+def normalize_weekday_recipients(raw: Any, allowed: Optional[set] = None) -> Dict[str, Dict[str, Any]]:
+    source = raw if isinstance(raw, dict) else {}
+    return {day: normalize_recipient_rule(source.get(day), allowed) for day in WEEKDAYS}
 
 
 def _normalize_mode(value: Any) -> Optional[str]:
@@ -53,10 +107,10 @@ def normalize_weekday_modes(raw: Any, fallback: str = "api") -> Dict[str, str]:
     return result
 
 
-def normalize_date_overrides(raw: Any) -> List[Dict[str, str]]:
+def normalize_date_overrides(raw: Any, allowed: Optional[set] = None) -> List[Dict[str, Any]]:
     if not isinstance(raw, list):
         return []
-    by_date: Dict[str, str] = {}
+    by_date: Dict[str, Dict[str, Any]] = {}
     for item in raw:
         if not isinstance(item, dict):
             continue
@@ -68,14 +122,30 @@ def normalize_date_overrides(raw: Any) -> List[Dict[str, str]]:
             parsed = datetime.strptime(raw_date, "%Y-%m-%d").date()
         except ValueError:
             continue
-        by_date[parsed.isoformat()] = mode
-    return [{"date": key, "mode": by_date[key]} for key in sorted(by_date)]
+        recipients = normalize_recipient_rule(
+            {
+                "custom": item.get("custom_recipients", False),
+                "email_recipients": item.get("email_recipients"),
+                "email_bcc_recipients": item.get("email_bcc_recipients"),
+            },
+            allowed,
+        )
+        by_date[parsed.isoformat()] = {
+            "date": parsed.isoformat(),
+            "mode": mode,
+            "custom_recipients": recipients["custom"],
+            "email_recipients": recipients["email_recipients"],
+            "email_bcc_recipients": recipients["email_bcc_recipients"],
+        }
+    return [by_date[key] for key in sorted(by_date)]
 
 
 def validate_schedule_payload(
     enabled: bool,
     weekday_modes: Any,
     date_overrides: Any,
+    weekday_recipients: Any = None,
+    allowed_emails: Optional[set] = None,
 ) -> Dict[str, Any]:
     if not isinstance(weekday_modes, dict):
         raise ModeScheduleValidationError("weekday_modes must list a mode for each weekday")
@@ -125,13 +195,42 @@ def validate_schedule_payload(
         if iso in seen_dates:
             raise ModeScheduleValidationError(f"Date override {iso} is listed more than once")
         seen_dates.add(iso)
-        cleaned_overrides.append({"date": iso, "mode": mode})
+        recipients = normalize_recipient_rule(
+            {
+                "custom": item.get("custom_recipients", False),
+                "email_recipients": item.get("email_recipients"),
+                "email_bcc_recipients": item.get("email_bcc_recipients"),
+            },
+            allowed_emails,
+        )
+        cleaned_overrides.append({
+            "date": iso,
+            "mode": mode,
+            "custom_recipients": recipients["custom"],
+            "email_recipients": recipients["email_recipients"],
+            "email_bcc_recipients": recipients["email_bcc_recipients"],
+        })
 
     cleaned_overrides.sort(key=lambda item: item["date"])
+
+    if weekday_recipients is not None and not isinstance(weekday_recipients, dict):
+        raise ModeScheduleValidationError("weekday_recipients must list recipient settings by weekday")
+    if isinstance(weekday_recipients, dict):
+        unknown_recipient_days = [str(key) for key in weekday_recipients if str(key) not in WEEKDAYS]
+        if unknown_recipient_days:
+            raise ModeScheduleValidationError(
+                f"Unknown weekday_recipients keys: {', '.join(unknown_recipient_days)}"
+            )
+
     return {
         "enabled": bool(enabled),
         "weekday_modes": cleaned_days,
         "date_overrides": cleaned_overrides,
+        "weekday_recipients": (
+            normalize_weekday_recipients(weekday_recipients, allowed_emails)
+            if weekday_recipients is not None
+            else None
+        ),
     }
 
 
@@ -187,6 +286,7 @@ def _schedule_from_record(category: str, row: Dict[str, Any], manual_mode: str) 
         "enabled": bool(row.get("enabled")),
         "weekday_modes": normalize_weekday_modes(row.get("weekday_modes"), manual_mode),
         "date_overrides": normalize_date_overrides(row.get("date_overrides")),
+        "weekday_recipients": normalize_weekday_recipients(row.get("weekday_recipients")),
         "updated_at": row.get("updated_at"),
         "storage_ready": True,
     }
@@ -279,7 +379,7 @@ def load_mode_schedule(db, category: str, manual_mode: str = "api") -> Dict[str,
     try:
         response = (
             db.table(TABLE)
-            .select("category, enabled, weekday_modes, date_overrides, updated_at")
+            .select("category, enabled, weekday_modes, date_overrides, weekday_recipients, updated_at")
             .eq("category", category)
             .limit(1)
             .execute()
@@ -308,11 +408,17 @@ def save_mode_schedule(
     updated_by: Optional[str],
 ) -> Dict[str, Any]:
     category = str(category or "").strip().lower()
+    existing = load_mode_schedule(db, category)
+    weekday_recipients = payload.get("weekday_recipients")
+    if weekday_recipients is None:
+        weekday_recipients = existing.get("weekday_recipients") or default_weekday_recipients()
+
     record = {
         "category": category,
         "enabled": payload["enabled"],
         "weekday_modes": payload["weekday_modes"],
         "date_overrides": payload["date_overrides"],
+        "weekday_recipients": weekday_recipients,
         "updated_by": updated_by,
         "updated_at": datetime.utcnow().isoformat(),
     }
@@ -362,3 +468,71 @@ def resolve_recurring_run_mode(
             local_now.date().isoformat(),
         )
     return chosen
+
+
+def resolve_recipients_for_date(
+    schedule: Optional[Dict[str, Any]],
+    local_date: date,
+    default_to: Optional[str],
+    default_bcc: Optional[str],
+) -> Tuple[Optional[str], Optional[str], str]:
+    """Recipients for a recurring scheduled run on a local calendar date.
+
+    A custom recipient list on a specific date wins over a custom list for that
+    weekday. Days without a custom list keep the vendor's saved recipients.
+    Returns (to, bcc, source).
+    """
+    if not schedule:
+        return default_to, default_bcc, "vendor"
+
+    iso = local_date.isoformat()
+    for item in normalize_date_overrides(schedule.get("date_overrides")):
+        if item["date"] == iso and item.get("custom_recipients"):
+            return (
+                item.get("email_recipients") or None,
+                item.get("email_bcc_recipients") or None,
+                "date",
+            )
+
+    weekday = WEEKDAYS[local_date.weekday()]
+    rule = normalize_weekday_recipients(schedule.get("weekday_recipients")).get(weekday)
+    if rule and rule.get("custom"):
+        return (
+            rule.get("email_recipients") or None,
+            rule.get("email_bcc_recipients") or None,
+            "weekday",
+        )
+    return default_to, default_bcc, "vendor"
+
+
+def resolve_recurring_run_recipients(
+    db,
+    category: str,
+    default_to: Optional[str],
+    default_bcc: Optional[str],
+    local_now: datetime,
+) -> Tuple[Optional[str], Optional[str]]:
+    """Recipients for the recurring scheduled run. Read failures keep vendor recipients."""
+    try:
+        schedule = load_mode_schedule(db, category)
+    except Exception as exc:
+        logger.warning(
+            "Could not load scheduled recipients for %s; using vendor recipients: %s",
+            str(category).upper(),
+            exc,
+        )
+        return default_to, default_bcc
+    to_recipients, bcc_recipients, source = resolve_recipients_for_date(
+        schedule,
+        local_now.date(),
+        default_to,
+        default_bcc,
+    )
+    if source != "vendor":
+        logger.info(
+            "%s recurring Daily Run uses custom %s recipients for %s",
+            str(category).upper(),
+            source,
+            local_now.date().isoformat(),
+        )
+    return to_recipients, bcc_recipients

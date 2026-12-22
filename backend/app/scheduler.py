@@ -518,6 +518,19 @@ async def _run_daily_job_for_category_impl(
                 lambda: resolve_recurring_run_mode(db, category, input_mode, current_time)
             )
 
+        if apply_mode_schedule and not normalized_forced_mode:
+            from app.services.daily_run_mode_schedule import resolve_recurring_run_recipients
+
+            custom_recipients, custom_bcc_recipients = await _run_sync(
+                lambda: resolve_recurring_run_recipients(
+                    db,
+                    category,
+                    custom_recipients,
+                    custom_bcc_recipients,
+                    current_time,
+                )
+            )
+
         run_date = current_time.strftime("%Y-%m-%d")
         if input_mode == "uploaded" and not normalized_forced_mode:
             # Clear dead 0/5 rows first so yesterday's stuck attempt cannot

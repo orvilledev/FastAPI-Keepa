@@ -94,6 +94,15 @@ class SameDayRunRequest(BaseModel):
 class ModeScheduleDateOverride(BaseModel):
     date: str
     mode: str
+    custom_recipients: bool = False
+    email_recipients: Optional[str] = None
+    email_bcc_recipients: Optional[str] = None
+
+
+class ModeScheduleRecipientRule(BaseModel):
+    custom: bool = False
+    email_recipients: Optional[str] = None
+    email_bcc_recipients: Optional[str] = None
 
 
 class ModeScheduleUpdate(BaseModel):
@@ -101,6 +110,7 @@ class ModeScheduleUpdate(BaseModel):
     enabled: bool = False
     weekday_modes: dict
     date_overrides: List[ModeScheduleDateOverride] = []
+    weekday_recipients: Optional[dict[str, ModeScheduleRecipientRule]] = None
 
 
 VALID_RUN_MODES = {"daily", "every_other_day", "custom_days"}
@@ -1414,24 +1424,40 @@ def delete_same_day_run(
 
 
 def _manual_input_mode_and_timezone(db: Client, category: str) -> tuple[str, str]:
-    manual_mode = "api"
-    timezone_name = "America/Chicago"
+    details = _vendor_schedule_display(db, category)
+    return details["manual_mode"], details["timezone"]
+
+
+def _vendor_schedule_display(db: Client, category: str) -> dict:
+    details = {
+        "manual_mode": "api",
+        "timezone": "America/Chicago",
+        "hour": None,
+        "minute": None,
+        "email_recipients": None,
+        "email_bcc_recipients": None,
+    }
     try:
         response = (
             db.table("scheduler_settings")
-            .select("input_mode, timezone")
+            .select("input_mode, timezone, hour, minute, email_recipients, email_bcc_recipients")
             .eq("category", category)
             .limit(1)
             .execute()
         )
         if response.data:
-            raw_mode = str(response.data[0].get("input_mode") or "").strip().lower()
+            row = response.data[0]
+            raw_mode = str(row.get("input_mode") or "").strip().lower()
             if raw_mode in VALID_INPUT_MODES:
-                manual_mode = raw_mode
-            timezone_name = str(response.data[0].get("timezone") or timezone_name)
+                details["manual_mode"] = raw_mode
+            details["timezone"] = str(row.get("timezone") or details["timezone"])
+            details["hour"] = row.get("hour")
+            details["minute"] = row.get("minute")
+            details["email_recipients"] = row.get("email_recipients")
+            details["email_bcc_recipients"] = row.get("email_bcc_recipients")
     except Exception as exc:
         logger.warning("Could not load manual input mode for %s: %s", category.upper(), exc)
-    return manual_mode, timezone_name
+    return details
 
 
 def _mode_schedule_response(db: Client, category: str) -> dict:
@@ -1439,10 +1465,13 @@ def _mode_schedule_response(db: Client, category: str) -> dict:
     from app.services.daily_run_mode_schedule import (
         load_mode_schedule,
         resolve_mode_for_date,
+        resolve_recipients_for_date,
         schedule_uses_import_mode,
     )
 
-    manual_mode, timezone_name = _manual_input_mode_and_timezone(db, category)
+    vendor_display = _vendor_schedule_display(db, category)
+    manual_mode = vendor_display["manual_mode"]
+    timezone_name = vendor_display["timezone"]
     schedule = load_mode_schedule(db, category, manual_mode)
     try:
         tz = pytz_timezone(timezone_name)
@@ -1463,8 +1492,27 @@ def _mode_schedule_response(db: Client, category: str) -> dict:
         next_run_date = None
 
     target_date = next_run_date or today
+    next_to, next_bcc, next_recipient_source = resolve_recipients_for_date(
+        schedule,
+        target_date,
+        vendor_display["email_recipients"],
+        vendor_display["email_bcc_recipients"],
+    )
+    run_time = None
+    try:
+        if vendor_display["hour"] is not None and vendor_display["minute"] is not None:
+            run_time = f"{int(vendor_display['hour']):02d}:{int(vendor_display['minute']):02d}"
+    except (TypeError, ValueError):
+        run_time = None
+
     return {
         **schedule,
+        "run_time": run_time,
+        "default_email_recipients": vendor_display["email_recipients"] or "",
+        "default_email_bcc_recipients": vendor_display["email_bcc_recipients"] or "",
+        "next_run_email_recipients": next_to or "",
+        "next_run_email_bcc_recipients": next_bcc or "",
+        "next_run_recipient_source": next_recipient_source,
         "category": category,
         "manual_input_mode": manual_mode,
         "timezone": timezone_name,
@@ -1503,11 +1551,20 @@ def update_mode_schedule(
         validate_schedule_payload,
     )
 
+    weekday_recipients = None
+    if body.weekday_recipients is not None:
+        weekday_recipients = {
+            day: rule.model_dump() for day, rule in body.weekday_recipients.items()
+        }
+    allowed_emails = _load_allowed_pool_emails(db, str(current_user.get("id") or ""))
+
     try:
         payload = validate_schedule_payload(
             body.enabled,
             body.weekday_modes,
             [item.model_dump() for item in body.date_overrides],
+            weekday_recipients,
+            allowed_emails,
         )
     except ModeScheduleValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
