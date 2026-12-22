@@ -30,8 +30,8 @@ class Settings(BaseSettings):
     # keepa_api_keys pool. Leave empty to fall back to the full key pool for
     # Import File.
     keepa_import_api_keys: str = ""
-    # Optional dedicated key pool for API Mode Daily Run, Same Day Run, and
-    # Express Jobs. When set, those product-API jobs use ONLY these keys.
+    # Optional dedicated key pool for API Mode Daily Run and Express Jobs.
+    # When set, those product-API jobs use ONLY these keys.
     # Leave empty to reuse KEEPA_IMPORT_API_KEYS, then the full pool.
     keepa_daily_api_keys: str = ""
     keepa_api_url: str = "https://api.keepa.com/"

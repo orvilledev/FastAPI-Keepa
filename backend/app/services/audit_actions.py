@@ -129,10 +129,6 @@ _ROUTES: Tuple[_Route, ...] = (
        "scheduler.upload_rerun", "tool", "Re-ran Import Mode Daily Run from an uploaded Keepa report"),
     _r("DELETE", r"^/api/v1/scheduler/uploaded-report/[^/]+$",
        "scheduler.upload_delete", "data", "Deleted an uploaded Keepa report"),
-    _r("POST", r"^/api/v1/scheduler/same-day-run$",
-       "scheduler.same_day_create", "job", "Scheduled an extra same-day Daily Run"),
-    _r("DELETE", r"^/api/v1/scheduler/same-day-run$",
-       "scheduler.same_day_cancel", "job", "Cancelled a pending same-day Daily Run"),
 
     # --- Analytics -------------------------------------------------------------
     _r("POST", r"^/api/v1/analytics/off-price/download-logs$",
@@ -499,10 +495,6 @@ def _enrich_label(
         return f"Deleted an uploaded Keepa report for {category}"
     if action == "scheduler.upload_rerun" and category:
         return f"Re-ran {category} Import Mode Daily Run from the uploaded Keepa report"
-    if action == "scheduler.same_day_create" and category:
-        return f"Scheduled an extra same-day Daily Run for {category}"
-    if action == "scheduler.same_day_cancel" and category:
-        return f"Cancelled a pending same-day Daily Run for {category}"
     if action == "keepa.scheduler_update" and category:
         return f"Updated Keepa Import scheduler settings for {category}"
     if action.startswith("keepa.") and category and "for " not in base_label.lower():

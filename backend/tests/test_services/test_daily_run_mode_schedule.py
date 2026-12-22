@@ -243,7 +243,7 @@ async def test_recurring_run_uses_automatic_schedule_without_changing_saved_mode
 
 
 @pytest.mark.asyncio
-async def test_same_day_style_call_ignores_automatic_schedule():
+async def test_non_recurring_call_ignores_automatic_schedule():
     db = _FakeDB(input_mode="api", schedule_enabled=True)
     upc_repo = MagicMock()
     upc_repo.get_all_upc_codes.return_value = []

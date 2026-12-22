@@ -128,16 +128,12 @@ type VendorSnapshot = {
   enabled: boolean
   next_run_time: string | null
   scheduled_time?: string
-  /** One-off Same Day Run (ISO). Watched separately from recurring next_run_time. */
-  same_day_run_at?: string | null
-  same_day_run_at_local?: string | null
 }
 
 /**
  * Watches calendar countdown data and opens the capybara modal at T-30.
  * When the PWA is minimized/hidden, also sends an OS notification; clicking it
  * (or restoring the window) shows the dancing capybara.
- * Also watches Same Day Run one-offs (same_day_run_at).
  * Read-only on vendor schedules — never mutates scheduler state.
  */
 export function useDailyRunCapybaraReminder(options: {
@@ -302,7 +298,7 @@ export function useDailyRunCapybaraReminder(options: {
     }
   }, [userId])
 
-  // T-30 detector — recurring + Same Day Run (Dashboard or Daily Run page mounted).
+  // T-30 detector — recurring Daily Run (Dashboard or Daily Run page mounted).
   useEffect(() => {
     if (!userId || alert) return
 
@@ -347,13 +343,6 @@ export function useDailyRunCapybaraReminder(options: {
         vendor.toUpperCase(),
         data.scheduled_time || 'Recurring Daily Run',
         true,
-      )
-      // Same Day one-off — still remind even if recurring schedule is stopped
-      pushIfDue(
-        data.same_day_run_at,
-        `${vendor.toUpperCase()} Same Day`,
-        data.same_day_run_at_local || 'Same Day Run',
-        false,
       )
     }
 

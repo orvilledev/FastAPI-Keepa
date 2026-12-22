@@ -391,8 +391,8 @@ export default function DailyRunModeSchedule({
             timezone already set for this vendor.
           </p>
           <p className="mt-1 text-sm text-gray-600">
-            This leaves the manual Input Mode toggle unchanged. Same Day Run and Trigger Import Run
-            Now keep their current behavior.
+            This leaves the manual Input Mode toggle unchanged. Trigger Import Run Now keeps its
+            current behavior.
           </p>
           <p className="mt-1 text-sm text-gray-600">
             Email recipients can be customized for each weekday and for each specific date. These

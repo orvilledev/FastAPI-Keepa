@@ -411,7 +411,7 @@ class MultiKeyKeepaClient:
     def load_daily_api_keys(cls) -> List[str]:
         """Load the restricted product-API key pool, or [] when unset.
 
-        Used by API Mode Daily Run, Same Day Run, and Express Jobs.
+        Used by API Mode Daily Run and Express Jobs.
         Prefers ``KEEPA_DAILY_API_KEYS``. If that is empty, reuses the Import
         File high-refill pool. Empty means the caller should use the full pool.
         """

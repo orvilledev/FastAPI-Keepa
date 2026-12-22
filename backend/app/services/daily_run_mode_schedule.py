@@ -1,8 +1,8 @@
 """Automatic API / Import mode selection for recurring scheduled Daily Runs.
 
 The rules are stored apart from scheduler_settings.input_mode. Only the
-recurring scheduled Daily Run consults them. Manual mode, Same Day Run, and
-Trigger Import Run Now keep using their existing behavior.
+recurring scheduled Daily Run consults them. Manual mode and Trigger Import
+Run Now keep using their existing behavior.
 """
 from __future__ import annotations
 

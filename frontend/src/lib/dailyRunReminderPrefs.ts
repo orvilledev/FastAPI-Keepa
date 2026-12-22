@@ -99,7 +99,7 @@ function saveFiredMap(userId: string, map: FiredMap): void {
   }
 }
 
-/** One reminder per user + vendor + scheduled run timestamp (recurring or same-day). */
+/** One reminder per user + vendor + scheduled run timestamp. */
 export function hasReminderFiredForRun(
   userId: string,
   vendor: ReminderVendorCode,
