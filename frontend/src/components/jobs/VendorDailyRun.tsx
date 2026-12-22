@@ -760,7 +760,7 @@ export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
                   className={`px-2 py-0.5 rounded font-semibold ${
                     modeSchedule.next_run_mode === 'uploaded'
                       ? 'bg-[#81B81D]/20 text-[#111827]'
-                      : 'bg-green-100 text-green-800'
+                      : 'bg-[#F97316]/20 text-[#9A3412]'
                   }`}
                 >
                   {modeSchedule.next_run_mode === 'uploaded' ? 'Import Mode' : 'API Mode'}

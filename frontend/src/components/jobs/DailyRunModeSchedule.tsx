@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { schedulerApi, type DailyRunInputMode, type ModeScheduleResponse } from '../../services/api'
 
 type VendorCode = 'dnk' | 'clk' | 'obz' | 'ref' | 'bor' | 'sff' | 'tev' | 'cha' | 'jfs'
@@ -25,6 +25,97 @@ function modeLabel(mode: DailyRunInputMode | string | undefined) {
 
 function weekdayModesFrom(manualMode: DailyRunInputMode): Record<string, DailyRunInputMode> {
   return Object.fromEntries(WEEKDAYS.map((day) => [day.value, manualMode]))
+}
+
+const MODE_OPTIONS: Array<{ value: DailyRunInputMode; label: string }> = [
+  { value: 'api', label: 'API Mode' },
+  { value: 'uploaded', label: 'Import Mode' },
+]
+
+function modeColorClasses(mode: DailyRunInputMode | string | undefined, strong = false) {
+  if (mode === 'uploaded') {
+    return strong
+      ? 'border-[#81B81D] bg-[#81B81D] text-white'
+      : 'border-[#81B81D]/70 bg-[#81B81D]/20 text-[#36510a]'
+  }
+  return strong
+    ? 'border-[#F97316] bg-[#F97316] text-white'
+    : 'border-[#F97316]/80 bg-[#F97316]/20 text-[#9A3412]'
+}
+
+interface ModeSelectProps {
+  value: DailyRunInputMode
+  onChange: (mode: DailyRunInputMode) => void
+  disabled?: boolean
+  label: string
+}
+
+function ModeSelect({ value, onChange, disabled, label }: ModeSelectProps) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const closeOnOutside = (event: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
+        setOpen(false)
+      }
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', closeOnOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [open])
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((current) => !current)}
+        disabled={disabled}
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className={`inline-flex min-w-[8.5rem] items-center justify-between gap-2 rounded-md border px-2 py-1 text-sm font-semibold disabled:opacity-50 ${modeColorClasses(value)}`}
+      >
+        <span>{modeLabel(value)}</span>
+        <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
+        </svg>
+      </button>
+      {open && (
+        <div
+          role="listbox"
+          aria-label={label}
+          className="absolute right-0 z-30 mt-1 min-w-[8.5rem] space-y-1 rounded-md border border-gray-200 bg-white p-1 shadow-lg"
+        >
+          {MODE_OPTIONS.map((option) => {
+            const selected = option.value === value
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                onClick={() => {
+                  onChange(option.value)
+                  setOpen(false)
+                }}
+                className={`block w-full rounded border px-2 py-1.5 text-left text-sm font-semibold ${modeColorClasses(option.value, selected)}`}
+              >
+                {option.label}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
 }
 
 export default function DailyRunModeSchedule({
@@ -183,19 +274,25 @@ export default function DailyRunModeSchedule({
             <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
               <p>
                 Manual Input Mode:{' '}
-                <span className="font-semibold">{modeLabel(saved.manual_input_mode)}</span>
+                <span className={`rounded border px-2 py-0.5 font-semibold ${modeColorClasses(saved.manual_input_mode)}`}>{modeLabel(saved.manual_input_mode)}</span>
               </p>
               <p>
                 Next scheduled Daily Run
                 {saved.next_run_local ? ` (${saved.next_run_local})` : ` on ${saved.next_run_date}`}
-                : <span className="font-semibold">{modeLabel(saved.next_run_mode)}</span>
+                : <span className={`rounded border px-2 py-0.5 font-semibold ${modeColorClasses(saved.next_run_mode)}`}>{modeLabel(saved.next_run_mode)}</span>
               </p>
             </div>
           )}
 
           <div>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-gray-800">Mode by weekday</h3>
+              <div className="flex flex-wrap items-center gap-3">
+                <h3 className="text-sm font-semibold text-gray-800">Mode by weekday</h3>
+                <span className="inline-flex items-center gap-3 text-xs font-medium">
+                  <span className={`rounded border px-2 py-0.5 ${modeColorClasses('api')}`}>API Mode</span>
+                  <span className={`rounded border px-2 py-0.5 ${modeColorClasses('uploaded')}`}>Import Mode</span>
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={applyWeekdayExample}
@@ -209,21 +306,17 @@ export default function DailyRunModeSchedule({
               {WEEKDAYS.map((day) => (
                 <label key={day.value} className="flex items-center justify-between gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm">
                   <span className="font-medium text-gray-800">{day.label}</span>
-                  <select
+                  <ModeSelect
                     value={weekdayModes[day.value] || 'api'}
-                    onChange={(event) =>
+                    onChange={(mode) =>
                       setWeekdayModes((current) => ({
                         ...current,
-                        [day.value]: event.target.value as DailyRunInputMode,
+                        [day.value]: mode,
                       }))
                     }
                     disabled={saving}
-                    aria-label={`${day.label} mode`}
-                    className="rounded-md border border-gray-300 px-2 py-1 text-sm"
-                  >
-                    <option value="api">API Mode</option>
-                    <option value="uploaded">Import Mode</option>
-                  </select>
+                    label={`${day.label} mode`}
+                  />
                 </label>
               ))}
             </div>
@@ -245,24 +338,18 @@ export default function DailyRunModeSchedule({
                   >
                     <span className="font-medium text-gray-800">{item.date}</span>
                     <div className="flex items-center gap-2">
-                      <select
+                      <ModeSelect
                         value={item.mode}
-                        onChange={(event) =>
+                        onChange={(mode) =>
                           setOverrides((current) =>
                             current.map((entry) =>
-                              entry.date === item.date
-                                ? { ...entry, mode: event.target.value as DailyRunInputMode }
-                                : entry,
+                              entry.date === item.date ? { ...entry, mode } : entry,
                             ),
                           )
                         }
                         disabled={saving}
-                        aria-label={`Mode for ${item.date}`}
-                        className="rounded-md border border-gray-300 px-2 py-1 text-sm"
-                      >
-                        <option value="api">API Mode</option>
-                        <option value="uploaded">Import Mode</option>
-                      </select>
+                        label={`Mode for ${item.date}`}
+                      />
                       <button
                         type="button"
                         onClick={() =>
@@ -292,15 +379,12 @@ export default function DailyRunModeSchedule({
               </label>
               <label className="text-sm text-gray-700">
                 <span className="mb-1 block text-xs font-medium">Mode</span>
-                <select
+                <ModeSelect
                   value={newMode}
-                  onChange={(event) => setNewMode(event.target.value as DailyRunInputMode)}
+                  onChange={setNewMode}
                   disabled={saving}
-                  className="rounded-md border border-gray-300 px-2 py-1.5 text-sm"
-                >
-                  <option value="api">API Mode</option>
-                  <option value="uploaded">Import Mode</option>
-                </select>
+                  label="Mode for new date override"
+                />
               </label>
               <button
                 type="button"
