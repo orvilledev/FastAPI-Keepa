@@ -41,6 +41,7 @@ interface ProtectedRouteProps {
   requireStampCartonNumbersAccess?: boolean
   requireBinCounterAccess?: boolean
   requirePurchasePriceCatalogAccess?: boolean
+  requireSuperadmin?: boolean
 }
 
 export default function ProtectedRoute({
@@ -65,6 +66,7 @@ export default function ProtectedRoute({
   requireStampCartonNumbersAccess = false,
   requireBinCounterAccess = false,
   requirePurchasePriceCatalogAccess = false,
+  requireSuperadmin = false,
 }: ProtectedRouteProps) {
   const {
     hasKeepaAccess,
@@ -219,6 +221,10 @@ export default function ProtectedRoute({
     if (!canAccessPurchasePriceCatalog(email, isSuperadmin)) {
       return <Navigate to={isWarehouseOnly ? '/label-station' : '/dashboard'} replace />
     }
+  }
+
+  if (requireSuperadmin && !isSuperadmin) {
+    return <Navigate to={isWarehouseOnly ? '/label-station' : '/dashboard'} replace />
   }
 
   return <>{children}</>

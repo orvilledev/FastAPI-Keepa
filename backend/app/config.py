@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     # Leave empty to reuse KEEPA_IMPORT_API_KEYS, then the full pool.
     keepa_daily_api_keys: str = ""
     keepa_api_url: str = "https://api.keepa.com/"
+    # Local helper scripts read RENDER_API_KEY from backend/.env. Accept it here so
+    # Settings startup does not fail on that extra key; the API itself does not use it.
+    render_api_key: str = ""
     # Keepa request-shape tuning for performance
     keepa_domain: str = "1"
     keepa_stats_window_days: int = 180

@@ -34,6 +34,126 @@ export function getApiBaseUrl(): string {
   return API_URL
 }
 
+export type ToolHealthStatus = 'healthy' | 'degraded' | 'down' | 'unknown'
+
+export interface ToolHealthUser {
+  display_name: string | null
+  email: string | null
+  status: string
+  client_type: string
+  path: string | null
+  last_activity_at: string | null
+}
+
+export interface ToolHealthEvent {
+  action: string | null
+  label: string | null
+  user_display_name: string | null
+  user_email: string | null
+  status_code: number | null
+  failed: boolean
+  created_at: string | null
+  client_type: string | null
+}
+
+export interface ToolHealthTool {
+  id: string
+  name: string
+  section: string
+  icon: string
+  path: string
+  client_side: boolean
+  depends_on: string[]
+  dependencies_down: string[]
+  health_status: ToolHealthStatus | string
+  health_percent: number
+  health_label: string
+  open_count: number
+  active_count: number
+  idle_count: number
+  web_count: number
+  electron_count: number
+  users: ToolHealthUser[]
+  working: boolean
+  stuck: boolean
+  working_detail: string | null
+  runs_24h: number
+  errors_24h: number
+  unique_users_24h: number
+  last_used_at: string | null
+  last_success_at: string | null
+  last_error_at: string | null
+  last_error: string | null
+  last_label: string | null
+  hourly_runs: number[]
+  hourly_errors: number[]
+  recent_events: ToolHealthEvent[]
+}
+
+export interface ToolHealthSnapshot {
+  as_of: string
+  summary: {
+    tool_count: number
+    healthy_count: number
+    degraded_count: number
+    down_count: number
+    unknown_count: number
+    in_use_count: number
+    working_count: number
+    attention: Array<{
+      id: string
+      name: string
+      health_status: string
+      health_label: string
+      health_percent: number
+      reason: string
+    }>
+  }
+  app: {
+    api: { ok: boolean }
+    database: { ok: boolean; latency_ms: number | null }
+    keepa: {
+      keys: Array<{
+        index: number
+        label: string
+        fingerprint: string
+        ok: boolean
+        tokens_left: number | null
+        refill_rate: number | null
+        refill_in_ms: number | null
+        bucket_max: number | null
+      }>
+      pool_size: number
+      ok_keys: number
+      error?: string
+    }
+    email: {
+      effective_transport?: string
+      smtp_configured?: boolean
+      graph_configured?: boolean
+    }
+    scheduler: { ok: boolean; running: boolean; job_count: number }
+    maintenance: {
+      maintenance_mode: boolean
+      maintenance_web?: boolean
+      maintenance_electron?: boolean
+      message?: string | null
+    }
+    jobs: { processing: number; failed_24h: number }
+    presence: {
+      online_total: number
+      web_count: number
+      electron_count: number
+      active_count: number
+      idle_count: number
+    }
+    dimensioner: { ok: boolean; last_scan_at: string | null }
+  }
+  tools: ToolHealthTool[]
+  audit_available: boolean
+  audit_sample_size: number
+}
+
 export interface AuditLogEntry {
   id: string | null
   action: string
@@ -503,6 +623,12 @@ export const authApi = {
       '/api/v1/audit/events',
       { action, detail, metadata },
     )
+    return response.data
+  },
+  getToolHealth: async () => {
+    const response = await api.get<ToolHealthSnapshot>('/api/v1/admin/tool-health', {
+      timeout: 35_000,
+    })
     return response.data
   },
   listAuditEvents: async (params?: {

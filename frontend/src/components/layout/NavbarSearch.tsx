@@ -240,6 +240,7 @@ function buildSearchItems(
 
   if (isSuperadmin) {
     items.push({ label: 'User Management', path: '/admin/users', section: 'General' })
+    items.push({ label: 'Tool Health', path: '/admin/tool-health', section: 'General' })
   }
   if (showSessionAudit) {
     items.push(

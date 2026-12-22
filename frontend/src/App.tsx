@@ -84,6 +84,7 @@ const Notifications = lazy(() => import('./components/notifications/Notification
 const UserManagement = lazy(() => import('./components/admin/UserManagement'))
 const LiveAppSessions = lazy(() => import('./components/admin/LiveAppSessions'))
 const AuditLog = lazy(() => import('./components/admin/AuditLog'))
+const ToolHealth = lazy(() => import('./components/admin/ToolHealth'))
 const Feedback = lazy(() => import('./components/feedback/Feedback'))
 const TeamChat = lazy(() => import('./components/chat/TeamChat'))
 const OffPriceAnalytics = lazy(() => import('./components/analytics/OffPriceAnalytics'))
@@ -677,6 +678,14 @@ function AppRoutes() {
           <Route path="tools/job-aids" element={<Navigate to="/faq" replace />} />
           <Route path="tools/my-toolbox" element={<Navigate to="/dashboard" replace />} />
           <Route path="admin/users" element={<UserManagement />} />
+          <Route
+            path="admin/tool-health"
+            element={
+              <ProtectedRoute requireSuperadmin={true}>
+                <ToolHealth />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="admin/live-sessions"
             element={

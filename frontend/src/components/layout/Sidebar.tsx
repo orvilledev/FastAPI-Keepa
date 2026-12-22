@@ -112,6 +112,13 @@ const Icons = {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
     </svg>
   ),
+  toolHealth: (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12h3l2-5 4 10 2-5h7" />
+      <rect x="15.5" y="8" width="6" height="8" rx="1" strokeWidth={2} />
+      <path strokeWidth={2} d="M21.5 11h1v2h-1" />
+    </svg>
+  ),
   mail: (
     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8m-18 8h18a2 2 0 002-2V8a2 2 0 00-2-2H3a2 2 0 00-2 2v6a2 2 0 002 2z" />
@@ -441,6 +448,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
       '/feedback': Icons.feedback,
       '/notifications': Icons.mail,
       '/admin/users': Icons.users,
+      '/admin/tool-health': Icons.toolHealth,
       '/admin/live-sessions': Icons.liveSessions,
       '/admin/audit-log': Icons.audit,
     }
@@ -1305,6 +1313,14 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
               label="User Management"
               icon={Icons.users}
               id="admin-users"
+            />
+          )}
+          {isSuperadmin && (
+            <ToolLink
+              to="/admin/tool-health"
+              label="Tool Health"
+              icon={Icons.toolHealth}
+              id="admin-tool-health"
             />
           )}
           {canViewSessionAudit && (
