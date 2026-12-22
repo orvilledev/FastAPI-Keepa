@@ -116,7 +116,8 @@ export default function VendorDailyRun({ vendor }: VendorDailyRunProps) {
   const [modeSchedule, setModeSchedule] = useState<ModeScheduleResponse | null>(null)
   const handleModeScheduleChange = useCallback((schedule: ModeScheduleResponse | null) => {
     setModeSchedule(schedule)
-  }, [])
+    void schedulerApi.getNextRun(vendor).then(setNextRun).catch(() => undefined)
+  }, [vendor])
   const automaticScheduleUsesImport = Boolean(modeSchedule?.enabled && modeSchedule.uses_import_mode)
   const showUploadPanel = isUploadMode || automaticScheduleUsesImport
   const automaticModeActive = Boolean(modeSchedule?.enabled)

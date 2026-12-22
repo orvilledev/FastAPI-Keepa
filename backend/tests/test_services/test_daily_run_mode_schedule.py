@@ -8,6 +8,7 @@ import pytest
 from app.scheduler import run_daily_job_for_category
 from app.services.daily_run_mode_schedule import (
     ModeScheduleValidationError,
+    group_run_days_by_time,
     resolve_mode_for_date,
     resolve_recipients_for_date,
     resolve_recurring_run_mode,
@@ -50,6 +51,50 @@ def test_date_override_takes_priority_over_weekday():
     }
     assert resolve_mode_for_date(schedule, date(2026, 12, 25), "uploaded") == "api"
     assert resolve_mode_for_date(schedule, date(2026, 12, 24), "api") == "uploaded"
+
+
+def test_custom_weekday_times_group_run_days():
+    weekday_times = {
+        "sat": {"custom": True, "hour": 21, "minute": 30},
+        "sun": {"custom": True, "hour": 21, "minute": 30},
+    }
+    groups = group_run_days_by_time("daily", [], weekday_times, 20, 0)
+    assert groups[(20, 0)] == ["mon", "tue", "wed", "thu", "fri"]
+    assert groups[(21, 30)] == ["sat", "sun"]
+
+
+def test_weekday_without_custom_time_keeps_vendor_time():
+    groups = group_run_days_by_time("custom_days", ["mon", "wed"], {}, 7, 15)
+    assert groups == {(7, 15): ["mon", "wed"]}
+
+
+def test_validation_accepts_custom_weekday_times_and_rejects_bad_clock():
+    payload = validate_schedule_payload(
+        True,
+        WEEKDAY_MODES,
+        [],
+        weekday_times={
+            day: (
+                {"custom": True, "hour": 18, "minute": 45}
+                if day == "fri"
+                else {"custom": False, "hour": None, "minute": None}
+            )
+            for day in WEEKDAY_MODES
+        },
+    )
+    assert payload["weekday_times"]["fri"] == {"custom": True, "hour": 18, "minute": 45}
+    assert payload["weekday_times"]["mon"]["custom"] is False
+
+    with pytest.raises(ModeScheduleValidationError):
+        validate_schedule_payload(
+            True,
+            WEEKDAY_MODES,
+            [],
+            weekday_times={
+                day: {"custom": True, "hour": 24, "minute": 0}
+                for day in WEEKDAY_MODES
+            },
+        )
 
 
 def test_validation_rejects_bad_mode_and_duplicate_dates():

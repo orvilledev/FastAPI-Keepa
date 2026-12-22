@@ -1126,6 +1126,12 @@ export interface ModeScheduleRecipientRule {
   email_bcc_recipients: string
 }
 
+export interface ModeScheduleTimeRule {
+  custom: boolean
+  hour: number | null
+  minute: number | null
+}
+
 export interface ModeScheduleDateOverride {
   date: string
   mode: DailyRunInputMode
@@ -1140,7 +1146,9 @@ export interface ModeScheduleResponse {
   weekday_modes: Record<string, DailyRunInputMode>
   date_overrides: ModeScheduleDateOverride[]
   weekday_recipients?: Record<string, ModeScheduleRecipientRule>
+  weekday_times?: Record<string, ModeScheduleTimeRule>
   run_time?: string | null
+  run_mode?: 'daily' | 'every_other_day' | 'custom_days' | string
   default_email_recipients?: string
   default_email_bcc_recipients?: string
   next_run_email_recipients?: string
@@ -1292,6 +1300,7 @@ export const schedulerApi = {
       weekday_modes: Record<string, 'api' | 'uploaded'>
       date_overrides: ModeScheduleDateOverride[]
       weekday_recipients?: Record<string, ModeScheduleRecipientRule>
+      weekday_times?: Record<string, ModeScheduleTimeRule>
     },
     category: 'dnk' | 'clk' | 'obz' | 'ref' | 'bor' | 'sff' | 'tev' | 'cha' | 'jfs',
   ) => {

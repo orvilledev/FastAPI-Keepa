@@ -5,6 +5,7 @@ import {
   type ModeScheduleDateOverride,
   type ModeScheduleRecipientRule,
   type ModeScheduleResponse,
+  type ModeScheduleTimeRule,
 } from '../../services/api'
 import EmailRecipientsPicker from './EmailRecipientsPicker'
 
@@ -32,6 +33,51 @@ function modeLabel(mode: DailyRunInputMode | string | undefined) {
 
 function emptyRecipientRule(): ModeScheduleRecipientRule {
   return { custom: false, email_recipients: '', email_bcc_recipients: '' }
+}
+
+function emptyTimeRule(): ModeScheduleTimeRule {
+  return { custom: false, hour: null, minute: null }
+}
+
+function weekdayTimesFrom(
+  source?: Record<string, ModeScheduleTimeRule>,
+): Record<string, ModeScheduleTimeRule> {
+  return Object.fromEntries(
+    WEEKDAYS.map((day) => {
+      const rule = source?.[day.value]
+      return [
+        day.value,
+        {
+          custom: Boolean(rule?.custom),
+          hour: typeof rule?.hour === 'number' ? rule.hour : null,
+          minute: typeof rule?.minute === 'number' ? rule.minute : null,
+        },
+      ]
+    }),
+  )
+}
+
+function formatClock(hour: number | null | undefined, minute: number | null | undefined) {
+  if (typeof hour !== 'number' || typeof minute !== 'number') return ''
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+}
+
+function vendorClock(runTime?: string | null) {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(runTime || '')
+  if (!match) return { hour: 0, minute: 0, text: '00:00' }
+  const hour = Number(match[1])
+  const minute = Number(match[2])
+  return { hour, minute, text: formatClock(hour, minute) }
+}
+
+function displayedWeekdayTime(
+  rule: ModeScheduleTimeRule | undefined,
+  runTime?: string | null,
+) {
+  if (rule?.custom && typeof rule.hour === 'number' && typeof rule.minute === 'number') {
+    return formatClock(rule.hour, rule.minute)
+  }
+  return vendorClock(runTime).text
 }
 
 function weekdayRecipientsFrom(
@@ -253,6 +299,9 @@ export default function DailyRunModeSchedule({
   const [weekdayRecipients, setWeekdayRecipients] = useState<Record<string, ModeScheduleRecipientRule>>(
     () => weekdayRecipientsFrom(),
   )
+  const [weekdayTimes, setWeekdayTimes] = useState<Record<string, ModeScheduleTimeRule>>(
+    () => weekdayTimesFrom(),
+  )
   const [openRecipients, setOpenRecipients] = useState<Record<string, boolean>>({})
   const [newDate, setNewDate] = useState('')
   const [newMode, setNewMode] = useState<DailyRunInputMode>('api')
@@ -275,6 +324,7 @@ export default function DailyRunModeSchedule({
         })),
       )
       setWeekdayRecipients(weekdayRecipientsFrom(schedule.weekday_recipients))
+      setWeekdayTimes(weekdayTimesFrom(schedule.weekday_times))
       onScheduleChange?.(schedule)
     },
     [manualMode, onScheduleChange],
@@ -351,6 +401,7 @@ export default function DailyRunModeSchedule({
             email_bcc_recipients: item.email_bcc_recipients || '',
           })),
           weekday_recipients: weekdayRecipients,
+          weekday_times: weekdayTimes,
         },
         vendor,
       )
@@ -358,7 +409,7 @@ export default function DailyRunModeSchedule({
       setSuccess(
         result.enabled
           ? `${vendor.toUpperCase()} automatic mode schedule saved and turned on.`
-          : `${vendor.toUpperCase()} automatic mode schedule saved and turned off. Scheduled runs use the manual mode. Custom recipients saved for each day still apply to the recurring Daily Run.`,
+          : `${vendor.toUpperCase()} automatic mode schedule saved and turned off. Scheduled runs use the manual mode. Custom weekday times and recipients still apply to the recurring Daily Run.`,
       )
     } catch (err: any) {
       const detail = err?.response?.data?.detail
@@ -387,8 +438,8 @@ export default function DailyRunModeSchedule({
           <h2 className="text-xl font-semibold text-gray-900">Automatic Mode Schedule</h2>
           <p className="mt-1 text-sm text-gray-600">
             Choose API Mode or Import Mode for each weekday of the {vendor.toUpperCase()} recurring
-            scheduled Daily Run. The mode is chosen when that run starts, using the run time and
-            timezone already set for this vendor.
+            scheduled Daily Run. Each weekday can also use its own run time in the vendor timezone.
+            A weekday left on the vendor time follows Scheduler Settings.
           </p>
           <p className="mt-1 text-sm text-gray-600">
             This leaves the manual Input Mode toggle unchanged. Trigger Import Run Now keeps its
@@ -456,24 +507,53 @@ export default function DailyRunModeSchedule({
               </button>
             </div>
             <p className="mb-2 text-xs text-gray-500">
-              Each weekday can use its own email recipients for the recurring Daily Run
-              {saved?.run_time ? ` at ${saved.run_time}` : ''}
-              {saved?.timezone ? ` (${saved.timezone})` : ''}. A weekday without custom recipients uses
-              the vendor's saved recipients. Custom recipients apply even when automatic mode switching is off.
+              Each weekday can use its own run time and email recipients for the recurring Daily Run
+              {saved?.timezone ? ` (${saved.timezone})` : ''}. A weekday without a custom time uses the
+              vendor time{saved?.run_time ? ` ${saved.run_time}` : ''} from Scheduler Settings. A weekday
+              without custom recipients uses the vendor's saved recipients. Custom times and recipients
+              apply even when automatic mode switching is off.
+              {saved?.run_mode === 'every_other_day'
+                ? ' Every other day keeps the vendor time from Scheduler Settings.'
+                : ''}
             </p>
             <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
               {WEEKDAYS.map((day) => {
                 const rule = weekdayRecipients[day.value] || emptyRecipientRule()
+                const timeRule = weekdayTimes[day.value] || emptyTimeRule()
+                const timeValue = displayedWeekdayTime(timeRule, saved?.run_time)
+                const timesApply = saved?.run_mode !== 'every_other_day'
                 const openKey = `weekday-${day.value}`
                 return (
                   <div key={day.value} className="rounded-lg border border-gray-200 px-3 py-2 text-sm">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-gray-800">
                         {day.label}
-                        {saved?.run_time && (
-                          <span className="ml-2 text-xs font-normal text-gray-500">{saved.run_time}</span>
-                        )}
                       </span>
+                      <div className="flex items-center gap-2">
+                        <label className="flex items-center gap-1 text-xs text-gray-600">
+                          <span className="sr-only">{day.label} run time</span>
+                          <input
+                            type="time"
+                            value={timeValue}
+                            disabled={saving || !timesApply}
+                            aria-label={`${day.label} run time`}
+                            onChange={(event) => {
+                              const [hourText, minuteText] = event.target.value.split(':')
+                              const hour = Number(hourText)
+                              const minute = Number(minuteText)
+                              if (!Number.isInteger(hour) || !Number.isInteger(minute)) return
+                              const vendor = vendorClock(saved?.run_time)
+                              const custom = hour !== vendor.hour || minute !== vendor.minute
+                              setWeekdayTimes((current) => ({
+                                ...current,
+                                [day.value]: custom
+                                  ? { custom: true, hour, minute }
+                                  : emptyTimeRule(),
+                              }))
+                            }}
+                            className="rounded-md border border-gray-300 px-2 py-1 text-sm text-gray-800 disabled:opacity-50"
+                          />
+                        </label>
                       <ModeSelect
                         value={weekdayModes[day.value] || 'api'}
                         onChange={(mode) =>
@@ -485,6 +565,7 @@ export default function DailyRunModeSchedule({
                         disabled={saving}
                         label={`${day.label} mode`}
                       />
+                      </div>
                     </div>
                     <RecipientEditor
                       custom={rule.custom}
@@ -543,7 +624,8 @@ export default function DailyRunModeSchedule({
             <p className="mt-1 text-xs text-gray-500">
               A date override applies only on that date and takes priority over the weekday mode.
               Custom recipients on a date take priority over the weekday recipients.
-              Dates use the vendor timezone{saved?.timezone ? ` (${saved.timezone})` : ''}.
+                  Dates use the vendor timezone{saved?.timezone ? ` (${saved.timezone})` : ''}.
+                  A date override runs at that weekday's time.
             </p>
 
             {overrides.length > 0 && (
@@ -563,7 +645,7 @@ export default function DailyRunModeSchedule({
                           {item.date}
                           <span className="ml-2 text-xs font-normal text-gray-500">
                             {weekday.label}
-                            {saved?.run_time ? ` · ${saved.run_time}` : ''}
+                            {` · ${displayedWeekdayTime(weekdayTimes[weekday.value], saved?.run_time)}`}
                           </span>
                         </span>
                         <div className="flex items-center gap-2">

@@ -1030,6 +1030,69 @@ async def _run_daily_job_for_category_impl(
                 )
 
 
+def daily_job_id(category: str) -> str:
+    return f"daily_{category}_job"
+
+
+def is_daily_job_id(category: str, job_id: str) -> bool:
+    job_id = str(job_id or "")
+    return job_id == daily_job_id(category) or (
+        job_id.startswith(f"daily_{category}_") and job_id.endswith("_job")
+    )
+
+
+def remove_daily_jobs(category: str) -> None:
+    try:
+        jobs = list(scheduler.get_jobs())
+    except Exception:
+        jobs = []
+    for job in jobs:
+        if is_daily_job_id(category, getattr(job, "id", "")):
+            try:
+                scheduler.remove_job(job.id)
+            except Exception:
+                pass
+
+
+def next_daily_job(category: str):
+    """Return the soonest pending Daily Run job for a vendor, or None."""
+    try:
+        jobs = list(scheduler.get_jobs())
+    except Exception:
+        return None
+    pending = [
+        job for job in jobs
+        if is_daily_job_id(category, getattr(job, "id", "")) and getattr(job, "next_run_time", None)
+    ]
+    if not pending:
+        return None
+    return min(pending, key=lambda job: job.next_run_time)
+
+
+def _load_weekday_times(category: str) -> dict:
+    try:
+        from app.services.daily_run_mode_schedule import load_mode_schedule
+
+        schedule = load_mode_schedule(get_supabase(), category)
+        return schedule.get("weekday_times") or {}
+    except Exception as exc:
+        logger.warning("Could not load weekday run times for %s: %s", category.upper(), exc)
+        return {}
+
+
+def _add_daily_job(category: str, trigger, job_id: str, schedule_description: str) -> None:
+    scheduler.add_job(
+        run_daily_job_for_category,
+        trigger=trigger,
+        args=[category],
+        kwargs={"apply_mode_schedule": True},
+        id=job_id,
+        name=f"{category.upper()} MSW Overwatch Job - {schedule_description}",
+        replace_existing=True,
+        max_instances=1,
+    )
+
+
 def setup_scheduler(
     timezone_str: str = "America/Chicago",
     hour: int = 6,
@@ -1056,6 +1119,7 @@ def setup_scheduler(
         _scheduler_configs[category] = config
     except Exception as e:
         logger.warning(f"Invalid timezone {timezone_str}, using default: {e}")
+        timezone_str = "America/Chicago"
         config = SchedulerConfig(
             timezone=timezone('America/Chicago'),
             hour=6,
@@ -1067,21 +1131,11 @@ def setup_scheduler(
         )
         _scheduler_configs[category] = config
 
-    job_id = f"daily_{category}_job"
+    remove_daily_jobs(category)
 
-    trigger = None
-    schedule_description = f"daily at {config.hour:02d}:{config.minute:02d} {timezone_str}"
-    if config.run_mode == "custom_days":
-        day_of_week = ",".join(config.custom_days or [])
-        trigger = CronTrigger(
-            day_of_week=day_of_week,
-            hour=config.hour,
-            minute=config.minute,
-            timezone=config.timezone
-        )
-        schedule_description = f"custom days ({day_of_week}) at {config.hour:02d}:{config.minute:02d} {timezone_str}"
-    elif config.run_mode == "every_other_day":
+    if config.run_mode == "every_other_day":
         # Run every two days at the requested local time starting from the anchor date.
+        # Weekday custom times apply to daily and custom-day schedules only.
         try:
             if config.anchor_date:
                 anchor_dt = datetime.strptime(config.anchor_date, "%Y-%m-%d")
@@ -1101,35 +1155,61 @@ def setup_scheduler(
             f"every other day from {start_date.strftime('%Y-%m-%d')} "
             f"at {config.hour:02d}:{config.minute:02d} {timezone_str}"
         )
-    else:
-        trigger = CronTrigger(
-            hour=config.hour,
-            minute=config.minute,
-            timezone=config.timezone
-        )
+        _add_daily_job(category, trigger, daily_job_id(category), schedule_description)
+        logger.info(f"{category.upper()} Scheduler configured to run {schedule_description}")
+        return
 
-    scheduler.add_job(
-        run_daily_job_for_category,
-        trigger=trigger,
-        args=[category],
-        kwargs={"apply_mode_schedule": True},
-        id=job_id,
-        name=f"{category.upper()} MSW Overwatch Job - {schedule_description}",
-        replace_existing=True,
-        max_instances=1,
+    from app.services.daily_run_mode_schedule import group_run_days_by_time
+
+    weekday_times = _load_weekday_times(category)
+    groups = group_run_days_by_time(
+        config.run_mode,
+        config.custom_days,
+        weekday_times,
+        config.hour,
+        config.minute,
     )
+    if not groups:
+        logger.info(f"{category.upper()} scheduler has no run days, job not scheduled")
+        return
 
-    logger.info(f"{category.upper()} Scheduler configured to run {schedule_description}")
+    descriptions = []
+    for index, ((run_hour, run_minute), days) in enumerate(sorted(groups.items())):
+        use_vendor_days = (
+            config.run_mode != "custom_days"
+            and len(groups) == 1
+            and run_hour == config.hour
+            and run_minute == config.minute
+        )
+        if use_vendor_days:
+            trigger = CronTrigger(
+                hour=run_hour,
+                minute=run_minute,
+                timezone=config.timezone,
+            )
+            schedule_description = f"daily at {run_hour:02d}:{run_minute:02d} {timezone_str}"
+        else:
+            day_of_week = ",".join(days)
+            trigger = CronTrigger(
+                day_of_week=day_of_week,
+                hour=run_hour,
+                minute=run_minute,
+                timezone=config.timezone,
+            )
+            schedule_description = (
+                f"{day_of_week} at {run_hour:02d}:{run_minute:02d} {timezone_str}"
+            )
+        job_id = daily_job_id(category) if index == 0 else f"daily_{category}_{run_hour:02d}{run_minute:02d}_job"
+        _add_daily_job(category, trigger, job_id, schedule_description)
+        descriptions.append(schedule_description)
+
+    logger.info(f"{category.upper()} Scheduler configured to run {'; '.join(descriptions)}")
 
 
 def pause_scheduler(category: str = 'dnk'):
-    """Pause (remove) the scheduled job for a category."""
-    job_id = f"daily_{category}_job"
-    try:
-        scheduler.remove_job(job_id)
-        logger.info(f"{category.upper()} scheduler paused (job removed)")
-    except Exception:
-        pass
+    """Pause (remove) the scheduled jobs for a category."""
+    remove_daily_jobs(category)
+    logger.info(f"{category.upper()} scheduler paused (job removed)")
 
 
 def update_scheduler_settings(
@@ -1143,13 +1223,7 @@ def update_scheduler_settings(
     anchor_date: Optional[str] = None,
 ):
     """Update scheduler settings and reschedule the job for a specific category."""
-    job_id = f"daily_{category}_job"
-
-    # Remove existing job
-    try:
-        scheduler.remove_job(job_id)
-    except Exception:
-        pass  # Job might not exist
+    remove_daily_jobs(category)
 
     if enabled:
         setup_scheduler(

@@ -38,6 +38,7 @@ def default_schedule(category: str, manual_mode: str = "api") -> Dict[str, Any]:
         "weekday_modes": default_weekday_modes(manual_mode),
         "date_overrides": [],
         "weekday_recipients": default_weekday_recipients(),
+        "weekday_times": default_weekday_times(),
         "storage_ready": True,
     }
 
@@ -52,6 +53,87 @@ def default_recipient_rule() -> Dict[str, Any]:
 
 def default_weekday_recipients() -> Dict[str, Dict[str, Any]]:
     return {day: default_recipient_rule() for day in WEEKDAYS}
+
+
+def default_time_rule() -> Dict[str, Any]:
+    return {"custom": False, "hour": None, "minute": None}
+
+
+def default_weekday_times() -> Dict[str, Dict[str, Any]]:
+    return {day: default_time_rule() for day in WEEKDAYS}
+
+
+def _normalize_clock(value: Any, minimum: int, maximum: int) -> Optional[int]:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    if number < minimum or number > maximum:
+        return None
+    return number
+
+
+def normalize_time_rule(raw: Any) -> Dict[str, Any]:
+    source = raw if isinstance(raw, dict) else {}
+    custom = bool(source.get("custom", source.get("custom_time", False)))
+    hour = _normalize_clock(source.get("hour"), 0, 23)
+    minute = _normalize_clock(source.get("minute"), 0, 59)
+    if not custom or hour is None or minute is None:
+        return default_time_rule()
+    return {"custom": True, "hour": hour, "minute": minute}
+
+
+def normalize_weekday_times(raw: Any) -> Dict[str, Dict[str, Any]]:
+    source = raw if isinstance(raw, dict) else {}
+    return {day: normalize_time_rule(source.get(day)) for day in WEEKDAYS}
+
+
+def effective_weekday_time(
+    weekday_times: Any,
+    day: str,
+    default_hour: int,
+    default_minute: int,
+) -> Tuple[int, int]:
+    rule = normalize_time_rule((weekday_times or {}).get(day) if isinstance(weekday_times, dict) else None)
+    if rule["custom"]:
+        return int(rule["hour"]), int(rule["minute"])
+    return int(default_hour), int(default_minute)
+
+
+def active_run_days(run_mode: str, custom_days: Any = None) -> List[str]:
+    if str(run_mode or "").strip().lower() == "every_other_day":
+        return []
+    if str(run_mode or "").strip().lower() == "custom_days":
+        selected = {str(day).strip().lower() for day in (custom_days or [])}
+        return [day for day in WEEKDAYS if day in selected]
+    return list(WEEKDAYS)
+
+
+def group_run_days_by_time(
+    run_mode: str,
+    custom_days: Any,
+    weekday_times: Any,
+    default_hour: int,
+    default_minute: int,
+) -> Dict[Tuple[int, int], List[str]]:
+    groups: Dict[Tuple[int, int], List[str]] = {}
+    for day in active_run_days(run_mode, custom_days):
+        key = effective_weekday_time(weekday_times, day, default_hour, default_minute)
+        groups.setdefault(key, []).append(day)
+    return groups
+
+
+def weekday_times_vary(
+    run_mode: str,
+    custom_days: Any,
+    weekday_times: Any,
+    default_hour: int,
+    default_minute: int,
+) -> bool:
+    groups = group_run_days_by_time(
+        run_mode, custom_days, weekday_times, default_hour, default_minute
+    )
+    return len(groups) > 1
 
 
 def normalize_recipient_csv(raw: Any, allowed: Optional[set] = None) -> str:
@@ -146,6 +228,7 @@ def validate_schedule_payload(
     date_overrides: Any,
     weekday_recipients: Any = None,
     allowed_emails: Optional[set] = None,
+    weekday_times: Any = None,
 ) -> Dict[str, Any]:
     if not isinstance(weekday_modes, dict):
         raise ModeScheduleValidationError("weekday_modes must list a mode for each weekday")
@@ -222,6 +305,34 @@ def validate_schedule_payload(
                 f"Unknown weekday_recipients keys: {', '.join(unknown_recipient_days)}"
             )
 
+    cleaned_times = None
+    if weekday_times is not None:
+        if not isinstance(weekday_times, dict):
+            raise ModeScheduleValidationError("weekday_times must list a run time for each weekday")
+        unknown_time_days = [str(key) for key in weekday_times if str(key) not in WEEKDAYS]
+        if unknown_time_days:
+            raise ModeScheduleValidationError(
+                f"Unknown weekday_times keys: {', '.join(unknown_time_days)}"
+            )
+        cleaned_times = {}
+        for day in WEEKDAYS:
+            if day not in weekday_times:
+                raise ModeScheduleValidationError(f"weekday_times is missing {day}")
+            raw_rule = weekday_times.get(day)
+            if not isinstance(raw_rule, dict):
+                raise ModeScheduleValidationError(f"weekday_times.{day} must include a run time")
+            custom = bool(raw_rule.get("custom", raw_rule.get("custom_time", False)))
+            if not custom:
+                cleaned_times[day] = default_time_rule()
+                continue
+            hour = _normalize_clock(raw_rule.get("hour"), 0, 23)
+            minute = _normalize_clock(raw_rule.get("minute"), 0, 59)
+            if hour is None or minute is None:
+                raise ModeScheduleValidationError(
+                    f"weekday_times.{day} needs an hour from 0 to 23 and a minute from 0 to 59"
+                )
+            cleaned_times[day] = {"custom": True, "hour": hour, "minute": minute}
+
     return {
         "enabled": bool(enabled),
         "weekday_modes": cleaned_days,
@@ -231,6 +342,7 @@ def validate_schedule_payload(
             if weekday_recipients is not None
             else None
         ),
+        "weekday_times": cleaned_times,
     }
 
 
@@ -287,6 +399,7 @@ def _schedule_from_record(category: str, row: Dict[str, Any], manual_mode: str) 
         "weekday_modes": normalize_weekday_modes(row.get("weekday_modes"), manual_mode),
         "date_overrides": normalize_date_overrides(row.get("date_overrides")),
         "weekday_recipients": normalize_weekday_recipients(row.get("weekday_recipients")),
+        "weekday_times": normalize_weekday_times(row.get("weekday_times")),
         "updated_at": row.get("updated_at"),
         "storage_ready": True,
     }
@@ -379,7 +492,9 @@ def load_mode_schedule(db, category: str, manual_mode: str = "api") -> Dict[str,
     try:
         response = (
             db.table(TABLE)
-            .select("category, enabled, weekday_modes, date_overrides, weekday_recipients, updated_at")
+            .select(
+                "category, enabled, weekday_modes, date_overrides, weekday_recipients, weekday_times, updated_at"
+            )
             .eq("category", category)
             .limit(1)
             .execute()
@@ -389,7 +504,16 @@ def load_mode_schedule(db, category: str, manual_mode: str = "api") -> Dict[str,
             # The table migration is optional. Until it is applied, keep the
             # schedule in a private storage bucket so saving still works.
             return _load_from_storage(db, category, manual_mode)
-        raise
+        if "weekday_times" in str(exc).lower():
+            response = (
+                db.table(TABLE)
+                .select("category, enabled, weekday_modes, date_overrides, weekday_recipients, updated_at")
+                .eq("category", category)
+                .limit(1)
+                .execute()
+            )
+        else:
+            raise
 
     rows = response.data or []
     if not rows:
@@ -412,6 +536,9 @@ def save_mode_schedule(
     weekday_recipients = payload.get("weekday_recipients")
     if weekday_recipients is None:
         weekday_recipients = existing.get("weekday_recipients") or default_weekday_recipients()
+    weekday_times = payload.get("weekday_times")
+    if weekday_times is None:
+        weekday_times = existing.get("weekday_times") or default_weekday_times()
 
     record = {
         "category": category,
@@ -419,15 +546,17 @@ def save_mode_schedule(
         "weekday_modes": payload["weekday_modes"],
         "date_overrides": payload["date_overrides"],
         "weekday_recipients": weekday_recipients,
+        "weekday_times": weekday_times,
         "updated_by": updated_by,
         "updated_at": datetime.utcnow().isoformat(),
     }
     try:
         db.table(TABLE).upsert(record, on_conflict="category").execute()
     except Exception as exc:
-        if not _is_missing_table(exc):
+        if _is_missing_table(exc) or "weekday_times" in str(exc).lower():
+            _save_to_storage(db, category, record)
+        else:
             raise
-        _save_to_storage(db, category, record)
     return load_mode_schedule(db, category)
 
 

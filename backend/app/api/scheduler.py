@@ -8,6 +8,7 @@ from app.scheduler import (
     pause_scheduler,
     run_daily_job_for_category,
     remember_input_mode,
+    next_daily_job,
 )
 from app.database import get_supabase
 from app.services.audit_log_service import record_audit_event
@@ -100,6 +101,7 @@ class ModeScheduleUpdate(BaseModel):
     weekday_modes: dict
     date_overrides: List[ModeScheduleDateOverride] = []
     weekday_recipients: Optional[dict[str, ModeScheduleRecipientRule]] = None
+    weekday_times: Optional[dict] = None
 
 
 VALID_RUN_MODES = {"daily", "every_other_day", "custom_days"}
@@ -660,9 +662,8 @@ def get_next_scheduled_run(
             is_running = False
 
         # Get the scheduled job for this category
-        job_id = f"daily_{category}_job"
         try:
-            job = scheduler.get_job(job_id)
+            job = next_daily_job(category)
         except Exception:
             job = None
         
@@ -671,7 +672,7 @@ def get_next_scheduled_run(
             "every_other_day": "Every other day",
             "custom_days": f"Custom days ({', '.join(custom_days)})" if custom_days else "Custom days",
         }.get(run_mode, "Daily")
-        scheduled_time_str = f"{hour:02d}:{minute:02d} {tz_str} - {schedule_label}"
+        scheduled_time_str = _scheduled_time_label(db, category, hour, minute, tz_str, run_mode, custom_days, schedule_label)
         
         if not job or not job.next_run_time:
             return {
@@ -859,13 +860,15 @@ def get_scheduler_calendar(
             "every_other_day": "Every other day",
             "custom_days": f"Custom days ({', '.join(custom_days)})" if custom_days else "Custom days",
         }.get(run_mode, "Daily")
-        scheduled_time = f"{hour:02d}:{minute:02d} {timezone_str} - {schedule_label}"
+        scheduled_time = _scheduled_time_label(
+            db, category, hour, minute, timezone_str, run_mode, custom_days, schedule_label
+        )
 
         scheduler_job_present = False
         next_run_time = None
         if enabled:
             try:
-                job = scheduler.get_job(f"daily_{category}_job")
+                job = next_daily_job(category)
                 if job:
                     scheduler_job_present = True
                     if job.next_run_time:
@@ -1330,19 +1333,49 @@ def _manual_input_mode_and_timezone(db: Client, category: str) -> tuple[str, str
     return details["manual_mode"], details["timezone"]
 
 
+def _scheduled_time_label(
+    db: Client,
+    category: str,
+    hour: int,
+    minute: int,
+    timezone_str: str,
+    run_mode: str,
+    custom_days: list,
+    schedule_label: str,
+) -> str:
+    """Describe the recurring schedule, noting when weekday run times differ."""
+    try:
+        from app.services.daily_run_mode_schedule import load_mode_schedule, weekday_times_vary
+
+        schedule = load_mode_schedule(db, category)
+        if weekday_times_vary(
+            run_mode,
+            custom_days,
+            schedule.get("weekday_times"),
+            int(hour),
+            int(minute),
+        ):
+            return f"Weekday times {timezone_str} - {schedule_label}"
+    except Exception as exc:
+        logger.warning("Could not describe weekday run times for %s: %s", category.upper(), exc)
+    return f"{int(hour):02d}:{int(minute):02d} {timezone_str} - {schedule_label}"
+
+
 def _vendor_schedule_display(db: Client, category: str) -> dict:
     details = {
         "manual_mode": "api",
         "timezone": "America/Chicago",
         "hour": None,
         "minute": None,
+        "run_mode": "daily",
+        "custom_days": [],
         "email_recipients": None,
         "email_bcc_recipients": None,
     }
     try:
         response = (
             db.table("scheduler_settings")
-            .select("input_mode, timezone, hour, minute, email_recipients, email_bcc_recipients")
+            .select("input_mode, timezone, hour, minute, run_mode, custom_days, email_recipients, email_bcc_recipients")
             .eq("category", category)
             .limit(1)
             .execute()
@@ -1355,6 +1388,8 @@ def _vendor_schedule_display(db: Client, category: str) -> dict:
             details["timezone"] = str(row.get("timezone") or details["timezone"])
             details["hour"] = row.get("hour")
             details["minute"] = row.get("minute")
+            details["run_mode"] = row.get("run_mode") or "daily"
+            details["custom_days"] = row.get("custom_days") or []
             details["email_recipients"] = row.get("email_recipients")
             details["email_bcc_recipients"] = row.get("email_bcc_recipients")
     except Exception as exc:
@@ -1385,7 +1420,7 @@ def _mode_schedule_response(db: Client, category: str) -> dict:
     next_run_date = None
     next_run_local = None
     try:
-        job = scheduler.get_job(f"daily_{category}_job")
+        job = next_daily_job(category)
         if job and job.next_run_time:
             next_local = job.next_run_time.astimezone(tz)
             next_run_date = next_local.date()
@@ -1410,6 +1445,8 @@ def _mode_schedule_response(db: Client, category: str) -> dict:
     return {
         **schedule,
         "run_time": run_time,
+        "run_mode": vendor_display.get("run_mode") or "daily",
+        "weekday_times": schedule.get("weekday_times") or {},
         "default_email_recipients": vendor_display["email_recipients"] or "",
         "default_email_bcc_recipients": vendor_display["email_bcc_recipients"] or "",
         "next_run_email_recipients": next_to or "",
@@ -1467,6 +1504,7 @@ def update_mode_schedule(
             [item.model_dump() for item in body.date_overrides],
             weekday_recipients,
             allowed_emails,
+            body.weekday_times,
         )
     except ModeScheduleValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1489,6 +1527,32 @@ def update_mode_schedule(
                 ),
             ) from exc
         raise
+
+    try:
+        settings_resp = (
+            db.table("scheduler_settings")
+            .select("timezone, hour, minute, enabled, run_mode, custom_days, anchor_date")
+            .eq("category", category)
+            .limit(1)
+            .execute()
+        )
+        settings_row = (settings_resp.data or [{}])[0]
+        update_scheduler_settings(
+            timezone_str=settings_row.get("timezone", "America/Chicago"),
+            hour=settings_row.get("hour", 6),
+            minute=settings_row.get("minute", 0),
+            category=category,
+            enabled=settings_row.get("enabled", True),
+            run_mode=settings_row.get("run_mode", "daily"),
+            custom_days=settings_row.get("custom_days", []),
+            anchor_date=settings_row.get("anchor_date"),
+        )
+    except Exception as exc:
+        logger.error("Saved %s mode schedule but could not reschedule Daily Run: %s", category.upper(), exc)
+        raise HTTPException(
+            status_code=500,
+            detail=f"{category.upper()} mode schedule was saved, but the Daily Run times could not be updated.",
+        ) from exc
 
     result = _mode_schedule_response(db, category)
     result["message"] = f"{category.upper()} automatic mode schedule saved"
