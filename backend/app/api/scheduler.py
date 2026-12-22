@@ -102,6 +102,7 @@ class ModeScheduleUpdate(BaseModel):
     date_overrides: List[ModeScheduleDateOverride] = []
     weekday_recipients: Optional[dict[str, ModeScheduleRecipientRule]] = None
     weekday_times: Optional[dict] = None
+    weekday_extra_runs: Optional[dict] = None
 
 
 VALID_RUN_MODES = {"daily", "every_other_day", "custom_days"}
@@ -1354,6 +1355,7 @@ def _scheduled_time_label(
             schedule.get("weekday_times"),
             int(hour),
             int(minute),
+            schedule.get("weekday_extra_runs"),
         ):
             return f"Weekday times {timezone_str} - {schedule_label}"
     except Exception as exc:
@@ -1402,7 +1404,9 @@ def _mode_schedule_response(db: Client, category: str) -> dict:
     from app.services.daily_run_mode_schedule import (
         load_mode_schedule,
         resolve_mode_for_date,
+        resolve_mode_for_slot,
         resolve_recipients_for_date,
+        resolve_recipients_for_slot,
         schedule_uses_import_mode,
     )
 
@@ -1419,21 +1423,28 @@ def _mode_schedule_response(db: Client, category: str) -> dict:
 
     next_run_date = None
     next_run_local = None
+    next_hour = None
+    next_minute = None
     try:
         job = next_daily_job(category)
         if job and job.next_run_time:
             next_local = job.next_run_time.astimezone(tz)
             next_run_date = next_local.date()
             next_run_local = next_local.strftime("%Y-%m-%d %H:%M:%S %Z")
+            job_kwargs = getattr(job, "kwargs", None) or {}
+            next_hour = job_kwargs.get("scheduled_hour", next_local.hour)
+            next_minute = job_kwargs.get("scheduled_minute", next_local.minute)
     except Exception:
         next_run_date = None
 
     target_date = next_run_date or today
-    next_to, next_bcc, next_recipient_source = resolve_recipients_for_date(
+    next_to, next_bcc, next_recipient_source = resolve_recipients_for_slot(
         schedule,
         target_date,
         vendor_display["email_recipients"],
         vendor_display["email_bcc_recipients"],
+        next_hour,
+        next_minute,
     )
     run_time = None
     try:
@@ -1447,6 +1458,7 @@ def _mode_schedule_response(db: Client, category: str) -> dict:
         "run_time": run_time,
         "run_mode": vendor_display.get("run_mode") or "daily",
         "weekday_times": schedule.get("weekday_times") or {},
+        "weekday_extra_runs": schedule.get("weekday_extra_runs") or {},
         "default_email_recipients": vendor_display["email_recipients"] or "",
         "default_email_bcc_recipients": vendor_display["email_bcc_recipients"] or "",
         "next_run_email_recipients": next_to or "",
@@ -1456,10 +1468,14 @@ def _mode_schedule_response(db: Client, category: str) -> dict:
         "manual_input_mode": manual_mode,
         "timezone": timezone_name,
         "today": today.isoformat(),
-        "today_mode": resolve_mode_for_date(schedule, today, manual_mode),
+        "today_mode": resolve_mode_for_slot(schedule, today, manual_mode, next_hour, next_minute)
+        if target_date == today
+        else resolve_mode_for_date(schedule, today, manual_mode),
         "next_run_date": target_date.isoformat(),
         "next_run_local": next_run_local,
-        "next_run_mode": resolve_mode_for_date(schedule, target_date, manual_mode),
+        "next_run_mode": resolve_mode_for_slot(
+            schedule, target_date, manual_mode, next_hour, next_minute
+        ),
         "uses_import_mode": schedule_uses_import_mode(schedule),
     }
 
@@ -1505,9 +1521,48 @@ def update_mode_schedule(
             weekday_recipients,
             allowed_emails,
             body.weekday_times,
+            body.weekday_extra_runs,
         )
     except ModeScheduleValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    from app.services.daily_run_mode_schedule import (
+        WEEKDAYS,
+        effective_weekday_time,
+        load_mode_schedule,
+    )
+
+    existing_schedule = load_mode_schedule(db, category)
+    extra_runs = payload.get("weekday_extra_runs")
+    if extra_runs is None:
+        extra_runs = existing_schedule.get("weekday_extra_runs") or {}
+    weekday_times = payload.get("weekday_times")
+    if weekday_times is None:
+        weekday_times = existing_schedule.get("weekday_times") or {}
+    if any(extra_runs.get(day) for day in WEEKDAYS):
+        settings_resp = (
+            db.table("scheduler_settings")
+            .select("hour, minute")
+            .eq("category", category)
+            .limit(1)
+            .execute()
+        )
+        settings_row = (settings_resp.data or [{}])[0]
+        default_hour = int(settings_row.get("hour") or 0)
+        default_minute = int(settings_row.get("minute") or 0)
+        for day in WEEKDAYS:
+            primary = effective_weekday_time(
+                weekday_times, day, default_hour, default_minute
+            )
+            for extra in extra_runs.get(day) or []:
+                if (int(extra["hour"]), int(extra["minute"])) == primary:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=(
+                            f"{day} extra run {int(extra['hour']):02d}:{int(extra['minute']):02d} "
+                            "matches that weekday's first run time"
+                        ),
+                    )
 
     try:
         save_mode_schedule(db, category, payload, str(current_user.get("id") or "") or None)

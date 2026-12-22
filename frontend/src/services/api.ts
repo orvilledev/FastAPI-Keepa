@@ -1132,6 +1132,15 @@ export interface ModeScheduleTimeRule {
   minute: number | null
 }
 
+export interface ModeScheduleExtraRun {
+  hour: number
+  minute: number
+  mode: DailyRunInputMode
+  custom_recipients: boolean
+  email_recipients: string
+  email_bcc_recipients: string
+}
+
 export interface ModeScheduleDateOverride {
   date: string
   mode: DailyRunInputMode
@@ -1147,13 +1156,14 @@ export interface ModeScheduleResponse {
   date_overrides: ModeScheduleDateOverride[]
   weekday_recipients?: Record<string, ModeScheduleRecipientRule>
   weekday_times?: Record<string, ModeScheduleTimeRule>
+  weekday_extra_runs?: Record<string, ModeScheduleExtraRun[]>
   run_time?: string | null
   run_mode?: 'daily' | 'every_other_day' | 'custom_days' | string
   default_email_recipients?: string
   default_email_bcc_recipients?: string
   next_run_email_recipients?: string
   next_run_email_bcc_recipients?: string
-  next_run_recipient_source?: 'vendor' | 'weekday' | 'date'
+  next_run_recipient_source?: 'vendor' | 'weekday' | 'date' | 'extra'
   storage_ready: boolean
   manual_input_mode: DailyRunInputMode
   timezone: string
@@ -1301,6 +1311,7 @@ export const schedulerApi = {
       date_overrides: ModeScheduleDateOverride[]
       weekday_recipients?: Record<string, ModeScheduleRecipientRule>
       weekday_times?: Record<string, ModeScheduleTimeRule>
+      weekday_extra_runs?: Record<string, ModeScheduleExtraRun[]>
     },
     category: 'dnk' | 'clk' | 'obz' | 'ref' | 'bor' | 'sff' | 'tev' | 'cha' | 'jfs',
   ) => {

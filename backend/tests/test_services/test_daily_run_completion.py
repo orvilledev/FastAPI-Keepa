@@ -19,6 +19,7 @@ from app.services.daily_run_completion import (
     release_category_daily_run_lock,
     release_scheduled_uploaded_run_claim,
     resolve_daily_run_date,
+    run_slot_from_job_name,
     scheduled_uploaded_run_completed_today,
     send_daily_run_completion_email_for_job,
     try_acquire_category_daily_run_lock,
@@ -67,6 +68,11 @@ def test_resolve_daily_run_date_and_kind():
     )
     assert daily_run_kind_from_job_name("Daily TEV Uploaded Report - 2026-07-17") == "uploaded"
     assert daily_run_kind_from_job_name("Daily CLK Off Price Report - 2026-07-17") == "api"
+    assert (
+        resolve_daily_run_date({"job_name": "Daily BOR Uploaded Report 14:30 - 2026-07-17"})
+        == "2026-07-17"
+    )
+    assert run_slot_from_job_name("Daily BOR Uploaded Report 14:30 - 2026-07-17") == "1430"
 
 
 def test_scheduled_uploaded_run_completed_today_true():
@@ -75,6 +81,13 @@ def test_scheduled_uploaded_run_completed_today_true():
         data=[{"id": "job-1"}]
     )
     assert scheduled_uploaded_run_completed_today(db, "sff", "2026-07-02") is True
+    db.table.return_value.select.return_value.eq.return_value.ilike.assert_called_with(
+        "job_name", "Daily SFF Uploaded Report - 2026-07-02%"
+    )
+    scheduled_uploaded_run_completed_today(db, "sff", "2026-07-02", "1430")
+    db.table.return_value.select.return_value.eq.return_value.ilike.assert_called_with(
+        "job_name", "Daily SFF Uploaded Report 14:30 - 2026-07-02%"
+    )
 
 
 def test_uploaded_daily_run_in_progress_true():
@@ -270,11 +283,23 @@ def test_start_claim_lost_only_on_unique_violation():
     assert try_claim_scheduled_uploaded_run(db, "tev", "2026-10-21") is False
     # Missing table must not block the run or its completion email.
     assert try_claim_scheduled_uploaded_run(db, "tev", "2026-10-21") is True
+    insert_payload = db.table.return_value.insert.call_args_list[0].args[0]
+    assert insert_payload["run_slot"] == "daily"
+
+
+def test_extra_import_claim_uses_its_own_slot():
+    db = MagicMock()
+    db.table.return_value.insert.return_value.execute.return_value = SimpleNamespace(
+        data=[{"vendor_code": "tev"}]
+    )
+    assert try_claim_scheduled_uploaded_run(db, "tev", "2026-10-21", "1430") is True
+    insert_payload = db.table.return_value.insert.call_args.args[0]
+    assert insert_payload["run_slot"] == "1430"
 
 
 def test_release_start_claim_swallows_errors():
     db = MagicMock()
-    db.table.return_value.delete.return_value.eq.return_value.eq.return_value.eq.return_value.execute.side_effect = RuntimeError(
+    db.table.return_value.delete.return_value.eq.return_value.eq.return_value.eq.return_value.eq.return_value.execute.side_effect = RuntimeError(
         "gone"
     )
     release_scheduled_uploaded_run_claim(db, "tev", "2026-10-21")
@@ -385,18 +410,28 @@ def test_fail_abandoned_import_leaves_live_and_api_jobs_and_does_not_email():
             "completed_batches": 2,
             "map_vendor_type": "sff",
         },
+        {
+            "id": "extra",
+            "job_name": "Daily TEV Uploaded Report 14:30 - 2026-10-21",
+            "status": "pending",
+            "created_at": old,
+            "completed_batches": 0,
+            "map_vendor_type": "tev",
+        },
     ])
 
     failed = fail_abandoned_uploaded_daily_jobs(db, older_than_minutes=30)
 
     by_id = {row["id"]: row for row in db.rows}
-    assert failed == 1
+    assert failed == 2
     assert by_id["stuck"]["status"] == "failed"
+    assert by_id["extra"]["status"] == "failed"
     assert by_id["live"]["status"] == "pending"
     assert by_id["api"]["status"] == "pending"
     assert by_id["progress"]["status"] == "pending"
     assert db.claim_deletes == [
-        {"vendor_code": "tev", "run_date": "2026-10-21", "run_kind": "uploaded"}
+        {"vendor_code": "tev", "run_date": "2026-10-21", "run_kind": "uploaded", "run_slot": "daily"},
+        {"vendor_code": "tev", "run_date": "2026-10-21", "run_kind": "uploaded", "run_slot": "1430"},
     ]
     assert "completion_email_sent_at" not in by_id["stuck"]
 

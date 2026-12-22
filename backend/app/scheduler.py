@@ -25,6 +25,8 @@ from app.services.daily_run_completion import (
     try_acquire_category_daily_run_lock,
     try_claim_scheduled_uploaded_run,
     uploaded_daily_run_in_progress,
+    daily_job_name,
+    run_slot_from_clock,
 )
 from app.utils.notifications import create_notification, create_completion_notifications_for_all_profiles
 from typing import Any, List, Optional
@@ -384,6 +386,8 @@ async def run_daily_job_for_category(
     category: str = 'dnk',
     forced_input_mode: Optional[str] = None,
     apply_mode_schedule: bool = False,
+    scheduled_hour: Optional[int] = None,
+    scheduled_minute: Optional[int] = None,
 ):
     """Execute daily batch job for a specific category (DNK or CLK).
 
@@ -406,6 +410,8 @@ async def run_daily_job_for_category(
             category,
             forced_input_mode,
             apply_mode_schedule=apply_mode_schedule,
+            scheduled_hour=scheduled_hour,
+            scheduled_minute=scheduled_minute,
         )
     finally:
         release_category_daily_run_lock(category)
@@ -415,6 +421,8 @@ async def _run_daily_job_for_category_impl(
     category: str = 'dnk',
     forced_input_mode: Optional[str] = None,
     apply_mode_schedule: bool = False,
+    scheduled_hour: Optional[int] = None,
+    scheduled_minute: Optional[int] = None,
 ):
     """Inner daily run implementation (caller holds the per-category lock)."""
     from datetime import datetime
@@ -423,6 +431,7 @@ async def _run_daily_job_for_category_impl(
     created_job_id = None
     # (category, run_date) once this process owns the scheduled Import Mode day.
     scheduled_claim: Optional[tuple] = None
+    run_slot = "daily"
     # Keep the claim after a real finish or a user cancel so a second server
     # cannot start a twin. Failures release it.
     keep_scheduled_claim = False
@@ -511,15 +520,29 @@ async def _run_daily_job_for_category_impl(
                 input_mode,
             )
         elif apply_mode_schedule:
-            from app.services.daily_run_mode_schedule import resolve_recurring_run_mode
+            from app.services.daily_run_mode_schedule import (
+                extra_run_for_slot,
+                load_mode_schedule,
+                resolve_recurring_run_mode,
+            )
+
+            slot_hour = scheduled_hour if scheduled_hour is not None else current_time.hour
+            slot_minute = scheduled_minute if scheduled_minute is not None else current_time.minute
+            schedule = await _run_sync(lambda: load_mode_schedule(db, category, input_mode))
+            extra = extra_run_for_slot(schedule, current_time.date(), slot_hour, slot_minute)
+            run_slot = run_slot_from_clock(slot_hour, slot_minute, primary=extra is None)
 
             input_mode = await _run_sync(
-                lambda: resolve_recurring_run_mode(db, category, input_mode, current_time)
+                lambda: resolve_recurring_run_mode(
+                    db, category, input_mode, current_time, slot_hour, slot_minute
+                )
             )
 
         if apply_mode_schedule and not normalized_forced_mode:
             from app.services.daily_run_mode_schedule import resolve_recurring_run_recipients
 
+            slot_hour = scheduled_hour if scheduled_hour is not None else current_time.hour
+            slot_minute = scheduled_minute if scheduled_minute is not None else current_time.minute
             custom_recipients, custom_bcc_recipients = await _run_sync(
                 lambda: resolve_recurring_run_recipients(
                     db,
@@ -527,6 +550,8 @@ async def _run_daily_job_for_category_impl(
                     custom_recipients,
                     custom_bcc_recipients,
                     current_time,
+                    slot_hour,
+                    slot_minute,
                 )
             )
 
@@ -536,12 +561,13 @@ async def _run_daily_job_for_category_impl(
             # block today's run. Trigger Import does not take this claim.
             await _run_sync(lambda: fail_abandoned_uploaded_daily_jobs(db))
             if await _run_sync(
-                lambda: scheduled_uploaded_run_completed_today(db, category, run_date)
+                lambda: scheduled_uploaded_run_completed_today(db, category, run_date, run_slot)
             ):
                 logger.info(
-                    "Skipping scheduled %s import run — an uploaded daily job already completed on %s",
+                    "Skipping scheduled %s import run — an uploaded daily job already completed on %s (%s)",
                     category.upper(),
                     run_date,
+                    run_slot,
                 )
                 return
             if await _run_sync(lambda: uploaded_daily_run_in_progress(db, category)):
@@ -551,16 +577,17 @@ async def _run_daily_job_for_category_impl(
                 )
                 return
             claimed = await _run_sync(
-                lambda: try_claim_scheduled_uploaded_run(db, category, run_date)
+                lambda: try_claim_scheduled_uploaded_run(db, category, run_date, run_slot)
             )
             if not claimed:
                 logger.info(
-                    "Skipping scheduled %s import run — another worker already claimed %s",
+                    "Skipping scheduled %s import run — another worker already claimed %s (%s)",
                     category.upper(),
                     run_date,
+                    run_slot,
                 )
                 return
-            scheduled_claim = (category, run_date)
+            scheduled_claim = (category, run_date, run_slot)
 
         # Get admin user ID (or system user)
         profiles_response = await _run_sync(
@@ -639,7 +666,7 @@ async def _run_daily_job_for_category_impl(
                         parse_status or "pending",
                     )
                     await _run_sync(lambda: db.table("batch_jobs").insert({
-                        "job_name": f"Daily {category.upper()} Uploaded Report - {current_time.strftime('%Y-%m-%d')}",
+                        "job_name": daily_job_name(category, current_time.strftime("%Y-%m-%d"), uploaded=True, run_slot=run_slot),
                         "status": "failed",
                         "total_batches": 0,
                         "completed_batches": 0,
@@ -670,7 +697,7 @@ async def _run_daily_job_for_category_impl(
                     category.upper(),
                 )
                 await _run_sync(lambda: db.table("batch_jobs").insert({
-                    "job_name": f"Daily {category.upper()} Uploaded Report - {current_time.strftime('%Y-%m-%d')}",
+                    "job_name": daily_job_name(category, current_time.strftime("%Y-%m-%d"), uploaded=True, run_slot=run_slot),
                     "status": "failed",
                     "total_batches": 0,
                     "completed_batches": 0,
@@ -714,8 +741,12 @@ async def _run_daily_job_for_category_impl(
 
         if upcs:
             logger.info(f"Found {len(upcs)} {category.upper()} UPCs to process")
-            job_name_prefix = "Uploaded Report" if input_mode == "uploaded" else "Off Price Report"
-            job_name = f"Daily {category.upper()} {job_name_prefix} - {current_time.strftime('%Y-%m-%d')}"
+            job_name = daily_job_name(
+                category,
+                current_time.strftime("%Y-%m-%d"),
+                uploaded=input_mode == "uploaded",
+                run_slot=run_slot,
+            )
             run_off_price_scope = "buybox_and_non_buybox_below_map"
             if input_mode != "uploaded":
                 async with api_keepa_exclusive_start(db) as conflict:
@@ -1014,11 +1045,11 @@ async def _run_daily_job_for_category_impl(
                 )
     finally:
         if scheduled_claim and not keep_scheduled_claim and db is not None:
-            claim_category, claim_run_date = scheduled_claim
+            claim_category, claim_run_date, claim_run_slot = scheduled_claim
             try:
                 await _run_sync(
                     lambda: release_scheduled_uploaded_run_claim(
-                        db, claim_category, claim_run_date
+                        db, claim_category, claim_run_date, claim_run_slot
                     )
                 )
             except Exception as release_err:
@@ -1069,23 +1100,33 @@ def next_daily_job(category: str):
     return min(pending, key=lambda job: job.next_run_time)
 
 
-def _load_weekday_times(category: str) -> dict:
+def _load_mode_schedule_for_setup(category: str) -> dict:
     try:
         from app.services.daily_run_mode_schedule import load_mode_schedule
 
-        schedule = load_mode_schedule(get_supabase(), category)
-        return schedule.get("weekday_times") or {}
+        return load_mode_schedule(get_supabase(), category) or {}
     except Exception as exc:
         logger.warning("Could not load weekday run times for %s: %s", category.upper(), exc)
         return {}
 
 
-def _add_daily_job(category: str, trigger, job_id: str, schedule_description: str) -> None:
+def _add_daily_job(
+    category: str,
+    trigger,
+    job_id: str,
+    schedule_description: str,
+    hour: Optional[int] = None,
+    minute: Optional[int] = None,
+) -> None:
+    kwargs = {"apply_mode_schedule": True}
+    if hour is not None and minute is not None:
+        kwargs["scheduled_hour"] = int(hour)
+        kwargs["scheduled_minute"] = int(minute)
     scheduler.add_job(
         run_daily_job_for_category,
         trigger=trigger,
         args=[category],
-        kwargs={"apply_mode_schedule": True},
+        kwargs=kwargs,
         id=job_id,
         name=f"{category.upper()} MSW Overwatch Job - {schedule_description}",
         replace_existing=True,
@@ -1155,19 +1196,29 @@ def setup_scheduler(
             f"every other day from {start_date.strftime('%Y-%m-%d')} "
             f"at {config.hour:02d}:{config.minute:02d} {timezone_str}"
         )
-        _add_daily_job(category, trigger, daily_job_id(category), schedule_description)
+        _add_daily_job(
+            category,
+            trigger,
+            daily_job_id(category),
+            schedule_description,
+            config.hour,
+            config.minute,
+        )
         logger.info(f"{category.upper()} Scheduler configured to run {schedule_description}")
         return
 
     from app.services.daily_run_mode_schedule import group_run_days_by_time
 
-    weekday_times = _load_weekday_times(category)
+    schedule = _load_mode_schedule_for_setup(category)
+    weekday_times = schedule.get("weekday_times") or {}
+    weekday_extra_runs = schedule.get("weekday_extra_runs") or {}
     groups = group_run_days_by_time(
         config.run_mode,
         config.custom_days,
         weekday_times,
         config.hour,
         config.minute,
+        weekday_extra_runs,
     )
     if not groups:
         logger.info(f"{category.upper()} scheduler has no run days, job not scheduled")
@@ -1200,7 +1251,14 @@ def setup_scheduler(
                 f"{day_of_week} at {run_hour:02d}:{run_minute:02d} {timezone_str}"
             )
         job_id = daily_job_id(category) if index == 0 else f"daily_{category}_{run_hour:02d}{run_minute:02d}_job"
-        _add_daily_job(category, trigger, job_id, schedule_description)
+        _add_daily_job(
+            category,
+            trigger,
+            job_id,
+            schedule_description,
+            run_hour,
+            run_minute,
+        )
         descriptions.append(schedule_description)
 
     logger.info(f"{category.upper()} Scheduler configured to run {'; '.join(descriptions)}")

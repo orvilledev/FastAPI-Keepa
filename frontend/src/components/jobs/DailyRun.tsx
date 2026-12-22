@@ -83,8 +83,8 @@ export default function DailyRun() {
       // Filter for daily runs (support legacy Metro and current Off Price naming)
       const dailyJobs = allJobs.filter((job: any) => 
         job.job_name && (
-          /^Daily [A-Z0-9_-]+ Off Price Report -/i.test(job.job_name) ||
-          /^Daily [A-Z0-9_-]+ Metro Report -/i.test(job.job_name)
+          /^Daily [A-Z0-9_-]+ Off Price Report(?: \d{2}:\d{2})? -/i.test(job.job_name) ||
+          /^Daily [A-Z0-9_-]+ Metro Report(?: \d{2}:\d{2})? -/i.test(job.job_name)
         )
       )
       // Sort by created_at descending (most recent first)

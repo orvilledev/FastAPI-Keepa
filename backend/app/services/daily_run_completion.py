@@ -26,14 +26,68 @@ API_KEEPA_RUN_BLOCKED_MESSAGE = (
 _category_daily_run_locks: dict[str, asyncio.Lock] = {}
 _api_keepa_start_lock = asyncio.Lock()
 _JOB_DATE_RE = re.compile(r"(20\d{2}-\d{2}-\d{2})\s*$")
+_JOB_SLOT_RE = re.compile(r"(?:Uploaded Report|Off Price Report)\s+(\d{2}:\d{2})\s+-\s+20\d{2}-\d{2}-\d{2}\s*$")
+PRIMARY_RUN_SLOT = "daily"
 _START_CLAIM_TABLE = "daily_run_start_claims"
 # Import Mode waits up to 15 minutes for a file, then finishes in about a minute.
 # Anything still pending with zero batches after this is a dead row, not a live run.
 ABANDONED_UPLOADED_RUN_MINUTES = 30
 
 
-def _uploaded_daily_job_name_prefix(category: str) -> str:
-    return f"Daily {category.strip().upper()} Uploaded Report"
+def _uploaded_daily_job_name_prefix(category: str, run_slot: Optional[str] = None) -> str:
+    prefix = f"Daily {category.strip().upper()} Uploaded Report"
+    slot = normalize_run_slot(run_slot)
+    if slot != PRIMARY_RUN_SLOT:
+        prefix = f"{prefix} {slot[:2]}:{slot[2:]}"
+    return prefix
+
+
+def normalize_run_slot(run_slot: Optional[str] = None) -> str:
+    text = str(run_slot or "").strip().lower()
+    if not text or text == PRIMARY_RUN_SLOT:
+        return PRIMARY_RUN_SLOT
+    digits = "".join(ch for ch in text if ch.isdigit())
+    if len(digits) == 4:
+        hour = int(digits[:2])
+        minute = int(digits[2:])
+        if 0 <= hour <= 23 and 0 <= minute <= 59:
+            return digits
+    if len(text) == 5 and text[2] == ":":
+        try:
+            hour = int(text[:2])
+            minute = int(text[3:])
+        except ValueError:
+            return PRIMARY_RUN_SLOT
+        if 0 <= hour <= 23 and 0 <= minute <= 59:
+            return f"{hour:02d}{minute:02d}"
+    return PRIMARY_RUN_SLOT
+
+
+def run_slot_from_clock(hour: Optional[int], minute: Optional[int], *, primary: bool = False) -> str:
+    if primary or hour is None or minute is None:
+        return PRIMARY_RUN_SLOT
+    return normalize_run_slot(f"{int(hour):02d}{int(minute):02d}")
+
+
+def daily_job_name(
+    category: str,
+    run_date: str,
+    *,
+    uploaded: bool,
+    run_slot: Optional[str] = None,
+) -> str:
+    kind = "Uploaded Report" if uploaded else "Off Price Report"
+    slot = normalize_run_slot(run_slot)
+    if slot == PRIMARY_RUN_SLOT:
+        return f"Daily {category.strip().upper()} {kind} - {run_date}"
+    return f"Daily {category.strip().upper()} {kind} {slot[:2]}:{slot[2:]} - {run_date}"
+
+
+def run_slot_from_job_name(job_name: Optional[str]) -> str:
+    match = _JOB_SLOT_RE.search(str(job_name or "").strip())
+    if not match:
+        return PRIMARY_RUN_SLOT
+    return normalize_run_slot(match.group(1))
 
 
 def _normalize_vendor(category: Optional[str]) -> str:
@@ -160,9 +214,14 @@ def release_category_daily_run_lock(category: str) -> None:
         lock.release()
 
 
-def scheduled_uploaded_run_completed_today(db: Client, category: str, run_date: str) -> bool:
-    """True if an uploaded-mode daily job already finished successfully today."""
-    prefix = f"{_uploaded_daily_job_name_prefix(category)} - {run_date}"
+def scheduled_uploaded_run_completed_today(
+    db: Client,
+    category: str,
+    run_date: str,
+    run_slot: Optional[str] = None,
+) -> bool:
+    """True if this uploaded-mode slot already finished successfully today."""
+    prefix = f"{_uploaded_daily_job_name_prefix(category, run_slot)} - {run_date}"
     try:
         resp = (
             db.table("batch_jobs")
@@ -214,15 +273,63 @@ def _parse_utc_naive(value) -> Optional[datetime]:
     return parsed
 
 
-def try_claim_scheduled_uploaded_run(db: Client, category: str, run_date: str) -> bool:
-    """Claim a scheduled Import Mode day. False only when another worker owns it.
+def try_claim_scheduled_uploaded_run(
+    db: Client,
+    category: str,
+    run_date: str,
+    run_slot: Optional[str] = None,
+) -> bool:
+    """Claim a scheduled Import Mode slot. False only when another worker owns it.
 
     A missing table or other unexpected error fails open so a daily run and its
     completion email still happen. Unique violations are the lost race.
     """
     vendor = _normalize_vendor(category)
+    slot = normalize_run_slot(run_slot)
     if not vendor or not run_date:
         return True
+    payload = {
+        "vendor_code": vendor,
+        "run_date": run_date,
+        "run_kind": "uploaded",
+        "run_slot": slot,
+        "claimed_at": datetime.utcnow().isoformat(),
+    }
+    try:
+        resp = db.table(_START_CLAIM_TABLE).insert(payload).execute()
+    except Exception as exc:
+        if _is_unique_violation(exc):
+            logger.info(
+                "Scheduled %s import run for %s %s already claimed by another worker",
+                vendor.upper(),
+                run_date,
+                slot,
+            )
+            return False
+        if "run_slot" in str(exc).lower():
+            if slot != PRIMARY_RUN_SLOT:
+                logger.warning(
+                    "daily_run_start_claims.run_slot is missing; extra %s import run for %s continues without a slot lock",
+                    vendor.upper(),
+                    run_date,
+                )
+                return True
+            return _try_claim_scheduled_uploaded_run_legacy(db, vendor, run_date)
+        logger.warning(
+            "Could not claim scheduled %s import run for %s (%s); continuing without the lock",
+            vendor.upper(),
+            run_date,
+            exc,
+        )
+        return True
+    if not getattr(resp, "data", None):
+        # Insert did not raise. Treat that as ownership so a client that omits
+        # the returned row cannot skip the run and its completion email.
+        return True
+    return True
+
+
+def _try_claim_scheduled_uploaded_run_legacy(db: Client, vendor: str, run_date: str) -> bool:
     payload = {
         "vendor_code": vendor,
         "run_date": run_date,
@@ -230,7 +337,8 @@ def try_claim_scheduled_uploaded_run(db: Client, category: str, run_date: str) -
         "claimed_at": datetime.utcnow().isoformat(),
     }
     try:
-        resp = db.table(_START_CLAIM_TABLE).insert(payload).execute()
+        db.table(_START_CLAIM_TABLE).insert(payload).execute()
+        return True
     except Exception as exc:
         if _is_unique_violation(exc):
             logger.info(
@@ -246,27 +354,40 @@ def try_claim_scheduled_uploaded_run(db: Client, category: str, run_date: str) -
             exc,
         )
         return True
-    if not getattr(resp, "data", None):
-        # Insert did not raise. Treat that as ownership so a client that omits
-        # the returned row cannot skip the run and its completion email.
-        return True
-    return True
 
 
-def release_scheduled_uploaded_run_claim(db: Client, category: str, run_date: str) -> None:
+def release_scheduled_uploaded_run_claim(
+    db: Client,
+    category: str,
+    run_date: str,
+    run_slot: Optional[str] = None,
+) -> None:
     """Drop a scheduled Import Mode claim after a failed or abandoned attempt."""
     vendor = _normalize_vendor(category)
+    slot = normalize_run_slot(run_slot)
     if not vendor or not run_date:
         return
     try:
-        (
+        query = (
             db.table(_START_CLAIM_TABLE)
             .delete()
             .eq("vendor_code", vendor)
             .eq("run_date", run_date)
             .eq("run_kind", "uploaded")
-            .execute()
         )
+        try:
+            query.eq("run_slot", slot).execute()
+        except Exception as slot_exc:
+            if "run_slot" not in str(slot_exc).lower():
+                raise
+            (
+                db.table(_START_CLAIM_TABLE)
+                .delete()
+                .eq("vendor_code", vendor)
+                .eq("run_date", run_date)
+                .eq("run_kind", "uploaded")
+                .execute()
+            )
     except Exception as exc:
         logger.warning(
             "Could not release scheduled import claim for %s %s: %s",
@@ -349,7 +470,9 @@ def fail_abandoned_uploaded_daily_jobs(
         run_date = resolve_daily_run_date(row)
         vendor = (row.get("map_vendor_type") or "").strip().lower() or _vendor_from_daily_job_name(name)
         if vendor and run_date:
-            release_scheduled_uploaded_run_claim(db, vendor, run_date)
+            release_scheduled_uploaded_run_claim(
+                db, vendor, run_date, run_slot_from_job_name(name)
+            )
     if failed:
         logger.info("Marked %s abandoned import run(s) as failed", failed)
     return failed

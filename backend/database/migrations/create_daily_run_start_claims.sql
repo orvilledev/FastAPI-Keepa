@@ -9,8 +9,9 @@ CREATE TABLE IF NOT EXISTS daily_run_start_claims (
   run_date DATE NOT NULL,
   run_kind TEXT NOT NULL
     CHECK (run_kind IN ('uploaded')),
+  run_slot TEXT NOT NULL DEFAULT 'daily',
   claimed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  PRIMARY KEY (vendor_code, run_date, run_kind)
+  PRIMARY KEY (vendor_code, run_date, run_kind, run_slot)
 );
 
 COMMENT ON TABLE daily_run_start_claims IS

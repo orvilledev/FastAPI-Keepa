@@ -19,6 +19,8 @@ WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 VALID_MODES = {"api", "uploaded"}
 VALID_CATEGORIES = {"dnk", "clk", "obz", "ref", "bor", "sff", "tev", "cha", "jfs"}
 MAX_DATE_OVERRIDES = 60
+MAX_EXTRA_RUNS_PER_DAY = 4
+PRIMARY_RUN_SLOT = "daily"
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -39,6 +41,7 @@ def default_schedule(category: str, manual_mode: str = "api") -> Dict[str, Any]:
         "date_overrides": [],
         "weekday_recipients": default_weekday_recipients(),
         "weekday_times": default_weekday_times(),
+        "weekday_extra_runs": default_weekday_extra_runs(),
         "storage_ready": True,
     }
 
@@ -115,11 +118,122 @@ def group_run_days_by_time(
     weekday_times: Any,
     default_hour: int,
     default_minute: int,
+    weekday_extra_runs: Any = None,
+) -> Dict[Tuple[int, int], List[str]]:
+    return group_run_slots_by_time(
+        run_mode,
+        custom_days,
+        weekday_times,
+        default_hour,
+        default_minute,
+        weekday_extra_runs,
+    )
+
+
+def default_weekday_extra_runs() -> Dict[str, List[Dict[str, Any]]]:
+    return {day: [] for day in WEEKDAYS}
+
+
+def slot_key(hour: int, minute: int) -> str:
+    return f"{int(hour):02d}{int(minute):02d}"
+
+
+def extra_run_job_label(hour: int, minute: int) -> str:
+    return f"{int(hour):02d}:{int(minute):02d}"
+
+
+def normalize_extra_run(raw: Any, allowed: Optional[set] = None) -> Optional[Dict[str, Any]]:
+    if not isinstance(raw, dict):
+        return None
+    hour = _normalize_clock(raw.get("hour"), 0, 23)
+    minute = _normalize_clock(raw.get("minute"), 0, 59)
+    mode = _normalize_mode(raw.get("mode"))
+    if hour is None or minute is None or not mode:
+        return None
+    recipients = normalize_recipient_rule(
+        {
+            "custom": raw.get("custom_recipients", raw.get("custom", False)),
+            "email_recipients": raw.get("email_recipients"),
+            "email_bcc_recipients": raw.get("email_bcc_recipients"),
+        },
+        allowed,
+    )
+    return {
+        "hour": hour,
+        "minute": minute,
+        "mode": mode,
+        "custom_recipients": recipients["custom"],
+        "email_recipients": recipients["email_recipients"],
+        "email_bcc_recipients": recipients["email_bcc_recipients"],
+    }
+
+
+def normalize_weekday_extra_runs(
+    raw: Any,
+    allowed: Optional[set] = None,
+) -> Dict[str, List[Dict[str, Any]]]:
+    source = raw if isinstance(raw, dict) else {}
+    result: Dict[str, List[Dict[str, Any]]] = {}
+    for day in WEEKDAYS:
+        items = source.get(day) or []
+        cleaned: List[Dict[str, Any]] = []
+        seen = set()
+        if isinstance(items, list):
+            for item in items:
+                run = normalize_extra_run(item, allowed)
+                if not run:
+                    continue
+                key = (run["hour"], run["minute"])
+                if key in seen:
+                    continue
+                seen.add(key)
+                cleaned.append(run)
+        cleaned.sort(key=lambda item: (item["hour"], item["minute"]))
+        result[day] = cleaned[:MAX_EXTRA_RUNS_PER_DAY]
+    return result
+
+
+def extra_run_for_slot(
+    schedule: Optional[Dict[str, Any]],
+    local_date: date,
+    hour: Optional[int],
+    minute: Optional[int],
+) -> Optional[Dict[str, Any]]:
+    if hour is None or minute is None or not schedule:
+        return None
+    weekday = WEEKDAYS[local_date.weekday()]
+    extras = normalize_weekday_extra_runs(schedule.get("weekday_extra_runs")).get(weekday) or []
+    for item in extras:
+        if int(item["hour"]) == int(hour) and int(item["minute"]) == int(minute):
+            return item
+    return None
+
+
+def group_run_slots_by_time(
+    run_mode: str,
+    custom_days: Any,
+    weekday_times: Any,
+    default_hour: int,
+    default_minute: int,
+    weekday_extra_runs: Any = None,
 ) -> Dict[Tuple[int, int], List[str]]:
     groups: Dict[Tuple[int, int], List[str]] = {}
+    extras = normalize_weekday_extra_runs(weekday_extra_runs)
+    every_other_day = str(run_mode or "").strip().lower() == "every_other_day"
     for day in active_run_days(run_mode, custom_days):
-        key = effective_weekday_time(weekday_times, day, default_hour, default_minute)
-        groups.setdefault(key, []).append(day)
+        primary = effective_weekday_time(weekday_times, day, default_hour, default_minute)
+        groups.setdefault(primary, [])
+        if day not in groups[primary]:
+            groups[primary].append(day)
+        if every_other_day:
+            continue
+        for extra in extras.get(day) or []:
+            key = (int(extra["hour"]), int(extra["minute"]))
+            if key == primary:
+                continue
+            groups.setdefault(key, [])
+            if day not in groups[key]:
+                groups[key].append(day)
     return groups
 
 
@@ -129,9 +243,15 @@ def weekday_times_vary(
     weekday_times: Any,
     default_hour: int,
     default_minute: int,
+    weekday_extra_runs: Any = None,
 ) -> bool:
-    groups = group_run_days_by_time(
-        run_mode, custom_days, weekday_times, default_hour, default_minute
+    groups = group_run_slots_by_time(
+        run_mode,
+        custom_days,
+        weekday_times,
+        default_hour,
+        default_minute,
+        weekday_extra_runs,
     )
     return len(groups) > 1
 
@@ -229,6 +349,7 @@ def validate_schedule_payload(
     weekday_recipients: Any = None,
     allowed_emails: Optional[set] = None,
     weekday_times: Any = None,
+    weekday_extra_runs: Any = None,
 ) -> Dict[str, Any]:
     if not isinstance(weekday_modes, dict):
         raise ModeScheduleValidationError("weekday_modes must list a mode for each weekday")
@@ -333,6 +454,51 @@ def validate_schedule_payload(
                 )
             cleaned_times[day] = {"custom": True, "hour": hour, "minute": minute}
 
+    cleaned_extra_runs = None
+    if weekday_extra_runs is not None:
+        if not isinstance(weekday_extra_runs, dict):
+            raise ModeScheduleValidationError("weekday_extra_runs must list extra runs by weekday")
+        unknown_extra_days = [str(key) for key in weekday_extra_runs if str(key) not in WEEKDAYS]
+        if unknown_extra_days:
+            raise ModeScheduleValidationError(
+                f"Unknown weekday_extra_runs keys: {', '.join(unknown_extra_days)}"
+            )
+        cleaned_extra_runs = {}
+        for day in WEEKDAYS:
+            raw_items = weekday_extra_runs.get(day) or []
+            if not isinstance(raw_items, list):
+                raise ModeScheduleValidationError(f"weekday_extra_runs.{day} must be a list")
+            if len(raw_items) > MAX_EXTRA_RUNS_PER_DAY:
+                raise ModeScheduleValidationError(
+                    f"{day} can have at most {MAX_EXTRA_RUNS_PER_DAY} extra runs"
+                )
+            cleaned_items: List[Dict[str, Any]] = []
+            seen_times = set()
+            primary = None
+            if isinstance(cleaned_times, dict):
+                primary_rule = cleaned_times.get(day) or default_time_rule()
+                if primary_rule.get("custom"):
+                    primary = (int(primary_rule["hour"]), int(primary_rule["minute"]))
+            for index, raw_item in enumerate(raw_items):
+                run = normalize_extra_run(raw_item, allowed_emails)
+                if not run:
+                    raise ModeScheduleValidationError(
+                        f"weekday_extra_runs.{day}[{index}] needs a mode and a valid run time"
+                    )
+                key = (run["hour"], run["minute"])
+                if key in seen_times:
+                    raise ModeScheduleValidationError(
+                        f"{day} already has an extra run at {run['hour']:02d}:{run['minute']:02d}"
+                    )
+                if primary and key == primary:
+                    raise ModeScheduleValidationError(
+                        f"{day} extra run {run['hour']:02d}:{run['minute']:02d} matches that weekday's first run time"
+                    )
+                seen_times.add(key)
+                cleaned_items.append(run)
+            cleaned_items.sort(key=lambda item: (item["hour"], item["minute"]))
+            cleaned_extra_runs[day] = cleaned_items
+
     return {
         "enabled": bool(enabled),
         "weekday_modes": cleaned_days,
@@ -343,6 +509,7 @@ def validate_schedule_payload(
             else None
         ),
         "weekday_times": cleaned_times,
+        "weekday_extra_runs": cleaned_extra_runs,
     }
 
 
@@ -366,11 +533,37 @@ def resolve_mode_for_date(
     return modes.get(weekday) or fallback
 
 
+def resolve_mode_for_slot(
+    schedule: Optional[Dict[str, Any]],
+    local_date: date,
+    manual_mode: str,
+    hour: Optional[int] = None,
+    minute: Optional[int] = None,
+) -> str:
+    """Mode for one scheduled slot. Extra runs can use a different mode."""
+    fallback = manual_mode if manual_mode in VALID_MODES else "api"
+    if not schedule or not schedule.get("enabled"):
+        return fallback
+
+    iso = local_date.isoformat()
+    for item in normalize_date_overrides(schedule.get("date_overrides")):
+        if item["date"] == iso:
+            return item["mode"]
+
+    extra = extra_run_for_slot(schedule, local_date, hour, minute)
+    if extra:
+        return extra["mode"]
+    return resolve_mode_for_date(schedule, local_date, fallback)
+
+
 def schedule_uses_import_mode(schedule: Optional[Dict[str, Any]]) -> bool:
     if not schedule or not schedule.get("enabled"):
         return False
     modes = normalize_weekday_modes(schedule.get("weekday_modes"))
     if "uploaded" in modes.values():
+        return True
+    extras = normalize_weekday_extra_runs(schedule.get("weekday_extra_runs"))
+    if any(item["mode"] == "uploaded" for runs in extras.values() for item in runs):
         return True
     return any(
         item["mode"] == "uploaded"
@@ -400,6 +593,7 @@ def _schedule_from_record(category: str, row: Dict[str, Any], manual_mode: str) 
         "date_overrides": normalize_date_overrides(row.get("date_overrides")),
         "weekday_recipients": normalize_weekday_recipients(row.get("weekday_recipients")),
         "weekday_times": normalize_weekday_times(row.get("weekday_times")),
+        "weekday_extra_runs": normalize_weekday_extra_runs(row.get("weekday_extra_runs")),
         "updated_at": row.get("updated_at"),
         "storage_ready": True,
     }
@@ -493,7 +687,7 @@ def load_mode_schedule(db, category: str, manual_mode: str = "api") -> Dict[str,
         response = (
             db.table(TABLE)
             .select(
-                "category, enabled, weekday_modes, date_overrides, weekday_recipients, weekday_times, updated_at"
+                "category, enabled, weekday_modes, date_overrides, weekday_recipients, weekday_times, weekday_extra_runs, updated_at"
             )
             .eq("category", category)
             .limit(1)
@@ -504,14 +698,28 @@ def load_mode_schedule(db, category: str, manual_mode: str = "api") -> Dict[str,
             # The table migration is optional. Until it is applied, keep the
             # schedule in a private storage bucket so saving still works.
             return _load_from_storage(db, category, manual_mode)
-        if "weekday_times" in str(exc).lower():
-            response = (
-                db.table(TABLE)
-                .select("category, enabled, weekday_modes, date_overrides, weekday_recipients, updated_at")
-                .eq("category", category)
-                .limit(1)
-                .execute()
-            )
+        missing = str(exc).lower()
+        if "weekday_extra_runs" in missing or "weekday_times" in missing:
+            try:
+                response = (
+                    db.table(TABLE)
+                    .select(
+                        "category, enabled, weekday_modes, date_overrides, weekday_recipients, weekday_times, updated_at"
+                    )
+                    .eq("category", category)
+                    .limit(1)
+                    .execute()
+                )
+            except Exception as retry_exc:
+                if "weekday_times" not in str(retry_exc).lower():
+                    raise
+                response = (
+                    db.table(TABLE)
+                    .select("category, enabled, weekday_modes, date_overrides, weekday_recipients, updated_at")
+                    .eq("category", category)
+                    .limit(1)
+                    .execute()
+                )
         else:
             raise
 
@@ -539,6 +747,9 @@ def save_mode_schedule(
     weekday_times = payload.get("weekday_times")
     if weekday_times is None:
         weekday_times = existing.get("weekday_times") or default_weekday_times()
+    weekday_extra_runs = payload.get("weekday_extra_runs")
+    if weekday_extra_runs is None:
+        weekday_extra_runs = existing.get("weekday_extra_runs") or default_weekday_extra_runs()
 
     record = {
         "category": category,
@@ -547,13 +758,15 @@ def save_mode_schedule(
         "date_overrides": payload["date_overrides"],
         "weekday_recipients": weekday_recipients,
         "weekday_times": weekday_times,
+        "weekday_extra_runs": weekday_extra_runs,
         "updated_by": updated_by,
         "updated_at": datetime.utcnow().isoformat(),
     }
     try:
         db.table(TABLE).upsert(record, on_conflict="category").execute()
     except Exception as exc:
-        if _is_missing_table(exc) or "weekday_times" in str(exc).lower():
+        text = str(exc).lower()
+        if _is_missing_table(exc) or "weekday_times" in text or "weekday_extra_runs" in text:
             _save_to_storage(db, category, record)
         else:
             raise
@@ -565,6 +778,8 @@ def resolve_recurring_run_mode(
     category: str,
     manual_mode: str,
     local_now: datetime,
+    hour: Optional[int] = None,
+    minute: Optional[int] = None,
 ) -> str:
     """Mode for the recurring scheduled run. Read failures keep the manual mode."""
     fallback = manual_mode if manual_mode in VALID_MODES else "api"
@@ -580,7 +795,7 @@ def resolve_recurring_run_mode(
         return fallback
     if not schedule.get("storage_ready", True):
         return fallback
-    chosen = resolve_mode_for_date(schedule, local_now.date(), fallback)
+    chosen = resolve_mode_for_slot(schedule, local_now.date(), fallback, hour, minute)
     if schedule.get("enabled") and chosen != fallback:
         logger.info(
             "%s recurring Daily Run uses automatic mode %s for %s (manual mode %s unchanged)",
@@ -634,12 +849,50 @@ def resolve_recipients_for_date(
     return default_to, default_bcc, "vendor"
 
 
+def resolve_recipients_for_slot(
+    schedule: Optional[Dict[str, Any]],
+    local_date: date,
+    default_to: Optional[str],
+    default_bcc: Optional[str],
+    hour: Optional[int] = None,
+    minute: Optional[int] = None,
+) -> Tuple[Optional[str], Optional[str], str]:
+    """Recipients for one scheduled slot.
+
+    Date recipients still win. An extra run with custom recipients wins over
+    the weekday list. An extra run without custom recipients uses the weekday
+    list, then the vendor list.
+    """
+    if not schedule:
+        return default_to, default_bcc, "vendor"
+
+    iso = local_date.isoformat()
+    for item in normalize_date_overrides(schedule.get("date_overrides")):
+        if item["date"] == iso and item.get("custom_recipients"):
+            return (
+                item.get("email_recipients") or None,
+                item.get("email_bcc_recipients") or None,
+                "date",
+            )
+
+    extra = extra_run_for_slot(schedule, local_date, hour, minute)
+    if extra and extra.get("custom_recipients"):
+        return (
+            extra.get("email_recipients") or None,
+            extra.get("email_bcc_recipients") or None,
+            "extra",
+        )
+    return resolve_recipients_for_date(schedule, local_date, default_to, default_bcc)
+
+
 def resolve_recurring_run_recipients(
     db,
     category: str,
     default_to: Optional[str],
     default_bcc: Optional[str],
     local_now: datetime,
+    hour: Optional[int] = None,
+    minute: Optional[int] = None,
 ) -> Tuple[Optional[str], Optional[str]]:
     """Recipients for the recurring scheduled run. Read failures keep vendor recipients."""
     try:
@@ -651,11 +904,13 @@ def resolve_recurring_run_recipients(
             exc,
         )
         return default_to, default_bcc
-    to_recipients, bcc_recipients, source = resolve_recipients_for_date(
+    to_recipients, bcc_recipients, source = resolve_recipients_for_slot(
         schedule,
         local_now.date(),
         default_to,
         default_bcc,
+        hour,
+        minute,
     )
     if source != "vendor":
         logger.info(

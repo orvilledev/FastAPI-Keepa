@@ -3,6 +3,7 @@ import {
   schedulerApi,
   type DailyRunInputMode,
   type ModeScheduleDateOverride,
+  type ModeScheduleExtraRun,
   type ModeScheduleRecipientRule,
   type ModeScheduleResponse,
   type ModeScheduleTimeRule,
@@ -16,6 +17,8 @@ interface DailyRunModeScheduleProps {
   manualMode: DailyRunInputMode
   onScheduleChange?: (schedule: ModeScheduleResponse | null) => void
 }
+
+const MAX_EXTRA_RUNS_PER_DAY = 4
 
 const WEEKDAYS = [
   { value: 'mon', label: 'Monday' },
@@ -78,6 +81,50 @@ function displayedWeekdayTime(
     return formatClock(rule.hour, rule.minute)
   }
   return vendorClock(runTime).text
+}
+
+function emptyExtraRuns(): Record<string, ModeScheduleExtraRun[]> {
+  return Object.fromEntries(WEEKDAYS.map((day) => [day.value, []]))
+}
+
+function extraRunsFrom(
+  source?: Record<string, ModeScheduleExtraRun[]>,
+): Record<string, ModeScheduleExtraRun[]> {
+  return Object.fromEntries(
+    WEEKDAYS.map((day) => {
+      const items = Array.isArray(source?.[day.value]) ? source?.[day.value] || [] : []
+      return [
+        day.value,
+        items
+          .filter((item) => typeof item?.hour === 'number' && typeof item?.minute === 'number')
+          .map((item) => ({
+            hour: item.hour,
+            minute: item.minute,
+            mode: item.mode === 'uploaded' ? 'uploaded' : 'api',
+            custom_recipients: Boolean(item.custom_recipients),
+            email_recipients: item.email_recipients || '',
+            email_bcc_recipients: item.email_bcc_recipients || '',
+          })),
+      ]
+    }),
+  )
+}
+
+function nextExtraClock(
+  primary: string,
+  existing: ModeScheduleExtraRun[],
+): { hour: number; minute: number } {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(primary)
+  const startHour = match ? Number(match[1]) : 0
+  const minute = match ? Number(match[2]) : 0
+  const used = new Set(existing.map((item) => formatClock(item.hour, item.minute)))
+  used.add(primary)
+  for (let offset = 1; offset <= 24; offset += 1) {
+    const hour = (startHour + offset) % 24
+    const text = formatClock(hour, minute)
+    if (!used.has(text)) return { hour, minute }
+  }
+  return { hour: (startHour + 1) % 24, minute }
 }
 
 function weekdayRecipientsFrom(
@@ -302,6 +349,9 @@ export default function DailyRunModeSchedule({
   const [weekdayTimes, setWeekdayTimes] = useState<Record<string, ModeScheduleTimeRule>>(
     () => weekdayTimesFrom(),
   )
+  const [weekdayExtraRuns, setWeekdayExtraRuns] = useState<Record<string, ModeScheduleExtraRun[]>>(
+    () => emptyExtraRuns(),
+  )
   const [openRecipients, setOpenRecipients] = useState<Record<string, boolean>>({})
   const [newDate, setNewDate] = useState('')
   const [newMode, setNewMode] = useState<DailyRunInputMode>('api')
@@ -325,6 +375,7 @@ export default function DailyRunModeSchedule({
       )
       setWeekdayRecipients(weekdayRecipientsFrom(schedule.weekday_recipients))
       setWeekdayTimes(weekdayTimesFrom(schedule.weekday_times))
+      setWeekdayExtraRuns(extraRunsFrom(schedule.weekday_extra_runs))
       onScheduleChange?.(schedule)
     },
     [manualMode, onScheduleChange],
@@ -389,6 +440,25 @@ export default function DailyRunModeSchedule({
     setError('')
     setSuccess('')
     try {
+      for (const day of WEEKDAYS) {
+        const extras = weekdayExtraRuns[day.value] || []
+        const primary = displayedWeekdayTime(weekdayTimes[day.value], saved?.run_time)
+        const seen = new Set<string>()
+        for (const extra of extras) {
+          const extraTime = formatClock(extra.hour, extra.minute)
+          if (extraTime === primary) {
+            setError(`${day.label} extra run ${extraTime} matches that weekday's first run time.`)
+            setSaving(false)
+            return
+          }
+          if (seen.has(extraTime)) {
+            setError(`${day.label} already has an extra run at ${extraTime}.`)
+            setSaving(false)
+            return
+          }
+          seen.add(extraTime)
+        }
+      }
       const result = await schedulerApi.updateModeSchedule(
         {
           enabled,
@@ -402,6 +472,7 @@ export default function DailyRunModeSchedule({
           })),
           weekday_recipients: weekdayRecipients,
           weekday_times: weekdayTimes,
+          weekday_extra_runs: weekdayExtraRuns,
         },
         vendor,
       )
@@ -438,8 +509,9 @@ export default function DailyRunModeSchedule({
           <h2 className="text-xl font-semibold text-gray-900">Automatic Mode Schedule</h2>
           <p className="mt-1 text-sm text-gray-600">
             Choose API Mode or Import Mode for each weekday of the {vendor.toUpperCase()} recurring
-            scheduled Daily Run. Each weekday can also use its own run time in the vendor timezone.
-            A weekday left on the vendor time follows Scheduler Settings.
+            scheduled Daily Run. Each weekday can also use its own run time in the vendor timezone,
+            and can add extra runs later the same day. A weekday left on the vendor time follows
+            Scheduler Settings.
           </p>
           <p className="mt-1 text-sm text-gray-600">
             This leaves the manual Input Mode toggle unchanged. Trigger Import Run Now keeps its
@@ -511,9 +583,10 @@ export default function DailyRunModeSchedule({
               {saved?.timezone ? ` (${saved.timezone})` : ''}. A weekday without a custom time uses the
               vendor time{saved?.run_time ? ` ${saved.run_time}` : ''} from Scheduler Settings. A weekday
               without custom recipients uses the vendor's saved recipients. Custom times and recipients
-              apply even when automatic mode switching is off.
+              apply even when automatic mode switching is off. Extra runs keep their own times and
+              recipients. Extra-run mode is used when automatic mode switching is on.
               {saved?.run_mode === 'every_other_day'
-                ? ' Every other day keeps the vendor time from Scheduler Settings.'
+                ? ' Every other day keeps the vendor time from Scheduler Settings and does not use extra weekday runs.'
                 : ''}
             </p>
             <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
@@ -613,6 +686,177 @@ export default function DailyRunModeSchedule({
                       label={day.label}
                       fallbackLabel="Vendor recipients"
                     />
+                    {timesApply && (
+                      <div className="mt-3 space-y-2 border-t border-gray-100 pt-2">
+                        {(weekdayExtraRuns[day.value] || []).map((extra, extraIndex) => {
+                          const extraKey = `extra-${day.value}-${extraIndex}`
+                          const extraTime = formatClock(extra.hour, extra.minute)
+                          const weekdayRule = weekdayRecipients[day.value] || emptyRecipientRule()
+                          const fallbackCustom = weekdayRule.custom
+                          return (
+                            <div
+                              key={extraKey}
+                              className="rounded-md border border-gray-200 bg-gray-50 px-2 py-2"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-xs font-medium text-gray-700">
+                                  Extra run {extraIndex + 1}
+                                </span>
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    type="time"
+                                    value={extraTime}
+                                    disabled={saving}
+                                    aria-label={`${day.label} extra run ${extraIndex + 1} time`}
+                                    onChange={(event) => {
+                                      const [hourText, minuteText] = event.target.value.split(':')
+                                      const hour = Number(hourText)
+                                      const minute = Number(minuteText)
+                                      if (!Number.isInteger(hour) || !Number.isInteger(minute)) return
+                                      setWeekdayExtraRuns((current) => ({
+                                        ...current,
+                                        [day.value]: (current[day.value] || []).map((item, index) =>
+                                          index === extraIndex ? { ...item, hour, minute } : item,
+                                        ),
+                                      }))
+                                    }}
+                                    className="rounded-md border border-gray-300 px-2 py-1 text-sm text-gray-800 disabled:opacity-50"
+                                  />
+                                  <ModeSelect
+                                    value={extra.mode}
+                                    onChange={(mode) =>
+                                      setWeekdayExtraRuns((current) => ({
+                                        ...current,
+                                        [day.value]: (current[day.value] || []).map((item, index) =>
+                                          index === extraIndex ? { ...item, mode } : item,
+                                        ),
+                                      }))
+                                    }
+                                    disabled={saving}
+                                    label={`${day.label} extra run ${extraIndex + 1} mode`}
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setWeekdayExtraRuns((current) => ({
+                                        ...current,
+                                        [day.value]: (current[day.value] || []).filter(
+                                          (_item, index) => index !== extraIndex,
+                                        ),
+                                      }))
+                                    }
+                                    disabled={saving}
+                                    className="rounded-md border border-red-200 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                                  >
+                                    Remove
+                                  </button>
+                                </div>
+                              </div>
+                              <RecipientEditor
+                                custom={extra.custom_recipients}
+                                to={extra.email_recipients}
+                                bcc={extra.email_bcc_recipients}
+                                defaultTo={
+                                  fallbackCustom
+                                    ? weekdayRule.email_recipients
+                                    : saved?.default_email_recipients || ''
+                                }
+                                defaultBcc={
+                                  fallbackCustom
+                                    ? weekdayRule.email_bcc_recipients
+                                    : saved?.default_email_bcc_recipients || ''
+                                }
+                                disabled={saving}
+                                open={Boolean(openRecipients[extraKey])}
+                                onToggleOpen={() =>
+                                  setOpenRecipients((current) => ({
+                                    ...current,
+                                    [extraKey]: !current[extraKey],
+                                  }))
+                                }
+                                onCustomChange={(custom) =>
+                                  setWeekdayExtraRuns((current) => ({
+                                    ...current,
+                                    [day.value]: (current[day.value] || []).map((item, index) => {
+                                      if (index !== extraIndex) return item
+                                      const hasSelection = Boolean(
+                                        item.email_recipients || item.email_bcc_recipients,
+                                      )
+                                      return {
+                                        ...item,
+                                        custom_recipients: custom,
+                                        email_recipients:
+                                          custom && !hasSelection
+                                            ? fallbackCustom
+                                              ? weekdayRule.email_recipients
+                                              : saved?.default_email_recipients || ''
+                                            : item.email_recipients,
+                                        email_bcc_recipients:
+                                          custom && !hasSelection
+                                            ? fallbackCustom
+                                              ? weekdayRule.email_bcc_recipients
+                                              : saved?.default_email_bcc_recipients || ''
+                                            : item.email_bcc_recipients,
+                                      }
+                                    }),
+                                  }))
+                                }
+                                onRecipientsChange={(next) =>
+                                  setWeekdayExtraRuns((current) => ({
+                                    ...current,
+                                    [day.value]: (current[day.value] || []).map((item, index) =>
+                                      index === extraIndex
+                                        ? {
+                                            ...item,
+                                            custom_recipients: true,
+                                            email_recipients: next.to,
+                                            email_bcc_recipients: next.bcc,
+                                          }
+                                        : item,
+                                    ),
+                                  }))
+                                }
+                                label={`${day.label} extra run ${extraTime}`}
+                                fallbackLabel={
+                                  fallbackCustom ? `${day.label} recipients` : 'Vendor recipients'
+                                }
+                              />
+                            </div>
+                          )
+                        })}
+                        <button
+                          type="button"
+                          disabled={
+                            saving || (weekdayExtraRuns[day.value] || []).length >= MAX_EXTRA_RUNS_PER_DAY
+                          }
+                          onClick={() => {
+                            const extras = weekdayExtraRuns[day.value] || []
+                            if (extras.length >= MAX_EXTRA_RUNS_PER_DAY) {
+                              setError(`${day.label} can have at most ${MAX_EXTRA_RUNS_PER_DAY} extra runs.`)
+                              return
+                            }
+                            const clock = nextExtraClock(timeValue, extras)
+                            setWeekdayExtraRuns((current) => ({
+                              ...current,
+                              [day.value]: [
+                                ...(current[day.value] || []),
+                                {
+                                  hour: clock.hour,
+                                  minute: clock.minute,
+                                  mode: weekdayModes[day.value] || 'api',
+                                  custom_recipients: false,
+                                  email_recipients: '',
+                                  email_bcc_recipients: '',
+                                },
+                              ],
+                            }))
+                          }}
+                          className="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                        >
+                          Add another run
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )
               })}
@@ -622,10 +866,11 @@ export default function DailyRunModeSchedule({
           <div>
             <h3 className="text-sm font-semibold text-gray-800">Specific date overrides</h3>
             <p className="mt-1 text-xs text-gray-500">
-              A date override applies only on that date and takes priority over the weekday mode.
-              Custom recipients on a date take priority over the weekday recipients.
-                  Dates use the vendor timezone{saved?.timezone ? ` (${saved.timezone})` : ''}.
-                  A date override runs at that weekday's time.
+              A date override applies only on that date and takes priority over the weekday mode
+              and any extra-run mode. Custom recipients on a date take priority over weekday and
+              extra-run recipients. Dates use the vendor timezone
+              {saved?.timezone ? ` (${saved.timezone})` : ''}. A date override keeps that weekday's
+              first run time and any extra-run times.
             </p>
 
             {overrides.length > 0 && (
@@ -646,6 +891,11 @@ export default function DailyRunModeSchedule({
                           <span className="ml-2 text-xs font-normal text-gray-500">
                             {weekday.label}
                             {` · ${displayedWeekdayTime(weekdayTimes[weekday.value], saved?.run_time)}`}
+                            {(weekdayExtraRuns[weekday.value] || []).length > 0
+                              ? ` · extra ${(weekdayExtraRuns[weekday.value] || [])
+                                  .map((extra) => formatClock(extra.hour, extra.minute))
+                                  .join(', ')}`
+                              : ''}
                           </span>
                         </span>
                         <div className="flex items-center gap-2">

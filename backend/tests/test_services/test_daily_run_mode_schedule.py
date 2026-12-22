@@ -6,11 +6,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.scheduler import run_daily_job_for_category
+from app.services.daily_run_completion import daily_job_name, run_slot_from_job_name
 from app.services.daily_run_mode_schedule import (
     ModeScheduleValidationError,
     group_run_days_by_time,
     resolve_mode_for_date,
+    resolve_mode_for_slot,
     resolve_recipients_for_date,
+    resolve_recipients_for_slot,
     resolve_recurring_run_mode,
     validate_schedule_payload,
 )
@@ -66,6 +69,163 @@ def test_custom_weekday_times_group_run_days():
 def test_weekday_without_custom_time_keeps_vendor_time():
     groups = group_run_days_by_time("custom_days", ["mon", "wed"], {}, 7, 15)
     assert groups == {(7, 15): ["mon", "wed"]}
+
+
+def test_extra_runs_add_another_time_on_the_same_weekday():
+    extras = {
+        "wed": [{
+            "hour": 14,
+            "minute": 30,
+            "mode": "api",
+            "custom_recipients": False,
+            "email_recipients": "",
+            "email_bcc_recipients": "",
+        }]
+    }
+    groups = group_run_days_by_time("daily", [], {}, 7, 15, extras)
+    assert groups[(7, 15)] == ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+    assert groups[(14, 30)] == ["wed"]
+
+
+def test_every_other_day_ignores_extra_weekday_runs():
+    extras = {
+        "wed": [{
+            "hour": 14,
+            "minute": 30,
+            "mode": "uploaded",
+            "custom_recipients": False,
+            "email_recipients": "",
+            "email_bcc_recipients": "",
+        }]
+    }
+    groups = group_run_days_by_time("every_other_day", [], {}, 7, 15, extras)
+    assert groups == {}
+
+
+def test_extra_run_mode_and_recipients_are_slot_specific():
+    schedule = {
+        "enabled": True,
+        "weekday_modes": WEEKDAY_MODES,
+        "weekday_recipients": {
+            "wed": {
+                "custom": True,
+                "email_recipients": "wednesday@example.com",
+                "email_bcc_recipients": "",
+            }
+        },
+        "weekday_extra_runs": {
+            "wed": [{
+                "hour": 14,
+                "minute": 30,
+                "mode": "api",
+                "custom_recipients": True,
+                "email_recipients": "afternoon@example.com",
+                "email_bcc_recipients": "",
+            }]
+        },
+        "date_overrides": [],
+    }
+    wednesday = date(2026, 12, 23)
+    assert resolve_mode_for_slot(schedule, wednesday, "api", 7, 15) == "uploaded"
+    assert resolve_mode_for_slot(schedule, wednesday, "api", 14, 30) == "api"
+    assert resolve_recipients_for_slot(
+        schedule, wednesday, "vendor@example.com", None, 7, 15
+    ) == ("wednesday@example.com", None, "weekday")
+    assert resolve_recipients_for_slot(
+        schedule, wednesday, "vendor@example.com", None, 14, 30
+    ) == ("afternoon@example.com", None, "extra")
+
+
+def test_date_override_applies_to_every_run_that_day():
+    schedule = {
+        "enabled": True,
+        "weekday_modes": WEEKDAY_MODES,
+        "weekday_extra_runs": {
+            "wed": [{
+                "hour": 14,
+                "minute": 30,
+                "mode": "api",
+                "custom_recipients": True,
+                "email_recipients": "afternoon@example.com",
+                "email_bcc_recipients": "",
+            }]
+        },
+        "date_overrides": [{
+            "date": "2026-12-23",
+            "mode": "uploaded",
+            "custom_recipients": True,
+            "email_recipients": "holiday@example.com",
+            "email_bcc_recipients": "",
+        }],
+    }
+    wednesday = date(2026, 12, 23)
+    assert resolve_mode_for_slot(schedule, wednesday, "api", 14, 30) == "uploaded"
+    assert resolve_recipients_for_slot(
+        schedule, wednesday, "vendor@example.com", None, 14, 30
+    ) == ("holiday@example.com", None, "date")
+
+
+def test_disabled_schedule_keeps_extra_run_recipients():
+    schedule = {
+        "enabled": False,
+        "weekday_modes": WEEKDAY_MODES,
+        "weekday_extra_runs": {
+            "wed": [{
+                "hour": 14,
+                "minute": 30,
+                "mode": "api",
+                "custom_recipients": True,
+                "email_recipients": "afternoon@example.com",
+                "email_bcc_recipients": "",
+            }]
+        },
+        "date_overrides": [],
+    }
+    wednesday = date(2026, 12, 23)
+    assert resolve_mode_for_slot(schedule, wednesday, "uploaded", 14, 30) == "uploaded"
+    assert resolve_recipients_for_slot(
+        schedule, wednesday, "vendor@example.com", None, 14, 30
+    ) == ("afternoon@example.com", None, "extra")
+
+
+def test_validation_rejects_extra_run_that_matches_custom_first_time():
+    extras = {
+        day: []
+        for day in WEEKDAY_MODES
+    }
+    extras["wed"] = [{
+        "hour": 18,
+        "minute": 45,
+        "mode": "api",
+        "custom_recipients": False,
+        "email_recipients": "",
+        "email_bcc_recipients": "",
+    }]
+    with pytest.raises(ModeScheduleValidationError):
+        validate_schedule_payload(
+            True,
+            WEEKDAY_MODES,
+            [],
+            weekday_times={
+                day: (
+                    {"custom": True, "hour": 18, "minute": 45}
+                    if day == "wed"
+                    else {"custom": False, "hour": None, "minute": None}
+                )
+                for day in WEEKDAY_MODES
+            },
+            weekday_extra_runs=extras,
+        )
+
+
+def test_extra_job_names_keep_the_date_at_the_end():
+    assert daily_job_name("dnk", "2026-12-23", uploaded=True) == "Daily DNK Uploaded Report - 2026-12-23"
+    assert (
+        daily_job_name("dnk", "2026-12-23", uploaded=False, run_slot="1430")
+        == "Daily DNK Off Price Report 14:30 - 2026-12-23"
+    )
+    assert run_slot_from_job_name("Daily DNK Uploaded Report 14:30 - 2026-12-23") == "1430"
+    assert run_slot_from_job_name("Daily DNK Uploaded Report - 2026-12-23") == "daily"
 
 
 def test_validation_accepts_custom_weekday_times_and_rejects_bad_clock():
