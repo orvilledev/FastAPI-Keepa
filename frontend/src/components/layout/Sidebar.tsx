@@ -931,7 +931,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
   const teamChatUnreadBadge =
     chatUnread > 0 ? (
       <span
-        className="inline-flex h-5 min-w-[1.25rem] shrink-0 items-center justify-center rounded-full bg-[#F97316] px-1.5 text-[11px] font-bold leading-none text-white"
+        className="team-chat-attention-badge inline-flex h-5 min-w-[1.25rem] shrink-0 items-center justify-center rounded-full bg-[#F97316] px-1.5 text-[11px] font-bold leading-none text-white"
         aria-label={`${chatUnread} unread chat messages`}
       >
         {chatUnread > 99 ? '99+' : chatUnread}
@@ -955,7 +955,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
         }}
         className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
       >
-        <span className="shrink-0">{Icons.teamChat}</span>
+        <span className={`shrink-0 ${chatUnread > 0 ? 'team-chat-attention' : ''}`}>{Icons.teamChat}</span>
         <span className="sidebar-link-label">Team Chat</span>
         {teamChatUnreadBadge}
       </button>
@@ -965,7 +965,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
     <ToolLink
       to="/chat"
       label="Team Chat"
-      icon={Icons.teamChat}
+      icon={<span className={chatUnread > 0 ? 'team-chat-attention' : undefined}>{Icons.teamChat}</span>}
       id="team-chat"
       trailing={teamChatUnreadBadge}
     />

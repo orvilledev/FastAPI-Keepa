@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ChatUser } from '../../services/api'
-import ChatAvatar from './ChatAvatar'
+import ChatAvatar, { ChannelAvatar, GroupAvatar } from './ChatAvatar'
+import EmojiPicker from './EmojiPicker'
+
+export interface NewChatCreate {
+  kind: 'direct' | 'group' | 'channel'
+  memberIds: string[]
+  title: string
+  icon: string | null
+  postingRestricted: boolean
+}
 
 interface NewChatModalProps {
   users: ChatUser[]
@@ -8,8 +17,10 @@ interface NewChatModalProps {
   usersError: string | null
   creating: boolean
   error: string | null
+  initialMode?: 'chat' | 'channel'
   onClose: () => void
-  onCreate: (memberIds: string[], title: string) => void
+  onCreate: (payload: NewChatCreate) => void
+  onModeChange?: () => void
 }
 
 export default function NewChatModal({
@@ -18,17 +29,23 @@ export default function NewChatModal({
   usersError,
   creating,
   error,
+  initialMode = 'chat',
   onClose,
   onCreate,
+  onModeChange,
 }: NewChatModalProps) {
+  const [mode, setMode] = useState<'chat' | 'channel'>(initialMode)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<string[]>([])
   const [title, setTitle] = useState('')
+  const [icon, setIcon] = useState<string | null>(null)
+  const [postingRestricted, setPostingRestricted] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     searchRef.current?.focus()
-  }, [])
+  }, [mode])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -49,15 +66,34 @@ export default function NewChatModal({
   const selectedUsers = selected
     .map((id) => users.find((u) => u.id === id))
     .filter((u): u is ChatUser => Boolean(u))
-  const isGroup = selected.length > 1
+  const isGroup = mode === 'chat' && selected.length > 1
+  const channelName = title.replace(/#/g, ' ').trim()
 
   const toggle = (id: string) => {
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
   }
 
   const submit = () => {
-    if (selected.length === 0 || creating) return
-    onCreate(selected, isGroup ? title.trim() : '')
+    if (creating) return
+    if (mode === 'channel') {
+      if (!channelName) return
+      onCreate({
+        kind: 'channel',
+        memberIds: selected,
+        title: channelName,
+        icon,
+        postingRestricted,
+      })
+      return
+    }
+    if (selected.length === 0) return
+    onCreate({
+      kind: isGroup ? 'group' : 'direct',
+      memberIds: selected,
+      title: isGroup ? title.trim() : '',
+      icon: isGroup ? icon : null,
+      postingRestricted: false,
+    })
   }
 
   return (
@@ -74,7 +110,7 @@ export default function NewChatModal({
       >
         <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4 dark:border-border">
           <h2 id="new-chat-title" className="text-lg font-semibold text-gray-900 dark:text-slate-100">
-            New message
+            {mode === 'channel' ? 'New channel' : 'New message'}
           </h2>
           <button
             type="button"
@@ -89,89 +125,199 @@ export default function NewChatModal({
           </button>
         </div>
 
+        <div className="flex gap-1 border-b border-gray-200 px-5 py-2 dark:border-border">
+          <button
+            type="button"
+            onClick={() => {
+              setMode('chat')
+              onModeChange?.()
+            }}
+            className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+              mode === 'chat'
+                ? 'bg-[#F97316] text-white'
+                : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-surface-muted dark:text-slate-200'
+            }`}
+          >
+            Chat
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode('channel')
+              onModeChange?.()
+            }}
+            className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+              mode === 'channel'
+                ? 'bg-[#F97316] text-white'
+                : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-surface-muted dark:text-slate-200'
+            }`}
+          >
+            # Channel
+          </button>
+        </div>
+
         <div className="space-y-3 border-b border-gray-200 px-5 py-3 dark:border-border">
-          {selectedUsers.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {selectedUsers.map((u) => (
+          {mode === 'channel' ? (
+            <>
+              <div className="flex items-center gap-3">
+                <ChannelAvatar icon={icon} />
+                <div className="relative min-w-0 flex-1">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400">#</span>
+                  <input
+                    ref={searchRef}
+                    type="text"
+                    value={title}
+                    maxLength={80}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="announcements"
+                    aria-label="Channel name"
+                    className="w-full rounded-lg border border-gray-300 bg-white py-2 pl-7 pr-3 text-sm text-gray-900 placeholder:text-gray-400 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#81B81D]/50 dark:border-border dark:bg-surface-muted dark:text-slate-100"
+                  />
+                </div>
+              </div>
+              <p className="text-xs text-gray-500 dark:text-slate-400">
+                Channels are shared with everyone who can use Team Chat, so this box can post information.
+              </p>
+            </>
+          ) : (
+            <>
+              {selectedUsers.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedUsers.map((u) => (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => toggle(u.id)}
+                      className="inline-flex items-center gap-1 rounded-full bg-gray-100 py-1 pl-1 pr-2 text-xs font-medium text-gray-800 hover:bg-gray-200 dark:bg-slate-700 dark:text-slate-100 dark:hover:bg-slate-600"
+                      aria-label={`Remove ${u.name}`}
+                    >
+                      <ChatAvatar id={u.id} name={u.name} size="xs" />
+                      {u.name}
+                      <span aria-hidden="true" className="text-gray-500 dark:text-slate-400">×</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <input
+                ref={searchRef}
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search people by name or email"
+                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#81B81D]/50 dark:border-border dark:bg-surface-muted dark:text-slate-100"
+              />
+              {isGroup && (
+                <div className="flex items-center gap-2">
+                  <GroupAvatar members={selectedUsers} icon={icon} />
+                  <input
+                    type="text"
+                    value={title}
+                    maxLength={80}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="Group name (optional)"
+                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#81B81D]/50 dark:border-border dark:bg-surface-muted dark:text-slate-100"
+                  />
+                </div>
+              )}
+            </>
+          )}
+
+          {(mode === 'channel' || isGroup) && (
+            <div className="relative flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPickerOpen((open) => !open)}
+                className="inline-flex h-9 items-center gap-2 rounded-full bg-gray-100 px-3 text-xs font-semibold text-gray-700 hover:bg-gray-200 dark:bg-surface-muted dark:text-slate-200 dark:hover:bg-surface-hover"
+              >
+                <span className="text-base">{icon || (mode === 'channel' ? '#' : '👥')}</span>
+                {icon ? 'Change icon' : 'Add icon'}
+              </button>
+              {icon && (
                 <button
-                  key={u.id}
                   type="button"
-                  onClick={() => toggle(u.id)}
-                  className="inline-flex items-center gap-1 rounded-full bg-gray-100 py-1 pl-1 pr-2 text-xs font-medium text-gray-800 hover:bg-gray-200 dark:bg-slate-700 dark:text-slate-100 dark:hover:bg-slate-600"
-                  aria-label={`Remove ${u.name}`}
+                  onClick={() => setIcon(null)}
+                  className="text-xs font-semibold text-gray-500 hover:text-gray-800 dark:text-slate-400"
                 >
-                  <ChatAvatar id={u.id} name={u.name} size="xs" />
-                  {u.name}
-                  <span aria-hidden="true" className="text-gray-500 dark:text-slate-400">×</span>
+                  Remove
                 </button>
-              ))}
+              )}
+              <EmojiPicker
+                open={pickerOpen}
+                placement="below"
+                className="left-0"
+                onClose={() => setPickerOpen(false)}
+                onPick={(emoji) => setIcon(emoji)}
+              />
             </div>
           )}
-          <input
-            ref={searchRef}
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search people by name or email"
-            className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#81B81D]/50 dark:border-border dark:bg-surface-muted dark:text-slate-100"
-          />
-          {isGroup && (
-            <input
-              type="text"
-              value={title}
-              maxLength={80}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Group name (optional)"
-              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#81B81D]/50 dark:border-border dark:bg-surface-muted dark:text-slate-100"
-            />
+
+          {mode === 'channel' && (
+            <label className="flex items-start gap-3 rounded-xl border border-gray-200 px-3 py-3 dark:border-border">
+              <input
+                type="checkbox"
+                checked={postingRestricted}
+                onChange={(e) => setPostingRestricted(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-[#F97316] focus:ring-[#81B81D]"
+              />
+              <span>
+                <span className="block text-sm font-medium text-gray-900 dark:text-slate-100">
+                  Only admins can post
+                </span>
+                <span className="mt-0.5 block text-xs text-gray-500 dark:text-slate-400">
+                  Other people can read the channel, but they cannot chat until you turn this off.
+                </span>
+              </span>
+            </label>
           )}
         </div>
 
-        <ul className="min-h-[12rem] flex-1 overflow-y-auto px-2 py-2" aria-label="People">
-          {usersLoading ? (
-            <li className="px-3 py-6 text-center text-sm text-gray-500 dark:text-slate-400">Loading people…</li>
-          ) : usersError ? (
-            <li className="px-3 py-6 text-center text-sm text-amber-700">{usersError}</li>
-          ) : filtered.length === 0 ? (
-            <li className="px-3 py-6 text-center text-sm text-gray-500 dark:text-slate-400">No people match your search.</li>
-          ) : (
-            filtered.map((u) => {
-              const checked = selected.includes(u.id)
-              return (
-                <li key={u.id}>
-                  <button
-                    type="button"
-                    onClick={() => toggle(u.id)}
-                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ${
-                      checked ? 'bg-gray-100 dark:bg-surface-hover' : 'hover:bg-gray-50 dark:hover:bg-surface-hover'
-                    }`}
-                    aria-pressed={checked}
-                  >
-                    <ChatAvatar id={u.id} name={u.name} online={u.online} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-gray-900 dark:text-slate-100">{u.name}</span>
-                      <span className="block truncate text-xs text-gray-500 dark:text-slate-400">
-                        {u.online ? 'Active now' : u.email || 'Offline'}
-                      </span>
-                    </span>
-                    <span
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
-                        checked ? 'border-[#81B81D] bg-[#81B81D] text-white' : 'border-gray-300 dark:border-slate-500'
+        {mode === 'chat' && (
+          <ul className="min-h-[12rem] flex-1 overflow-y-auto px-2 py-2" aria-label="People">
+            {usersLoading ? (
+              <li className="px-3 py-6 text-center text-sm text-gray-500 dark:text-slate-400">Loading people…</li>
+            ) : usersError ? (
+              <li className="px-3 py-6 text-center text-sm text-amber-700">{usersError}</li>
+            ) : filtered.length === 0 ? (
+              <li className="px-3 py-6 text-center text-sm text-gray-500 dark:text-slate-400">No people match your search.</li>
+            ) : (
+              filtered.map((u) => {
+                const checked = selected.includes(u.id)
+                return (
+                  <li key={u.id}>
+                    <button
+                      type="button"
+                      onClick={() => toggle(u.id)}
+                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ${
+                        checked ? 'bg-gray-100 dark:bg-surface-hover' : 'hover:bg-gray-50 dark:hover:bg-surface-hover'
                       }`}
-                      aria-hidden="true"
+                      aria-pressed={checked}
                     >
-                      {checked && (
-                        <svg className="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                        </svg>
-                      )}
-                    </span>
-                  </button>
-                </li>
-              )
-            })
-          )}
-        </ul>
+                      <ChatAvatar id={u.id} name={u.name} online={u.online} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-gray-900 dark:text-slate-100">{u.name}</span>
+                        <span className="block truncate text-xs text-gray-500 dark:text-slate-400">
+                          {u.online ? 'Active now' : u.email || 'Offline'}
+                        </span>
+                      </span>
+                      <span
+                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
+                          checked ? 'border-[#81B81D] bg-[#81B81D] text-white' : 'border-gray-300 dark:border-slate-500'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {checked && (
+                          <svg className="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                          </svg>
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                )
+              })
+            )}
+          </ul>
+        )}
 
         <div className="border-t border-gray-200 px-5 py-4 dark:border-border">
           {error && (
@@ -180,16 +326,18 @@ export default function NewChatModal({
           <button
             type="button"
             onClick={submit}
-            disabled={selected.length === 0 || creating}
+            disabled={creating || (mode === 'channel' ? !channelName : selected.length === 0)}
             className="w-full rounded-lg bg-[#F97316] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#EA580C] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {creating
               ? 'Opening…'
-              : isGroup
-                ? `Create group with ${selected.length} people`
-                : selected.length === 1
-                  ? `Chat with ${selectedUsers[0]?.name ?? 'this person'}`
-                  : 'Select people to chat with'}
+              : mode === 'channel'
+                ? `Create #${channelName || 'channel'}`
+                : isGroup
+                  ? `Create group with ${selected.length} people`
+                  : selected.length === 1
+                    ? `Chat with ${selectedUsers[0]?.name ?? 'this person'}`
+                    : 'Select people to chat with'}
           </button>
         </div>
       </div>

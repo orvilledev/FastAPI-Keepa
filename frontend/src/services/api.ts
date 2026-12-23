@@ -2003,13 +2003,33 @@ export interface ChatUploadTicket {
 export interface ChatConversation {
   id: string
   is_group: boolean
+  kind?: 'direct' | 'group' | 'channel'
   title: string | null
+  icon?: string | null
+  posting_restricted?: boolean
+  can_post?: boolean
+  can_manage?: boolean
   created_by: string | null
   created_at: string
   last_message_at: string | null
   last_message: { body: string; sender_id: string | null; created_at: string } | null
   members: ChatMember[]
   unread_count: number
+}
+
+export interface ChatConversationCreate {
+  member_ids?: string[]
+  title?: string
+  kind?: 'direct' | 'group' | 'channel'
+  icon?: string | null
+  posting_restricted?: boolean
+}
+
+export interface ChatConversationUpdate {
+  title?: string | null
+  icon?: string | null
+  posting_restricted?: boolean
+  clear_icon?: boolean
 }
 
 export const messengerApi = {
@@ -2033,8 +2053,13 @@ export const messengerApi = {
     return response.data
   },
 
-  createConversation: async (body: { member_ids: string[]; title?: string }): Promise<ChatConversation> => {
+  createConversation: async (body: ChatConversationCreate): Promise<ChatConversation> => {
     const response = await api.post<ChatConversation>('/api/v1/messenger/conversations', body)
+    return response.data
+  },
+
+  updateConversation: async (conversationId: string, body: ChatConversationUpdate): Promise<ChatConversation> => {
+    const response = await api.patch<ChatConversation>(`/api/v1/messenger/conversations/${conversationId}`, body)
     return response.data
   },
 

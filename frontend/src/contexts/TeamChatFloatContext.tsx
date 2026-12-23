@@ -209,7 +209,8 @@ export function TeamChatFloatProvider({
 
   const viewingConversationId = useMemo(() => {
     if (!accessEnabled) return null
-    if (!prefs.enabled && isChatPath(location.pathname)) {
+    if (prefs.enabled) return prefs.conversationId
+    if (isChatPath(location.pathname)) {
       try {
         return new URLSearchParams(location.search).get('c')
       } catch {
@@ -217,7 +218,7 @@ export function TeamChatFloatProvider({
       }
     }
     return null
-  }, [accessEnabled, location.pathname, location.search, prefs.enabled])
+  }, [accessEnabled, location.pathname, location.search, prefs.conversationId, prefs.enabled])
 
   const value = useMemo<TeamChatFloatContextValue>(
     () => ({

@@ -21,7 +21,12 @@ FILES_BUCKET = "team-chat-files"
 
 MIGRATION_HINT = (
     "Team Chat is not set up yet (or is missing its latest update). Run "
-    "backend/database/migrations/create_messenger_chat.sql in the Supabase SQL Editor."
+    "backend/database/migrations/create_messenger_chat.sql and "
+    "backend/database/migrations/add_messenger_channels.sql in the Supabase SQL Editor."
+)
+CHANNELS_HINT = (
+    "Team Chat channels are not set up yet. Run "
+    "backend/database/migrations/add_messenger_channels.sql in the Supabase SQL Editor."
 )
 REACTIONS_HINT = (
     "Message reactions are not set up yet. Run "
@@ -34,7 +39,8 @@ FILES_HINT = (
 
 _CONVERSATION_COLUMNS = (
     "id, is_group, title, direct_key, created_by, last_message_at, "
-    "last_message_preview, last_message_sender_id, created_at, updated_at"
+    "last_message_preview, last_message_sender_id, created_at, updated_at, "
+    "kind, icon, posting_restricted"
 )
 _MEMBER_COLUMNS = "conversation_id, user_id, joined_at, last_read_at"
 _MESSAGE_COLUMNS = (
@@ -57,6 +63,10 @@ class DuplicateDirectConversation(RuntimeError):
     """Another request created the same 1:1 conversation first."""
 
 
+class DuplicateChannelConversation(RuntimeError):
+    """Another request created a channel with the same name."""
+
+
 class DuplicateAttachment(RuntimeError):
     """An uploaded file is already attached to another message."""
 
@@ -76,12 +86,24 @@ def _is_missing_table_error(exc: Exception) -> bool:
     )
 
 
+def _is_missing_channel_column_error(exc: Exception) -> bool:
+    message = _message(exc)
+    return any(column in message for column in ("kind", "icon", "posting_restricted")) and (
+        "does not exist" in message
+        or "schema cache" in message
+        or "could not find" in message
+        or "pgrst204" in message
+    )
+
+
 def _is_duplicate_error(exc: Exception) -> bool:
     message = _message(exc)
     return "23505" in message or "duplicate key" in message
 
 
 def _storage_error(action: str, exc: Exception) -> MessengerStorageError:
+    if _is_missing_channel_column_error(exc):
+        return MessengerStorageError(CHANNELS_HINT, missing_tables=True)
     if _is_missing_table_error(exc):
         return MessengerStorageError(MIGRATION_HINT, missing_tables=True)
     return MessengerStorageError(f"Failed to {action}: {exc}")
@@ -147,6 +169,19 @@ class MessengerRepository:
             raise _storage_error("load conversations", exc) from exc
         return out
 
+    def list_channels(self) -> List[Dict[str, Any]]:
+        try:
+            response = (
+                self.db.table(CONVERSATIONS)
+                .select(_CONVERSATION_COLUMNS)
+                .eq("kind", "channel")
+                .execute()
+            )
+        except Exception as exc:
+            logger.error("Team Chat: failed to list channels: %s", exc)
+            raise _storage_error("load channels", exc) from exc
+        return _rows(response)
+
     def find_direct(self, direct_key: str) -> Optional[Dict[str, Any]]:
         try:
             response = (
@@ -168,6 +203,8 @@ class MessengerRepository:
         except Exception as exc:
             if row.get("direct_key") and _is_duplicate_error(exc):
                 raise DuplicateDirectConversation(str(exc)) from exc
+            if row.get("kind") == "channel" and _is_duplicate_error(exc):
+                raise DuplicateChannelConversation(str(exc)) from exc
             logger.error("Team Chat: failed to create conversation: %s", exc)
             raise _storage_error("create the conversation", exc) from exc
         rows = _rows(response)

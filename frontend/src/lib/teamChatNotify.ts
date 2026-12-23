@@ -8,6 +8,7 @@ export type TeamChatNotifyPayload = {
   conversationId: string
   title: string
   body: string
+  silent?: boolean
 }
 
 export function chatHref(conversationId: string): string {
@@ -60,6 +61,7 @@ export async function showTeamChatOsNotification(
     badge: '/favicon.svg',
     tag: `team-chat-${payload.conversationId}`,
     renotify: true,
+    silent: Boolean(payload.silent),
     data: {
       type: 'team-chat',
       url: openUrl,

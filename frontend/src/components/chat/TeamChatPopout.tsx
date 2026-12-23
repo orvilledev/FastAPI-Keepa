@@ -10,6 +10,7 @@ import {
   subscribeTeamChatWindowMessages,
 } from '../../lib/teamChatWindow'
 import { TeamChatView } from './TeamChat'
+import TeamChatSoundToggle from './TeamChatSoundToggle'
 
 export default function TeamChatPopout() {
   const { authUser, userInfo, isSuperadmin, authLoading } = useUser()
@@ -93,6 +94,7 @@ export default function TeamChatPopout() {
           <div className="truncate text-sm font-semibold text-gray-900 dark:text-slate-100">MSW Overwatch</div>
           <div className="truncate text-[11px] text-gray-500 dark:text-slate-400">Team Chat</div>
         </div>
+        <TeamChatSoundToggle />
         <button
           type="button"
           onClick={handleDock}

@@ -10,6 +10,7 @@ from typing import Any, Dict, Iterable, List, Optional
 from app.config import settings
 from app.repositories.messenger_repository import (
     DuplicateAttachment,
+    DuplicateChannelConversation,
     DuplicateDirectConversation,
     MessengerFileStore,
     MessengerRepository,
@@ -40,6 +41,39 @@ class MessengerError(Exception):
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def conversation_kind(conv: Dict[str, Any]) -> str:
+    kind = str(conv.get("kind") or "").strip().lower()
+    if kind in {"direct", "group", "channel"}:
+        return kind
+    return "group" if conv.get("is_group") else "direct"
+
+
+def normalize_channel_title(value: Optional[str]) -> str:
+    title = " ".join((value or "").replace("#", " ").split())
+    if not title:
+        raise MessengerError(400, "Give the channel a name.")
+    if len(title) > MAX_TITLE_LENGTH:
+        raise MessengerError(400, f"Channel names are limited to {MAX_TITLE_LENGTH} characters.")
+    return title
+
+
+def normalize_group_title(value: Optional[str]) -> Optional[str]:
+    title = " ".join((value or "").split())[:MAX_TITLE_LENGTH]
+    return title or None
+
+
+def normalize_chat_icon(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    icon = str(value).strip()
+    if not icon:
+        return None
+    try:
+        return normalize_reaction_emoji(icon)
+    except MessengerError as exc:
+        raise MessengerError(400, "Pick a single emoji icon.") from exc
 
 
 def normalize_reaction_emoji(value: str) -> str:
@@ -234,6 +268,7 @@ class MessengerService:
                 "email": email,
                 "online": user_id in online,
                 "eligible": _is_chat_eligible(profile),
+                "role": (profile.get("role") or "").strip().lower(),
             }
         return people
 
@@ -318,12 +353,20 @@ class MessengerService:
                     ),
                     "created_at": conv.get("last_message_at"),
                 }
+            kind = conversation_kind(conv)
+            created_by = str(conv["created_by"]) if conv.get("created_by") else None
+            posting_restricted = bool(conv.get("posting_restricted")) if kind == "channel" else False
             summaries.append(
                 {
                     "id": cid,
-                    "is_group": bool(conv.get("is_group")),
+                    "is_group": kind != "direct",
+                    "kind": kind,
                     "title": conv.get("title"),
-                    "created_by": str(conv["created_by"]) if conv.get("created_by") else None,
+                    "icon": conv.get("icon") or None,
+                    "posting_restricted": posting_restricted,
+                    "can_post": self._can_post(kind, posting_restricted, created_by, me, people),
+                    "can_manage": self._can_manage(kind, created_by, me, people),
+                    "created_by": created_by,
                     "created_at": conv.get("created_at"),
                     "last_message_at": conv.get("last_message_at"),
                     "last_message": last_message,
@@ -366,7 +409,60 @@ class MessengerService:
             counts[cid] = counts.get(cid, 0) + 1
         return counts
 
+    def _is_superadmin(self, user_id: str, people: Optional[Dict[str, Dict[str, Any]]] = None) -> bool:
+        people = people if people is not None else self._people()
+        person = people.get(str(user_id)) or {}
+        email = (person.get("email") or "").strip().lower()
+        return email == _LEGACY_SUPERADMIN_EMAIL or person.get("role") == "superadmin"
+
+    def _can_manage(
+        self,
+        kind: str,
+        created_by: Optional[str],
+        user_id: str,
+        people: Dict[str, Dict[str, Any]],
+    ) -> bool:
+        if kind == "direct":
+            return False
+        if kind == "group":
+            return True
+        return created_by == str(user_id) or self._is_superadmin(user_id, people)
+
+    def _can_post(
+        self,
+        kind: str,
+        posting_restricted: bool,
+        created_by: Optional[str],
+        user_id: str,
+        people: Dict[str, Dict[str, Any]],
+    ) -> bool:
+        if kind != "channel" or not posting_restricted:
+            return True
+        return created_by == str(user_id) or self._is_superadmin(user_id, people)
+
+    def _ensure_channel_memberships(self, user_id: str) -> None:
+        me = str(user_id)
+        people = self._people()
+        if not (people.get(me) or {}).get("eligible") and not self._is_superadmin(me, people):
+            return
+        channels = self.repo.list_channels()
+        if not channels:
+            return
+        member_ids = {
+            str(row.get("conversation_id"))
+            for row in self.repo.memberships_for_user(me)
+            if row.get("conversation_id")
+        }
+        missing = [
+            {"conversation_id": str(channel["id"]), "user_id": me, "last_read_at": None}
+            for channel in channels
+            if str(channel.get("id")) not in member_ids
+        ]
+        if missing:
+            self.repo.add_members(missing)
+
     def list_conversations(self, current_user_id: str) -> List[Dict[str, Any]]:
+        self._ensure_channel_memberships(str(current_user_id))
         memberships = self.repo.memberships_for_user(str(current_user_id))
         ids = [str(m.get("conversation_id")) for m in memberships if m.get("conversation_id")]
         if not ids:
@@ -375,6 +471,7 @@ class MessengerService:
         return self._build_summaries(conversations, current_user_id)
 
     def get_conversation(self, conversation_id: str, current_user_id: str) -> Dict[str, Any]:
+        self._ensure_channel_memberships(str(current_user_id))
         self.require_membership(conversation_id, str(current_user_id))
         conversations = self.repo.get_conversations([conversation_id])
         if not conversations:
@@ -382,6 +479,7 @@ class MessengerService:
         return self._build_summaries(conversations, current_user_id)[0]
 
     def total_unread(self, current_user_id: str) -> int:
+        self._ensure_channel_memberships(str(current_user_id))
         memberships = self.repo.memberships_for_user(str(current_user_id))
         my_read = {
             str(m.get("conversation_id")): parse_ts(m.get("last_read_at"))
@@ -395,7 +493,19 @@ class MessengerService:
         current_user_id: str,
         member_ids: Iterable[str],
         title: Optional[str] = None,
+        kind: Optional[str] = None,
+        icon: Optional[str] = None,
+        posting_restricted: bool = False,
     ) -> Dict[str, Any]:
+        requested = (kind or "").strip().lower()
+        if requested == "channel":
+            return self.create_channel(
+                current_user_id,
+                title=title,
+                icon=icon,
+                posting_restricted=posting_restricted,
+                member_ids=list(member_ids),
+            )
         me = str(current_user_id)
         others: List[str] = []
         for raw in member_ids:
@@ -412,7 +522,7 @@ class MessengerService:
         if unknown:
             raise MessengerError(400, "One or more selected people cannot be added to a chat.")
 
-        clean_title = " ".join((title or "").split())[:MAX_TITLE_LENGTH] or None
+        clean_title = normalize_group_title(title)
         now_iso = utcnow().isoformat()
 
         if len(others) == 1:
@@ -424,7 +534,10 @@ class MessengerService:
                 conversation = self.repo.create_conversation(
                     {
                         "is_group": False,
+                        "kind": "direct",
                         "title": None,
+                        "icon": None,
+                        "posting_restricted": False,
                         "direct_key": key,
                         "created_by": me,
                         "updated_at": now_iso,
@@ -439,7 +552,10 @@ class MessengerService:
             conversation = self.repo.create_conversation(
                 {
                     "is_group": True,
+                    "kind": "group",
                     "title": clean_title,
+                    "icon": normalize_chat_icon(icon),
+                    "posting_restricted": False,
                     "direct_key": None,
                     "created_by": me,
                     "updated_at": now_iso,
@@ -463,14 +579,144 @@ class MessengerService:
             raise
         return self._build_summaries([conversation], me, people)[0]
 
+    def create_channel(
+        self,
+        current_user_id: str,
+        title: Optional[str],
+        icon: Optional[str] = None,
+        posting_restricted: bool = False,
+        member_ids: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
+        me = str(current_user_id)
+        clean_title = normalize_channel_title(title)
+        clean_icon = normalize_chat_icon(icon)
+        people = self._people()
+        if not (people.get(me) or {}).get("eligible") and not self._is_superadmin(me, people):
+            raise MessengerError(403, "Only Team Chat users can create a channel.")
+        existing_titles = {
+            str(channel.get("title") or "").strip().lower() for channel in self.repo.list_channels()
+        }
+        if clean_title.lower() in existing_titles:
+            raise MessengerError(400, f"#{clean_title} already exists.")
+        extra = {str(uid) for uid in (member_ids or []) if uid and str(uid) != me}
+        unknown = [uid for uid in extra if not (people.get(uid) or {}).get("eligible")]
+        if unknown:
+            raise MessengerError(400, "One or more selected people cannot be added to a chat.")
+        now_iso = utcnow().isoformat()
+        try:
+            conversation = self.repo.create_conversation(
+                {
+                    "is_group": True,
+                    "kind": "channel",
+                    "title": clean_title,
+                    "icon": clean_icon,
+                    "posting_restricted": bool(posting_restricted),
+                    "direct_key": None,
+                    "created_by": me,
+                    "updated_at": now_iso,
+                }
+            )
+        except DuplicateChannelConversation as exc:
+            raise MessengerError(400, f"#{clean_title} already exists.") from exc
+        cid = str(conversation["id"])
+        channel_members = {
+            uid for uid, person in people.items() if person.get("eligible")
+        }
+        channel_members.add(me)
+        channel_members.update(extra)
+        try:
+            self.repo.add_members(
+                [
+                    {"conversation_id": cid, "user_id": uid, "last_read_at": now_iso if uid == me else None}
+                    for uid in sorted(channel_members)
+                ]
+            )
+        except Exception:
+            try:
+                self.repo.delete_conversation(cid)
+            except Exception:
+                pass
+            raise
+        return self._build_summaries([conversation], me, people)[0]
+
+    def update_conversation(
+        self,
+        conversation_id: str,
+        current_user_id: str,
+        *,
+        title: Optional[str] = None,
+        icon: Optional[str] = None,
+        posting_restricted: Optional[bool] = None,
+        clear_icon: bool = False,
+        update_title: bool = False,
+        update_icon: bool = False,
+    ) -> Dict[str, Any]:
+        me = str(current_user_id)
+        self.require_membership(conversation_id, me)
+        conversations = self.repo.get_conversations([conversation_id])
+        if not conversations:
+            raise MessengerError(404, "Chat not found")
+        conversation = conversations[0]
+        kind = conversation_kind(conversation)
+        people = self._people()
+        created_by = str(conversation["created_by"]) if conversation.get("created_by") else None
+        if kind == "direct":
+            raise MessengerError(400, "Direct chats cannot be renamed.")
+        if not self._can_manage(kind, created_by, me, people):
+            raise MessengerError(403, "You cannot change this chat.")
+        fields: Dict[str, Any] = {"updated_at": utcnow().isoformat()}
+        if update_title:
+            if kind == "channel":
+                clean_title = normalize_channel_title(title)
+                taken = {
+                    str(channel.get("title") or "").strip().lower()
+                    for channel in self.repo.list_channels()
+                    if str(channel.get("id")) != str(conversation_id)
+                }
+                if clean_title.lower() in taken:
+                    raise MessengerError(400, f"#{clean_title} already exists.")
+                fields["title"] = clean_title
+            else:
+                fields["title"] = normalize_group_title(title)
+        if update_icon or clear_icon:
+            fields["icon"] = None if clear_icon else normalize_chat_icon(icon)
+        if posting_restricted is not None:
+            if kind != "channel":
+                raise MessengerError(400, "Only channels can limit who posts.")
+            fields["posting_restricted"] = bool(posting_restricted)
+        if len(fields) == 1:
+            raise MessengerError(400, "Nothing to update.")
+        updated = self.repo.update_conversation(conversation_id, fields)
+        return self._build_summaries([updated or {**conversation, **fields}], me, people)[0]
+
+    def _require_can_post(self, conversation_id: str, current_user_id: str) -> None:
+        conversations = self.repo.get_conversations([conversation_id])
+        if not conversations:
+            raise MessengerError(404, "Chat not found")
+        conversation = conversations[0]
+        kind = conversation_kind(conversation)
+        people = self._people()
+        created_by = str(conversation["created_by"]) if conversation.get("created_by") else None
+        if not self._can_post(
+            kind,
+            bool(conversation.get("posting_restricted")) if kind == "channel" else False,
+            created_by,
+            current_user_id,
+            people,
+        ):
+            raise MessengerError(403, "Only channel admins can post here right now.")
+
     def leave_conversation(self, conversation_id: str, current_user_id: str) -> None:
         me = str(current_user_id)
         self.require_membership(conversation_id, me)
         conversations = self.repo.get_conversations([conversation_id])
         if not conversations:
             raise MessengerError(404, "Conversation not found")
-        if not conversations[0].get("is_group"):
+        kind = conversation_kind(conversations[0])
+        if kind == "direct":
             raise MessengerError(400, "You can only leave group chats.")
+        if kind == "channel":
+            raise MessengerError(400, "Channels stay available to everyone with Team Chat.")
         self.repo.remove_member(conversation_id, me)
         if not self.repo.members_of([conversation_id]):
             self.repo.delete_conversation(conversation_id)
@@ -527,6 +773,7 @@ class MessengerService:
         if len(text) > MAX_MESSAGE_LENGTH:
             raise MessengerError(400, f"Messages are limited to {MAX_MESSAGE_LENGTH} characters.")
         self.require_membership(conversation_id, me)
+        self._require_can_post(conversation_id, me)
 
         row: Dict[str, Any] = {"conversation_id": conversation_id, "sender_id": me, "body": text}
         if attachment:
@@ -645,6 +892,7 @@ class MessengerService:
         if size > MAX_FILE_BYTES:
             raise MessengerError(413, f"Files can be at most {_format_size(MAX_FILE_BYTES)}.")
         self.require_membership(conversation_id, me)
+        self._require_can_post(conversation_id, me)
         name = clean_file_name(file_name)
         path = f"{conversation_id}/{me}/{uuid.uuid4().hex}{_storage_extension(name)}"
         upload_url = self._file_store().create_upload_url(path)

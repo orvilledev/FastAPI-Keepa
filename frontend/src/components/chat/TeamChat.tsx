@@ -26,15 +26,18 @@ import {
 import { ChatUploadError, uploadChatFile } from '../../lib/chatFileUpload'
 import { ensureTeamChatNotificationPermission } from '../../lib/teamChatNotify'
 import AttachmentView, { FileCard } from './ChatAttachment'
-import ChatAvatar, { GroupAvatar } from './ChatAvatar'
+import ChatAvatar, { ChannelAvatar, GroupAvatar } from './ChatAvatar'
+import ChatSettingsModal from './ChatSettingsModal'
 import EmojiPicker, { QUICK_REACTIONS } from './EmojiPicker'
-import NewChatModal from './NewChatModal'
+import NewChatModal, { type NewChatCreate } from './NewChatModal'
 import TeamChatFloatingPlaceholder from './TeamChatFloatingPlaceholder'
+import TeamChatSoundToggle from './TeamChatSoundToggle'
 import {
   GROUP_WINDOW_MS,
   MAX_FILE_BYTES,
   MAX_FILES_PER_SEND,
   MAX_MESSAGE_LENGTH,
+  conversationKind,
   conversationTitle,
   dayKey,
   fileBadge,
@@ -112,7 +115,7 @@ function errorText(err: unknown, fallback: string): string {
 
 function isSetupError(err: unknown): string | null {
   const detail = getApiErrorDetail(err) || ''
-  return getApiErrorStatus(err) === 503 && /create_messenger_chat/i.test(detail) ? detail : null
+  return getApiErrorStatus(err) === 503 && /create_messenger_chat|add_messenger_channels/i.test(detail) ? detail : null
 }
 
 function isLocal(message: UiMessage): boolean {
@@ -304,6 +307,12 @@ const ICONS = {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
     </svg>
   ),
+  settings: (
+    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31-2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+    </svg>
+  ),
   close: (
     <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
@@ -351,8 +360,12 @@ export function TeamChatView({
   const [realtimeOn, setRealtimeOn] = useState(false)
   const [search, setSearch] = useState('')
   const [showNewChat, setShowNewChat] = useState(false)
+  const [newChatMode, setNewChatMode] = useState<'chat' | 'channel'>('chat')
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
+  const [showSettings, setShowSettings] = useState(false)
+  const [savingSettings, setSavingSettings] = useState(false)
+  const [settingsError, setSettingsError] = useState<string | null>(null)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [typing, setTyping] = useState<Record<string, { name: string; until: number }>>({})
   const [showNewPill, setShowNewPill] = useState(false)
@@ -752,6 +765,8 @@ export function TeamChatView({
   const sendFiles = useCallback(
     (files: File[], conversationId: string) => {
       if (!myId || files.length === 0) return
+      const current = conversationsRef.current.find((c) => c.id === conversationId)
+      if (current && current.can_post === false) return
       const now = Date.now()
       const placeholders: UiMessage[] = files.map((file, index) => {
         const localId = newLocalId()
@@ -807,6 +822,8 @@ export function TeamChatView({
     async (text: string, retryId?: string) => {
       const conversationId = activeIdRef.current
       if (!conversationId || !myId) return
+      const current = conversationsRef.current.find((c) => c.id === conversationId)
+      if (current && current.can_post === false) return
       const body = text.trim()
       if (!body || body.length > MAX_MESSAGE_LENGTH) return
       const localId = retryId ?? newLocalId()
@@ -960,29 +977,55 @@ export function TeamChatView({
     }
   }
 
-  const startConversation = async (memberIds: string[], title: string) => {
+  const startConversation = async (payload: NewChatCreate | { memberIds: string[]; title: string }) => {
+    const request: NewChatCreate =
+      'kind' in payload
+        ? payload
+        : { kind: payload.memberIds.length > 1 ? 'group' : 'direct', memberIds: payload.memberIds, title: payload.title, icon: null, postingRestricted: false }
     setCreating(true)
     setCreateError(null)
     try {
       const conversation = await messengerApi.createConversation({
-        member_ids: memberIds,
-        ...(title ? { title } : {}),
+        member_ids: request.memberIds,
+        ...(request.title ? { title: request.title } : {}),
+        ...(request.kind === 'channel' ? { kind: 'channel', posting_restricted: request.postingRestricted } : {}),
+        ...(request.icon ? { icon: request.icon } : {}),
       })
       upsertConversation(conversation)
       setShowNewChat(false)
       setSearch('')
       selectConversation(conversation.id)
     } catch (err) {
-      setCreateError(errorText(err, 'Could not start the conversation.'))
+      setCreateError(errorText(err, request.kind === 'channel' ? 'Could not create the channel.' : 'Could not start the conversation.'))
     } finally {
       setCreating(false)
     }
   }
 
-  const openNewChat = () => {
+  const openNewChat = (mode: 'chat' | 'channel' = 'chat') => {
     setCreateError(null)
+    setNewChatMode(mode)
     setShowNewChat(true)
     void loadUsers()
+  }
+
+  const saveChatSettings = async (patch: { title: string; icon: string | null; postingRestricted?: boolean }) => {
+    if (!activeConversation) return
+    setSavingSettings(true)
+    setSettingsError(null)
+    try {
+      const updated = await messengerApi.updateConversation(activeConversation.id, {
+        title: patch.title,
+        ...(patch.icon ? { icon: patch.icon } : { clear_icon: true }),
+        ...(patch.postingRestricted !== undefined ? { posting_restricted: patch.postingRestricted } : {}),
+      })
+      upsertConversation(updated)
+      setShowSettings(false)
+    } catch (err) {
+      setSettingsError(errorText(err, 'Could not save these settings.'))
+    } finally {
+      setSavingSettings(false)
+    }
   }
 
   // --- Composer -------------------------------------------------------------
@@ -1038,6 +1081,8 @@ export function TeamChatView({
 
   const submitDraft = () => {
     if (!activeId) return
+    const current = conversationsRef.current.find((c) => c.id === activeId)
+    if (current && current.can_post === false) return
     const text = draft
     const hasText = text.trim().length > 0
     if (!hasText && stagedFiles.length === 0) return
@@ -1074,7 +1119,11 @@ export function TeamChatView({
   }
 
   const dragHasFiles = (event: ReactDragEvent) => Array.from(event.dataTransfer?.types ?? []).includes('Files')
-  const canDropFiles = Boolean(activeId) && !thread.loading && !thread.error
+  const canDropFiles =
+    Boolean(activeId) &&
+    !thread.loading &&
+    !thread.error &&
+    conversationsRef.current.find((c) => c.id === activeId)?.can_post !== false
 
   const onThreadDragEnter = (event: ReactDragEvent<HTMLElement>) => {
     if (!dragHasFiles(event) || !canDropFiles) return
@@ -1145,6 +1194,8 @@ export function TeamChatView({
     setDragActive(false)
     setComposerEmojiOpen(false)
     setReactionPickerFor(null)
+    setShowSettings(false)
+    setSettingsError(null)
     dragDepthRef.current = 0
     nearBottomRef.current = true
     if (!activeId) {
@@ -1218,6 +1269,10 @@ export function TeamChatView({
             : m,
         ),
       }))
+      return
+    }
+    if (event.kind === 'conversation' && event.row) {
+      scheduleListRefresh()
       return
     }
     if (event.kind === 'member' && event.row) {
@@ -1398,6 +1453,15 @@ export function TeamChatView({
     })
   }, [conversations, searchTerm, myId])
 
+  const filteredChannels = useMemo(
+    () => filteredConversations.filter((c) => conversationKind(c) === 'channel'),
+    [filteredConversations],
+  )
+  const filteredChats = useMemo(
+    () => filteredConversations.filter((c) => conversationKind(c) !== 'channel'),
+    [filteredConversations],
+  )
+
   const peopleMatches = useMemo(() => {
     if (!searchTerm) return []
     const directPartners = new Set(
@@ -1475,8 +1539,10 @@ export function TeamChatView({
           }`}
           aria-current={isActive ? 'true' : undefined}
         >
-          {conversation.is_group ? (
-            <GroupAvatar members={others.length > 0 ? others : conversation.members} />
+          {conversationKind(conversation) === 'channel' ? (
+            <ChannelAvatar icon={conversation.icon} />
+          ) : conversation.is_group ? (
+            <GroupAvatar members={others.length > 0 ? others : conversation.members} icon={conversation.icon} />
           ) : (
             <ChatAvatar id={others[0]?.id || conversation.id} name={title} online={others[0]?.online ?? false} />
           )}
@@ -1526,6 +1592,7 @@ export function TeamChatView({
       <div className={`flex items-center justify-between px-4 pb-2 ${compact ? 'pt-3' : 'pt-4'}`}>
         <h1 className={`font-bold text-gray-900 dark:text-slate-100 ${compact ? 'text-base' : 'text-xl'}`}>Chats</h1>
         <div className="flex items-center gap-1">
+          <TeamChatSoundToggle className="bg-gray-100 dark:bg-surface-muted" />
           {!compact && !fillWindow && float && (
             <button
               type="button"
@@ -1538,7 +1605,16 @@ export function TeamChatView({
           )}
           <button
             type="button"
-            onClick={openNewChat}
+            onClick={() => openNewChat('channel')}
+            className="rounded-full bg-gray-100 px-2.5 py-2 text-sm font-bold text-gray-700 hover:bg-gray-200 dark:bg-surface-muted dark:text-slate-200 dark:hover:bg-surface-hover"
+            aria-label="New channel"
+            title="New channel"
+          >
+            #
+          </button>
+          <button
+            type="button"
+            onClick={() => openNewChat('chat')}
             className="rounded-full bg-gray-100 p-2 text-gray-700 hover:bg-gray-200 dark:bg-surface-muted dark:text-slate-200 dark:hover:bg-surface-hover"
             aria-label="New message"
             title="New message"
@@ -1583,18 +1659,46 @@ export function TeamChatView({
         ) : (
           <>
             {filteredConversations.length > 0 ? (
-              <ul className="space-y-0.5">{filteredConversations.map(renderConversationRow)}</ul>
+              <div className="space-y-3">
+                {filteredChannels.length > 0 && (
+                  <div>
+                    <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400 dark:text-slate-500">
+                      Channels
+                    </p>
+                    <ul className="space-y-0.5">{filteredChannels.map(renderConversationRow)}</ul>
+                  </div>
+                )}
+                {filteredChats.length > 0 && (
+                  <div>
+                    {filteredChannels.length > 0 && (
+                      <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400 dark:text-slate-500">
+                        Chats
+                      </p>
+                    )}
+                    <ul className="space-y-0.5">{filteredChats.map(renderConversationRow)}</ul>
+                  </div>
+                )}
+              </div>
             ) : conversations.length === 0 && !searchTerm ? (
               <div className="px-4 py-10 text-center">
                 <p className="text-sm font-medium text-gray-900 dark:text-slate-100">No chats yet</p>
-                <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">Message a teammate to get started.</p>
-                <button
-                  type="button"
-                  onClick={openNewChat}
-                  className="mt-4 rounded-lg bg-[#F97316] px-4 py-2 text-sm font-semibold text-white hover:bg-[#EA580C]"
-                >
-                  Start a chat
-                </button>
+                <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">Message a teammate or create a #channel.</p>
+                <div className="mt-4 flex items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openNewChat('chat')}
+                    className="rounded-lg bg-[#F97316] px-4 py-2 text-sm font-semibold text-white hover:bg-[#EA580C]"
+                  >
+                    Start a chat
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openNewChat('channel')}
+                    className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-border dark:text-slate-200 dark:hover:bg-surface-hover"
+                  >
+                    New #channel
+                  </button>
+                </div>
               </div>
             ) : searchTerm && peopleMatches.length === 0 ? (
               <p className="px-4 py-6 text-center text-sm text-gray-500 dark:text-slate-400">No chats or people match.</p>
@@ -1611,7 +1715,7 @@ export function TeamChatView({
                       <button
                         type="button"
                         disabled={creating}
-                        onClick={() => void startConversation([u.id], '')}
+                        onClick={() => void startConversation({ memberIds: [u.id], title: '' })}
                         className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-gray-50 disabled:opacity-60 dark:hover:bg-surface-hover/60"
                       >
                         <ChatAvatar id={u.id} name={u.name} online={u.online} />
@@ -1645,13 +1749,22 @@ export function TeamChatView({
       <p className="mt-1 max-w-xs text-sm text-gray-500 dark:text-slate-400">
         Pick a chat on the left, or start a new conversation with a teammate.
       </p>
-      <button
-        type="button"
-        onClick={openNewChat}
-        className="mt-5 rounded-lg bg-[#F97316] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#EA580C]"
-      >
-        New message
-      </button>
+      <div className="mt-5 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => openNewChat('chat')}
+          className="rounded-lg bg-[#F97316] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#EA580C]"
+        >
+          New message
+        </button>
+        <button
+          type="button"
+          onClick={() => openNewChat('channel')}
+          className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-border dark:text-slate-200 dark:hover:bg-surface-hover"
+        >
+          New #channel
+        </button>
+      </div>
     </section>
   )
 
@@ -1685,14 +1798,21 @@ export function TeamChatView({
     const title = conversationTitle(activeConversation, myId)
     const others = otherMembers(activeConversation, myId)
     const onlineOthers = others.filter((m) => m.online).length
-    const subtitle = activeConversation.is_group
-      ? `${activeConversation.members.length} members${onlineOthers > 0 ? ` · ${onlineOthers} active now` : ''}`
-      : others[0]?.online
-        ? 'Active now'
-        : others[0]?.email || 'Offline'
+    const kind = conversationKind(activeConversation)
+    const subtitle =
+      kind === 'channel'
+        ? `${activeConversation.posting_restricted ? 'Announcements only' : 'Channel'} · ${activeConversation.members.length} members${
+            onlineOthers > 0 ? ` · ${onlineOthers} active now` : ''
+          }`
+        : activeConversation.is_group
+          ? `${activeConversation.members.length} members${onlineOthers > 0 ? ` · ${onlineOthers} active now` : ''}`
+          : others[0]?.online
+            ? 'Active now'
+            : others[0]?.email || 'Offline'
     const overLimit = draft.trim().length > MAX_MESSAGE_LENGTH
-    const canSend = (draft.trim().length > 0 || stagedFiles.length > 0) && !overLimit
-    const composerDisabled = thread.loading || Boolean(thread.error)
+    const canPost = activeConversation.can_post !== false
+    const canSend = canPost && (draft.trim().length > 0 || stagedFiles.length > 0) && !overLimit
+    const composerDisabled = thread.loading || Boolean(thread.error) || !canPost
 
     return (
       <section
@@ -1722,8 +1842,10 @@ export function TeamChatView({
           >
             {ICONS.back}
           </button>
-          {activeConversation.is_group ? (
-            <GroupAvatar members={others.length > 0 ? others : activeConversation.members} />
+          {kind === 'channel' ? (
+            <ChannelAvatar icon={activeConversation.icon} />
+          ) : activeConversation.is_group ? (
+            <GroupAvatar members={others.length > 0 ? others : activeConversation.members} icon={activeConversation.icon} />
           ) : (
             <ChatAvatar id={others[0]?.id || activeConversation.id} name={title} online={others[0]?.online ?? false} />
           )}
@@ -1738,7 +1860,21 @@ export function TeamChatView({
               {subtitle}
             </p>
           </div>
-          {activeConversation.is_group && (
+          {activeConversation.can_manage && kind !== 'direct' && (
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsError(null)
+                setShowSettings(true)
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-slate-300 dark:hover:bg-surface-hover dark:hover:text-slate-100"
+              title={kind === 'channel' ? 'Channel settings' : 'Group settings'}
+            >
+              {ICONS.settings}
+              <span className="hidden sm:inline">Settings</span>
+            </button>
+          )}
+          {kind === 'group' && (
             <button
               type="button"
               onClick={() => void leaveGroup(activeConversation)}
@@ -1789,15 +1925,19 @@ export function TeamChatView({
                   </div>
                 ) : (
                   <div className="flex flex-col items-center pb-6 pt-2 text-center">
-                    {activeConversation.is_group ? (
-                      <GroupAvatar members={others.length > 0 ? others : activeConversation.members} size="lg" />
+                    {kind === 'channel' ? (
+                      <ChannelAvatar icon={activeConversation.icon} size="lg" />
+                    ) : activeConversation.is_group ? (
+                      <GroupAvatar members={others.length > 0 ? others : activeConversation.members} size="lg" icon={activeConversation.icon} />
                     ) : (
                       <ChatAvatar id={others[0]?.id || activeConversation.id} name={title} size="lg" />
                     )}
                     <p className="mt-2 text-sm font-semibold text-gray-900 dark:text-slate-100">{title}</p>
                     <p className="text-xs text-gray-500 dark:text-slate-400">
                       {thread.messages.length === 0
-                        ? 'Say hello 👋 — messages appear here instantly.'
+                        ? kind === 'channel'
+                          ? 'This channel is ready for updates.'
+                          : 'Say hello 👋 — messages appear here instantly.'
                         : `Conversation started ${formatDaySeparator(activeConversation.created_at).toLowerCase()}`}
                     </p>
                   </div>
@@ -2047,6 +2187,11 @@ export function TeamChatView({
         </div>
 
         <div className="border-t border-gray-200 px-3 py-3 dark:border-border sm:px-4">
+          {!canPost && (
+            <p className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              Only channel admins can post here. You can still read updates.
+            </p>
+          )}
           {actionError && (
             <p className="mb-2 flex items-start justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
               <span>{actionError}</span>
@@ -2145,7 +2290,7 @@ export function TeamChatView({
               rows={1}
               maxLength={MAX_MESSAGE_LENGTH + 200}
               disabled={composerDisabled}
-              placeholder={`Message ${title}`}
+              placeholder={canPost ? `Message ${title}` : 'Only admins can post in this channel'}
               aria-label="Type a message"
               className="max-h-40 min-h-[2.5rem] flex-1 resize-none rounded-2xl border border-transparent bg-gray-100 px-4 py-2 text-[0.9375rem] leading-snug text-gray-900 placeholder:text-gray-500 focus:border-gray-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#81B81D]/40 disabled:opacity-60 dark:bg-surface-muted dark:text-slate-100 dark:placeholder:text-slate-500"
             />
@@ -2196,8 +2341,20 @@ export function TeamChatView({
           usersError={usersError}
           creating={creating}
           error={createError}
+          initialMode={newChatMode}
           onClose={() => setShowNewChat(false)}
-          onCreate={(ids, title) => void startConversation(ids, title)}
+          onCreate={(payload) => void startConversation(payload)}
+          onModeChange={() => setCreateError(null)}
+        />
+      )}
+      {showSettings && activeConversation && (
+        <ChatSettingsModal
+          conversation={activeConversation}
+          myId={myId}
+          saving={savingSettings}
+          error={settingsError}
+          onClose={() => setShowSettings(false)}
+          onSave={(patch) => void saveChatSettings(patch)}
         />
       )}
     </>

@@ -8,6 +8,7 @@ import {
   isDocumentHidden,
   showTeamChatOsNotification,
 } from '../../lib/teamChatNotify'
+import { isTeamChatSoundEnabled, playTeamChatSound, unlockTeamChatSound } from '../../lib/teamChatSound'
 import {
   subscribeMessengerRealtime,
   type RealtimeMessageRow,
@@ -195,6 +196,9 @@ export default function TeamChatMessagePopups({ myId, enabled }: Props) {
     // Soft ask once Team Chat users are signed in; browsers may still require a gesture.
     void ensureTeamChatNotificationPermission()
 
+    const unlockSound = () => unlockTeamChatSound()
+    window.addEventListener('pointerdown', unlockSound, { once: true })
+
     const unsubscribe = subscribeMessengerRealtime((event) => {
       if (event.kind !== 'message' || event.eventType !== 'INSERT') return
       const row = event.row
@@ -212,6 +216,8 @@ export default function TeamChatMessagePopups({ myId, enabled }: Props) {
       const viewingThisThread =
         !isDocumentHidden() && activeIdRef.current === row.conversation_id
       if (viewingThisThread) return
+
+      playTeamChatSound()
 
       void (async () => {
         const conversation = await resolveConversation(row.conversation_id)
@@ -239,7 +245,6 @@ export default function TeamChatMessagePopups({ myId, enabled }: Props) {
           senderName,
           senderId: row.sender_id || row.conversation_id,
         })
-
         if (isDocumentHidden()) {
           await showTeamChatOsNotification(
             {
@@ -247,6 +252,7 @@ export default function TeamChatMessagePopups({ myId, enabled }: Props) {
               conversationId: row.conversation_id,
               title: osTitle,
               body: osBody,
+              silent: isTeamChatSoundEnabled(),
             },
             (clicked) => openChat(clicked.conversationId),
           )
@@ -256,6 +262,7 @@ export default function TeamChatMessagePopups({ myId, enabled }: Props) {
 
     return () => {
       unsubscribe()
+      window.removeEventListener('pointerdown', unlockSound)
       dismissTimersRef.current.forEach((timer) => window.clearTimeout(timer))
       dismissTimersRef.current.clear()
     }

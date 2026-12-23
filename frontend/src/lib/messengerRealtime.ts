@@ -31,10 +31,20 @@ export interface RealtimeReactionRow {
   removed_at?: string | null
 }
 
+/** Raw `messenger_conversations` row as delivered by Supabase Realtime. */
+export interface RealtimeConversationRow {
+  id: string
+  title?: string | null
+  icon?: string | null
+  kind?: string | null
+  posting_restricted?: boolean | null
+}
+
 export type MessengerRealtimeEvent =
   | { kind: 'message'; eventType: 'INSERT' | 'UPDATE'; row: RealtimeMessageRow | null }
   | { kind: 'member'; eventType: 'INSERT' | 'UPDATE'; row: RealtimeMemberRow | null }
   | { kind: 'reaction'; eventType: 'INSERT' | 'UPDATE'; row: RealtimeReactionRow | null }
+  | { kind: 'conversation'; eventType: 'UPDATE'; row: RealtimeConversationRow | null }
 
 type EventListener = (event: MessengerRealtimeEvent) => void
 type StatusListener = (connected: boolean) => void
@@ -95,6 +105,13 @@ function ensureChannel() {
         { event: 'UPDATE', schema: 'public', table: 'messenger_message_reactions' },
         (payload) => {
           emit({ kind: 'reaction', eventType: 'UPDATE', row: rowOf<RealtimeReactionRow>(payload.new) })
+        },
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'messenger_conversations' },
+        (payload) => {
+          emit({ kind: 'conversation', eventType: 'UPDATE', row: rowOf<RealtimeConversationRow>(payload.new) })
         },
       )
       .subscribe((status) => {

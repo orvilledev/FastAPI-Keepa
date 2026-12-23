@@ -5,8 +5,10 @@ import { useEffect, useState, useCallback, useRef } from 'react'
 import { notificationsApi } from '../../services/api'
 import { resetTotpEnrollment } from '../../lib/mfa'
 import { DESKTOP_APP_DOWNLOAD_URL } from '../../constants/app'
+import { canAccessTeamChat } from '../../lib/teamChatAccess'
 import NavbarSearch from './NavbarSearch'
 import ThemeSelector from '../common/ThemeSelector'
+import TeamChatNavbarButton from '../chat/TeamChatNavbarButton'
 
 const VITE_DESKTOP_URL = DESKTOP_APP_DOWNLOAD_URL
 
@@ -17,7 +19,8 @@ interface NavbarProps {
 
 export default function Navbar({ onMenuClick }: NavbarProps = {}) {
   const { user, signOut } = useAuth()
-  const { isWarehouseOnly } = useUser()
+  const { isWarehouseOnly, userInfo, isSuperadmin, authUser } = useUser()
+  const canUseTeamChat = canAccessTeamChat(userInfo?.email || authUser?.email || user?.email, isSuperadmin)
   const navigate = useNavigate()
   const isElectron = Boolean(window.desktop?.isElectron)
   const [unreadCount, setUnreadCount] = useState(0)
@@ -147,6 +150,7 @@ export default function Navbar({ onMenuClick }: NavbarProps = {}) {
                 <span className="hidden sm:inline">Download app</span>
               </a>
             ) : null}
+            <TeamChatNavbarButton enabled={Boolean(authUser) && canUseTeamChat} />
             {!isWarehouseOnly && (
             <Link
               to="/notifications"

@@ -745,6 +745,31 @@ code {
   animation: fadeIn 0.3s ease-out;
 }
 
+/* Team Chat navbar/sidebar attention when unread messages are waiting */
+@keyframes teamChatAttention {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.28;
+    transform: scale(1.12);
+  }
+}
+
+.team-chat-attention,
+.team-chat-attention-badge {
+  animation: teamChatAttention 0.9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .team-chat-attention,
+  .team-chat-attention-badge {
+    animation: none;
+  }
+}
+
 /* Team Chat Messenger-style chathead toasts */
 @keyframes chatheadIn {
   0% {

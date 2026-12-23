@@ -31,8 +31,18 @@ router = APIRouter(prefix="/messenger")
 
 
 class ConversationCreateBody(BaseModel):
-    member_ids: List[UUID] = Field(..., min_length=1, max_length=MAX_GROUP_MEMBERS)
+    member_ids: List[UUID] = Field(default_factory=list, max_length=MAX_GROUP_MEMBERS)
     title: Optional[str] = Field(default=None, max_length=MAX_TITLE_LENGTH * 2)
+    kind: Optional[str] = Field(default=None, max_length=16)
+    icon: Optional[str] = Field(default=None, max_length=16)
+    posting_restricted: bool = False
+
+
+class ConversationUpdateBody(BaseModel):
+    title: Optional[str] = Field(default=None, max_length=MAX_TITLE_LENGTH * 2)
+    icon: Optional[str] = Field(default=None, max_length=16)
+    posting_restricted: Optional[bool] = None
+    clear_icon: bool = False
 
 
 class AttachmentRef(BaseModel):
@@ -121,12 +131,37 @@ def create_conversation(
     current_user: dict = Depends(get_current_user),
     db: Client = Depends(get_supabase),
 ):
-    """Open (or reuse) a 1:1 chat with one person, or create a group with several."""
+    """Open (or reuse) a 1:1 chat, create a group, or start a #channel."""
     with _errors("start the conversation"):
         return _service(db).create_conversation(
             current_user["id"],
             [str(uid) for uid in payload.member_ids],
             payload.title,
+            kind=payload.kind,
+            icon=payload.icon,
+            posting_restricted=payload.posting_restricted,
+        )
+
+
+@router.patch("/conversations/{conversation_id}")
+def update_conversation(
+    conversation_id: UUID,
+    payload: ConversationUpdateBody,
+    current_user: dict = Depends(get_current_user),
+    db: Client = Depends(get_supabase),
+):
+    """Rename a group or channel, change its icon, or turn the posting lock on or off."""
+    provided = payload.model_dump(exclude_unset=True)
+    with _errors("update the conversation"):
+        return _service(db).update_conversation(
+            str(conversation_id),
+            current_user["id"],
+            title=payload.title,
+            icon=payload.icon,
+            posting_restricted=payload.posting_restricted if "posting_restricted" in provided else None,
+            clear_icon=bool(payload.clear_icon) or ("icon" in provided and not payload.icon),
+            update_title="title" in provided,
+            update_icon="icon" in provided or bool(payload.clear_icon),
         )
 
 

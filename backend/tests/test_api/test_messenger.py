@@ -13,8 +13,10 @@ from app.database import get_supabase
 from app.dependencies import get_current_user, is_team_chat_allowed_user
 from app.repositories import messenger_repository
 from app.repositories.messenger_repository import (
+    CHANNELS_HINT,
     MIGRATION_HINT,
     DuplicateAttachment,
+    DuplicateChannelConversation,
     DuplicateDirectConversation,
     MessengerStorageError,
 )
@@ -74,6 +76,14 @@ class FakeChatStore:
                 store._check()
                 return [dict(store.conversations[i]) for i in ids if i in store.conversations]
 
+            def list_channels(self):
+                store._check()
+                return [
+                    dict(conv)
+                    for conv in store.conversations.values()
+                    if (conv.get("kind") or ("group" if conv.get("is_group") else "direct")) == "channel"
+                ]
+
             def find_direct(self, key):
                 store._check()
                 for conv in store.conversations.values():
@@ -83,6 +93,13 @@ class FakeChatStore:
 
             def create_conversation(self, row):
                 store._check()
+                if row.get("kind") == "channel" and row.get("title"):
+                    title = str(row.get("title") or "").strip().lower()
+                    if any(
+                        conv.get("kind") == "channel" and str(conv.get("title") or "").strip().lower() == title
+                        for conv in store.conversations.values()
+                    ):
+                        raise DuplicateChannelConversation("duplicate key")
                 if row.get("direct_key"):
                     if store.race_direct:
                         store.race_direct = False
@@ -785,4 +802,134 @@ def test_audit_skips_message_traffic_but_records_actions():
     assert should_audit("POST", f"/api/v1/messenger/conversations/{cid}/attachments/discard") is False
     assert describe("POST", "/api/v1/messenger/conversations").action == "team_chat.conversation_create"
     assert describe("POST", f"/api/v1/messenger/conversations/{cid}/leave").action == "team_chat.leave"
+    assert describe("PATCH", f"/api/v1/messenger/conversations/{cid}").action == "team_chat.conversation_update"
     assert describe("DELETE", f"/api/v1/messenger/messages/{cid}").action == "team_chat.unsend"
+
+
+# ---------------------------------------------------------------------------
+# Channels, rename, icons, posting lock
+# ---------------------------------------------------------------------------
+
+
+def _start_channel(client, **overrides):
+    body = {"kind": "channel", "title": "announcements", "icon": "📢", **overrides}
+    response = client.post("/api/v1/messenger/conversations", json=body)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_channel_is_shared_with_team_chat_users_and_shown_as_a_channel(alice, bob, store):
+    channel = _start_channel(alice)
+    assert channel["kind"] == "channel"
+    assert channel["is_group"] is True
+    assert channel["title"] == "announcements"
+    assert channel["icon"] == "📢"
+    assert channel["posting_restricted"] is False
+    assert channel["can_post"] is True
+    assert channel["can_manage"] is True
+    assert {m["id"] for m in channel["members"]} == {ALICE, BOB, CARA}
+    assert PENDING not in {m["id"] for m in channel["members"]}
+
+    bob_list = bob.get("/api/v1/messenger/conversations").json()["conversations"]
+    assert [c["id"] for c in bob_list] == [channel["id"]]
+    assert bob_list[0]["can_manage"] is False
+    assert bob_list[0]["can_post"] is True
+
+    cara = _client_for(CARA, "cara@example.com")
+    cara_list = cara.get("/api/v1/messenger/conversations").json()["conversations"]
+    assert cara_list[0]["id"] == channel["id"]
+    assert cara_list[0]["can_manage"] is True
+
+
+def test_later_team_chat_users_are_auto_joined_to_existing_channels(alice, store):
+    channel = _start_channel(alice, title="ops")
+    store.members = [m for m in store.members if not (m["conversation_id"] == channel["id"] and m["user_id"] == BOB)]
+    bob = _client_for(BOB, "bob@example.com")
+    listed = bob.get("/api/v1/messenger/conversations").json()["conversations"]
+    assert listed[0]["id"] == channel["id"]
+    assert any(m["conversation_id"] == channel["id"] and m["user_id"] == BOB for m in store.members)
+
+
+def test_channel_names_are_required_unique_and_strip_hashes(alice):
+    assert alice.post("/api/v1/messenger/conversations", json={"kind": "channel", "title": "  "}).status_code == 400
+    first = _start_channel(alice, title="#Warehouse News")
+    assert first["title"] == "Warehouse News"
+    duplicate = alice.post("/api/v1/messenger/conversations", json={"kind": "channel", "title": "warehouse news"})
+    assert duplicate.status_code == 400
+    assert "#warehouse news already exists" in duplicate.json()["detail"].lower()
+
+
+def test_restricted_channel_blocks_other_members_until_unlocked(alice, bob):
+    channel = _start_channel(alice, posting_restricted=True)
+    bob_view = bob.get(f"/api/v1/messenger/conversations/{channel['id']}").json()
+    assert bob_view["posting_restricted"] is True
+    assert bob_view["can_post"] is False
+    blocked = bob.post(f"/api/v1/messenger/conversations/{channel['id']}/messages", json={"body": "hello"})
+    assert blocked.status_code == 403
+    upload = bob.post(
+        f"/api/v1/messenger/conversations/{channel['id']}/attachments",
+        json={"file_name": "note.txt", "size": 12},
+    )
+    assert upload.status_code == 403
+    _send(alice, channel["id"], "Staff update")
+
+    cara = _client_for(CARA, "cara@example.com")
+    _send(cara, channel["id"], "From admin")
+
+    unlocked = alice.patch(
+        f"/api/v1/messenger/conversations/{channel['id']}",
+        json={"posting_restricted": False},
+    )
+    assert unlocked.status_code == 200
+    assert unlocked.json()["posting_restricted"] is False
+    assert unlocked.json()["can_post"] is True
+    _send(bob, channel["id"], "Now I can reply")
+
+
+def test_channel_and_group_can_be_renamed_and_given_icons(alice, bob):
+    channel = _start_channel(alice)
+    renamed = alice.patch(
+        f"/api/v1/messenger/conversations/{channel['id']}",
+        json={"title": "#Daily Brief", "icon": "📌"},
+    )
+    assert renamed.status_code == 200
+    assert renamed.json()["title"] == "Daily Brief"
+    assert renamed.json()["icon"] == "📌"
+    denied = bob.patch(f"/api/v1/messenger/conversations/{channel['id']}", json={"title": "hijack"})
+    assert denied.status_code == 403
+
+    group = alice.post(
+        "/api/v1/messenger/conversations",
+        json={"member_ids": [BOB, CARA], "title": "Morning shift", "icon": "☀️"},
+    ).json()
+    assert group["kind"] == "group"
+    assert group["icon"] == "☀️"
+    assert group["can_manage"] is True
+    updated = bob.patch(
+        f"/api/v1/messenger/conversations/{group['id']}",
+        json={"title": "Evening shift", "icon": "🌙"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["title"] == "Evening shift"
+    assert updated.json()["icon"] == "🌙"
+    cleared = alice.patch(
+        f"/api/v1/messenger/conversations/{group['id']}",
+        json={"clear_icon": True},
+    )
+    assert cleared.json()["icon"] is None
+
+
+def test_channels_cannot_be_left_and_direct_chats_cannot_be_renamed(alice):
+    channel = _start_channel(alice, title="info")
+    leave = alice.post(f"/api/v1/messenger/conversations/{channel['id']}/leave")
+    assert leave.status_code == 400
+    direct = _start_direct(alice, BOB)
+    rename = alice.patch(f"/api/v1/messenger/conversations/{direct['id']}", json={"title": "Nope"})
+    assert rename.status_code == 400
+
+
+def test_missing_channel_columns_return_setup_hint(alice, store):
+    store.fail_with = MessengerStorageError(CHANNELS_HINT, missing_tables=True)
+    response = alice.get("/api/v1/messenger/conversations")
+    assert response.status_code == 503
+    assert "add_messenger_channels.sql" in response.json()["detail"]

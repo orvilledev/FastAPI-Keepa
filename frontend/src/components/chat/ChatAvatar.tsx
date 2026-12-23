@@ -46,10 +46,14 @@ export default function ChatAvatar({ id, name, size = 'md', online, title }: Cha
 interface GroupAvatarProps {
   members: Array<{ id: string; name: string }>
   size?: 'md' | 'lg'
+  icon?: string | null
 }
 
-/** Two overlapping initials for group chats. */
-export function GroupAvatar({ members, size = 'md' }: GroupAvatarProps) {
+/** Two overlapping initials for group chats, or a custom emoji icon. */
+export function GroupAvatar({ members, size = 'md', icon }: GroupAvatarProps) {
+  if (icon) {
+    return <ChannelAvatar icon={icon} size={size} />
+  }
   const box = size === 'lg' ? 'h-12 w-12' : 'h-10 w-10'
   const chip = size === 'lg' ? 'h-8 w-8 text-xs' : 'h-7 w-7 text-[11px]'
   const [first, second] = members
@@ -69,6 +73,24 @@ export function GroupAvatar({ members, size = 'md' }: GroupAvatarProps) {
       >
         {first ? initials(first.name) : '?'}
       </span>
+    </span>
+  )
+}
+
+interface ChannelAvatarProps {
+  icon?: string | null
+  size?: 'md' | 'lg'
+}
+
+/** Hash mark or custom emoji for a Team Chat channel. */
+export function ChannelAvatar({ icon, size = 'md' }: ChannelAvatarProps) {
+  const box = size === 'lg' ? 'h-12 w-12 text-xl' : 'h-10 w-10 text-lg'
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center justify-center rounded-full bg-slate-700 font-semibold text-white dark:bg-slate-600 ${box}`}
+      aria-hidden="true"
+    >
+      {icon || '#'}
     </span>
   )
 }

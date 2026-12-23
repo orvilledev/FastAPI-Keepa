@@ -78,8 +78,20 @@ export function otherMembers(conversation: ChatConversation, myId: string): Chat
   return conversation.members.filter((m) => m.id !== myId)
 }
 
+export function conversationKind(conversation: ChatConversation): 'direct' | 'group' | 'channel' {
+  if (conversation.kind === 'channel' || conversation.kind === 'group' || conversation.kind === 'direct') {
+    return conversation.kind
+  }
+  return conversation.is_group ? 'group' : 'direct'
+}
+
 export function conversationTitle(conversation: ChatConversation, myId: string): string {
   const others = otherMembers(conversation, myId)
+  const kind = conversationKind(conversation)
+  if (kind === 'channel') {
+    const title = (conversation.title || '').replace(/^#+\s*/, '').trim()
+    return title ? `#${title}` : '#channel'
+  }
   if (conversation.is_group) {
     const title = (conversation.title || '').trim()
     if (title) return title
