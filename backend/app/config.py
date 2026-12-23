@@ -269,16 +269,20 @@ class Settings(BaseSettings):
     )
 
     # Comma-separated emails allowed to use Team Chat (plus superadmin).
+    # Includes the Label / Pack / Warehouse1 floor stations.
     # Set TEAM_CHAT_ALLOWED_EMAILS to an empty value to open it to every active user.
-    team_chat_allowed_emails: str = (
-        "sunshine@metroshoewarehouse.com,"
-        "stephanie@metroshoewarehouse.com,"
-        "paolo@metroshoewarehouse.com,"
-        "paulo@metroshoewarehouse.com,"
-        "johnbernard@metroshoewarehouse.com,"
-        "matt@metroshoewarehouse.com,"
-        "marquez@metroshoewarehouse.com,"
-        "rhett@metroshoewarehouse.com"
+    team_chat_allowed_emails: str = ",".join(
+        (
+            "sunshine@metroshoewarehouse.com",
+            "stephanie@metroshoewarehouse.com",
+            "paolo@metroshoewarehouse.com",
+            "paulo@metroshoewarehouse.com",
+            "johnbernard@metroshoewarehouse.com",
+            "matt@metroshoewarehouse.com",
+            "marquez@metroshoewarehouse.com",
+            "rhett@metroshoewarehouse.com",
+            *FLOOR_STATION_EMAILS,
+        )
     )
 
     # Comma-separated emails blocked from LTL Label Format Checker.

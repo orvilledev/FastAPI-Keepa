@@ -1,5 +1,7 @@
+import { FLOOR_STATION_EMAILS } from '../constants/warehouseStations'
+
 /**
- * Team Chat access — selected users + superadmin for now.
+ * Team Chat access — selected users, Label / Pack / Warehouse1 stations, plus superadmin.
  * Keep in sync with backend `team_chat_allowed_emails` in app.config.
  */
 
@@ -12,6 +14,7 @@ export const TEAM_CHAT_ALLOWED_EMAILS = [
   'matt@metroshoewarehouse.com',
   'marquez@metroshoewarehouse.com',
   'rhett@metroshoewarehouse.com',
+  ...FLOOR_STATION_EMAILS,
 ] as const
 
 const TEAM_CHAT_ALLOWED_SET = new Set(

@@ -362,6 +362,35 @@ def test_team_chat_access_check(monkeypatch):
     assert is_team_chat_allowed_user({"id": "4", "email": "warehouse1@metroshoewarehouse.com"}, db)
 
 
+def test_default_team_chat_allowlist_includes_floor_stations():
+    """Label, Pack, and Warehouse1 can chat; Hello stays off the allowlist."""
+    from app.constants.warehouse_stations import FLOOR_STATION_EMAILS
+
+    class NoProfileDb:
+        def table(self, name):
+            return self
+
+        def select(self, *args):
+            return self
+
+        def eq(self, *args):
+            return self
+
+        def execute(self):
+            return type("Response", (), {"data": []})()
+
+    db = NoProfileDb()
+    allowed = set(settings.team_chat_allowed_emails_list)
+    for email in FLOOR_STATION_EMAILS:
+        assert email in allowed
+        assert is_team_chat_allowed_user({"id": email, "email": email}, db)
+    assert "hello@warehouserepublic.com" not in allowed
+    assert not is_team_chat_allowed_user(
+        {"id": "hello", "email": " Hello@WarehouseRepublic.com "},
+        db,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Conversations
 # ---------------------------------------------------------------------------
