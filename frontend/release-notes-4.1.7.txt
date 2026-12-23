@@ -1,0 +1,21 @@
+MSW Overwatch 4.1.7 — desktop and web release
+
+Patch release since 4.1.6. Installers and auto-update use GitHub Releases. The desktop app checks for updates on its own (startup, every 4 hours, and after sleep) and installs a downloaded update the next time you quit. You can still use **Check for Updates** / **Install now** to apply immediately.
+
+## What's new
+- Daily Runs: automatic mode schedule can switch a vendor between Import Mode and API Mode by weekday or date
+- Daily Runs: API Mode uses Dashboard orange and Import Mode uses lime green on the automatic schedule
+- Daily Runs: email recipients can be customized for each weekday and specific date
+- Daily Runs: each weekday can use its own run time, and extra runs can be added later the same day
+- Daily Runs: Same Day Run was removed; recurring schedules and other Daily Run controls stay in place
+- Tool Health: a tool returns to healthy after a later successful action
+- Tool Health: Superadmin page, also available to Stephanie and Sunshine
+- Master Sheet Trimmer is available to Stephanie and Sunshine
+- Excel Performance Analyzer for Superadmin and Stephanie
+- UGG Pivot builds FBA AGE/INV FNSKU pivots from the inventory workbook
+- Daily trivia refreshed with science and nature facts
+- Manage UPCs: bulk deletes send one catalog notification
+- Removed the Buy Box tool from the app
+
+## Upgrade from 4.1.6
+Windows desktop: open MSW Overwatch and wait a few seconds — it should find 4.1.7, download it, then prompt to install now or later. Web/PWA users get 4.1.7 on the next deploy/refresh.
