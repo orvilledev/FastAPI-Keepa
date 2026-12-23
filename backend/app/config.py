@@ -275,7 +275,10 @@ class Settings(BaseSettings):
         "stephanie@metroshoewarehouse.com,"
         "paolo@metroshoewarehouse.com,"
         "paulo@metroshoewarehouse.com,"
-        "johnbernard@metroshoewarehouse.com"
+        "johnbernard@metroshoewarehouse.com,"
+        "matt@metroshoewarehouse.com,"
+        "marquez@metroshoewarehouse.com,"
+        "rhett@metroshoewarehouse.com"
     )
 
     # Comma-separated emails blocked from LTL Label Format Checker.

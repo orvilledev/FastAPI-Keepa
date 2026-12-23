@@ -9,6 +9,9 @@ export const TEAM_CHAT_ALLOWED_EMAILS = [
   'paolo@metroshoewarehouse.com',
   'paulo@metroshoewarehouse.com',
   'johnbernard@metroshoewarehouse.com',
+  'matt@metroshoewarehouse.com',
+  'marquez@metroshoewarehouse.com',
+  'rhett@metroshoewarehouse.com',
 ] as const
 
 const TEAM_CHAT_ALLOWED_SET = new Set(
