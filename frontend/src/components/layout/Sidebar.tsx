@@ -336,7 +336,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
   const [updateMessage, setUpdateMessage] = useState('')
   /** Only one sidebar row shows "highlight" while hovering; route highlight defers to hover target. */
   const [hoveredNav, setHoveredNav] = useState<string | null>(null)
-  /** When false, only My Space + My Toolbox stay visible; Menu / tools / General collapse. */
+  /** When false, only My Space, Team Chat, and My Toolbox stay visible; Menu / tools / General collapse. */
   const [navExtrasExpanded, setNavExtrasExpanded] = useState(readNavExtrasExpanded)
 
   useEffect(() => {
@@ -959,7 +959,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
         <span className="sidebar-link-label">Team Chat</span>
         {teamChatUnreadBadge}
       </button>
-      {!isWarehouseOnly && <SidebarBookmarkButton path="/chat" label="Team Chat" />}
     </div>
   ) : (
     <ToolLink
@@ -967,6 +966,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
       label="Team Chat"
       icon={<span className={chatUnread > 0 ? 'team-chat-attention' : undefined}>{Icons.teamChat}</span>}
       id="team-chat"
+      bookmarkable={false}
       trailing={teamChatUnreadBadge}
     />
   )
@@ -1087,6 +1087,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
             <div className="shrink-0 space-y-0.5 pb-1 pt-1">
               <p className="sidebar-section-label">MY SPACE</p>
               <ToolLink to="/my-space" label="My Space" icon={Icons.mySpace} id="my-space" bookmarkable={false} />
+              {canUseTeamChat && teamChatLink}
             </div>
 
             {!isWarehouseOnly && (
@@ -1108,7 +1109,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
                   <p className="sidebar-section-label">GENERAL</p>
                   <ToolLink to="/about" label="About" icon={Icons.info} id="about" />
                   <ToolLink to="/faq" label="FAQ" icon={Icons.wrench} id="faq" />
-                  {canUseTeamChat && teamChatLink}
                   <ToolLink to="/feedback" label="Feedback From Users" icon={Icons.feedback} id="feedback" />
                 </div>
               </div>
@@ -1120,6 +1120,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
         <div className="shrink-0 space-y-0.5 pb-1">
           <p className="sidebar-section-label">MY SPACE</p>
           <ToolLink to="/my-space" label="My Space" icon={Icons.mySpace} id="my-space" bookmarkable={false} />
+          {canUseTeamChat && teamChatLink}
         </div>
 
         {!isWarehouseOnly && (
@@ -1332,7 +1333,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
           <p className="sidebar-section-label">GENERAL</p>
           <ToolLink to="/about" label="About" icon={Icons.info} id="about" />
           <ToolLink to="/faq" label="FAQ" icon={Icons.wrench} id="faq" />
-          {canUseTeamChat && teamChatLink}
           <ToolLink to="/feedback" label="Feedback From Users" icon={Icons.feedback} id="feedback" />
 
           {isSuperadmin && (
