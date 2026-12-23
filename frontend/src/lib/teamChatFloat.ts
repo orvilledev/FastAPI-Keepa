@@ -14,6 +14,7 @@ export type TeamChatFloatPrefs = {
   enabled: boolean
   open: boolean
   minimized: boolean
+  maximized: boolean
   conversationId: string | null
   position: TeamChatFloatPosition | null
 }
@@ -22,6 +23,7 @@ export const DEFAULT_TEAM_CHAT_FLOAT_PREFS: TeamChatFloatPrefs = {
   enabled: false,
   open: false,
   minimized: false,
+  maximized: false,
   conversationId: null,
   position: null,
 }
@@ -46,10 +48,12 @@ export function readTeamChatFloatPrefs(): TeamChatFloatPrefs {
     if (!raw) return { ...DEFAULT_TEAM_CHAT_FLOAT_PREFS }
     const parsed = JSON.parse(raw) as Partial<TeamChatFloatPrefs>
     const enabled = Boolean(parsed.enabled)
+    const minimized = enabled && Boolean(parsed.minimized)
     return {
       enabled,
       open: enabled && parsed.open !== false,
-      minimized: enabled && Boolean(parsed.minimized),
+      minimized,
+      maximized: enabled && !minimized && Boolean(parsed.maximized),
       conversationId: asConversationId(parsed.conversationId),
       position: asPosition(parsed.position),
     }
@@ -91,4 +95,30 @@ export function defaultTeamChatFloatPosition(width: number, height: number): Tea
     width,
     height,
   )
+}
+
+export const TEAM_CHAT_FLOAT_NORMAL_SIZE = { width: 392, height: 560 }
+export const TEAM_CHAT_FLOAT_MINIMIZED_SIZE = { width: 328, height: 420 }
+export const TEAM_CHAT_FLOAT_MAXIMIZED_INSET = 12
+
+export function teamChatFloatWindowSize(minimized: boolean, maximized: boolean): { width: number; height: number } {
+  if (typeof window === 'undefined') {
+    return minimized ? { ...TEAM_CHAT_FLOAT_MINIMIZED_SIZE } : { ...TEAM_CHAT_FLOAT_NORMAL_SIZE }
+  }
+  if (maximized && !minimized) {
+    return {
+      width: Math.max(320, window.innerWidth - TEAM_CHAT_FLOAT_MAXIMIZED_INSET * 2),
+      height: Math.max(360, window.innerHeight - TEAM_CHAT_FLOAT_MAXIMIZED_INSET * 2),
+    }
+  }
+  if (minimized) {
+    return {
+      width: Math.min(TEAM_CHAT_FLOAT_MINIMIZED_SIZE.width, Math.max(280, window.innerWidth - 16)),
+      height: Math.min(TEAM_CHAT_FLOAT_MINIMIZED_SIZE.height, Math.max(280, Math.round(window.innerHeight * 0.55))),
+    }
+  }
+  return {
+    width: Math.min(TEAM_CHAT_FLOAT_NORMAL_SIZE.width, Math.max(280, window.innerWidth - 16)),
+    height: Math.min(TEAM_CHAT_FLOAT_NORMAL_SIZE.height, Math.max(320, Math.round(window.innerHeight * 0.72))),
+  }
 }

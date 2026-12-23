@@ -2159,7 +2159,7 @@ export function TeamChatView({
             </button>
           </form>
           <div className="mt-1 flex justify-between px-1 text-[10px] text-gray-400 dark:text-slate-500">
-            <span className="hidden sm:inline">
+            <span className={compact ? 'hidden' : 'hidden sm:inline'}>
               Enter to send · Shift+Enter for a new line · Drop or paste files (up to {formatFileSize(MAX_FILE_BYTES)})
             </span>
             {draft.length > MAX_MESSAGE_LENGTH - 500 && (

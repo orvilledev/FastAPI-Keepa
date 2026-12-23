@@ -1,29 +1,29 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import AppLogo from '../common/AppLogo'
 import { useTeamChatFloat } from '../../contexts/TeamChatFloatContext'
 import { useChatUnreadCount } from '../../hooks/useChatUnreadCount'
 import {
+  TEAM_CHAT_FLOAT_MAXIMIZED_INSET,
   clampTeamChatFloatPosition,
   defaultTeamChatFloatPosition,
+  teamChatFloatWindowSize,
 } from '../../lib/teamChatFloat'
 import { TeamChatView } from './TeamChat'
-
-const PANEL_WIDTH = 392
-const PANEL_HEIGHT = 560
-const BUBBLE_SIZE = 56
 
 export default function TeamChatFloatPanel({ myId }: { myId: string }) {
   const navigate = useNavigate()
   const {
     open,
     minimized,
+    maximized,
     conversationId,
     position,
     setConversationId,
     setPosition,
     minimizeFloat,
+    maximizeFloat,
     restoreFloat,
-    closeFloat,
     dock,
   } = useTeamChatFloat()
   const unread = useChatUnreadCount(Boolean(myId) && open)
@@ -32,38 +32,35 @@ export default function TeamChatFloatPanel({ myId }: { myId: string }) {
     null,
   )
   const [dragging, setDragging] = useState(false)
-  const draggedRef = useRef(false)
-
-  const panelSize = minimized
-    ? { width: BUBBLE_SIZE, height: BUBBLE_SIZE }
-    : {
-        width: Math.min(PANEL_WIDTH, Math.max(280, window.innerWidth - 16)),
-        height: Math.min(PANEL_HEIGHT, Math.max(320, Math.round(window.innerHeight * 0.72))),
-      }
-
-  const resolvedPosition = clampTeamChatFloatPosition(
-    position ?? defaultTeamChatFloatPosition(panelSize.width, panelSize.height),
-    panelSize.width,
-    panelSize.height,
+  const [viewportTick, setViewportTick] = useState(0)
+  const isMaximized = maximized && !minimized
+  const panelSize = useMemo(
+    () => teamChatFloatWindowSize(minimized, maximized),
+    [maximized, minimized, viewportTick],
   )
+
+  const resolvedPosition = isMaximized
+    ? { x: TEAM_CHAT_FLOAT_MAXIMIZED_INSET, y: TEAM_CHAT_FLOAT_MAXIMIZED_INSET }
+    : clampTeamChatFloatPosition(
+        position ?? defaultTeamChatFloatPosition(panelSize.width, panelSize.height),
+        panelSize.width,
+        panelSize.height,
+      )
 
   useEffect(() => {
     const onResize = () => {
-      const nextSize = minimized
-        ? { width: BUBBLE_SIZE, height: BUBBLE_SIZE }
-        : {
-            width: Math.min(PANEL_WIDTH, Math.max(280, window.innerWidth - 16)),
-            height: Math.min(PANEL_HEIGHT, Math.max(320, Math.round(window.innerHeight * 0.72))),
-          }
+      setViewportTick((tick) => tick + 1)
+      if (isMaximized) return
+      const nextSize = teamChatFloatWindowSize(minimized, maximized)
       const current = position ?? defaultTeamChatFloatPosition(nextSize.width, nextSize.height)
       setPosition(clampTeamChatFloatPosition(current, nextSize.width, nextSize.height))
     }
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
-  }, [minimized, position, setPosition])
+  }, [isMaximized, maximized, minimized, position, setPosition])
 
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
-    if (event.button !== 0) return
+    if (event.button !== 0 || isMaximized) return
     const target = event.target as HTMLElement
     if (target.closest('button')) return
     event.currentTarget.setPointerCapture(event.pointerId)
@@ -74,16 +71,12 @@ export default function TeamChatFloatPanel({ myId }: { myId: string }) {
       originX: resolvedPosition.x,
       originY: resolvedPosition.y,
     }
-    draggedRef.current = false
     setDragging(true)
   }
 
   const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
     const drag = dragRef.current
     if (!drag || drag.pointerId !== event.pointerId) return
-    if (Math.abs(event.clientX - drag.startX) > 3 || Math.abs(event.clientY - drag.startY) > 3) {
-      draggedRef.current = true
-    }
     setPosition(
       clampTeamChatFloatPosition(
         {
@@ -111,75 +104,48 @@ export default function TeamChatFloatPanel({ myId }: { myId: string }) {
   if (!open) return null
 
   return (
-    <>
-      {minimized && (
+    <div
+      ref={panelRef}
+      className="fixed z-[65] flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-[0_18px_50px_rgba(15,23,42,0.22)] dark:border-border dark:bg-surface"
+      style={{
+        left: resolvedPosition.x,
+        top: resolvedPosition.y,
+        width: panelSize.width,
+        height: panelSize.height,
+      }}
+      role="dialog"
+      aria-label={minimized ? 'Minimized Team Chat' : isMaximized ? 'Maximized Team Chat' : 'Floating Team Chat'}
+    >
+      <div
+        className={`flex items-center gap-2 border-b border-gray-200 bg-gray-50 px-3 py-2 dark:border-border dark:bg-surface-muted ${
+          isMaximized ? '' : dragging ? 'cursor-grabbing' : 'cursor-grab'
+        }`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+      >
+        <AppLogo alt="" className="h-6 w-6 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-semibold text-gray-900 dark:text-slate-100">MSW Overwatch</div>
+          <div className="truncate text-[11px] text-gray-500 dark:text-slate-400">
+            Team Chat{minimized ? ' · Minimized' : isMaximized ? ' · Maximized' : ''}
+          </div>
+        </div>
+        {unread > 0 && (
+          <span className="inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-[#F97316] px-1 text-[11px] font-bold text-white">
+            {unread > 99 ? '99+' : unread}
+          </span>
+        )}
         <button
           type="button"
-          onClick={() => {
-            if (draggedRef.current) return
-            restoreFloat()
-          }}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
-          className={`fixed z-[65] flex h-14 w-14 items-center justify-center rounded-full bg-[#404040] text-white shadow-[0_12px_32px_rgba(15,23,42,0.28)] ring-2 ring-white dark:ring-slate-900 ${
-            dragging ? 'cursor-grabbing' : 'cursor-grab'
-          }`}
-          style={{ left: resolvedPosition.x, top: resolvedPosition.y }}
-          aria-label="Open floating Team Chat"
-          title="Open Team Chat"
+          onClick={handleDock}
+          className="rounded-md px-2 py-1 text-xs font-medium text-gray-600 hover:bg-white dark:text-slate-300 dark:hover:bg-surface"
+          title="Dock Team Chat to the full page"
         >
-          <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M8 10h8M8 14h5m8-2a9 9 0 11-18 0 9 9 0 0118 0z"
-            />
-          </svg>
-          {unread > 0 && (
-            <span className="absolute -right-1 -top-1 inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-[#F97316] px-1 text-[11px] font-bold text-white">
-              {unread > 99 ? '99+' : unread}
-            </span>
-          )}
+          Dock
         </button>
-      )}
-      <div
-        ref={panelRef}
-        className={`fixed z-[65] flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-[0_18px_50px_rgba(15,23,42,0.22)] dark:border-border dark:bg-surface ${
-          minimized ? 'pointer-events-none invisible' : ''
-        }`}
-        style={{
-          left: resolvedPosition.x,
-          top: resolvedPosition.y,
-          width: minimized ? PANEL_WIDTH : panelSize.width,
-          height: minimized ? PANEL_HEIGHT : panelSize.height,
-        }}
-        role="dialog"
-        aria-label="Floating Team Chat"
-        aria-hidden={minimized}
-      >
-        <div
-          className={`flex items-center gap-2 border-b border-gray-200 bg-gray-50 px-3 py-2 dark:border-border dark:bg-surface-muted ${
-            dragging ? 'cursor-grabbing' : 'cursor-grab'
-          }`}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
-        >
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-gray-900 dark:text-slate-100">
-            Team Chat
-          </span>
-          <button
-            type="button"
-            onClick={handleDock}
-            className="rounded-md px-2 py-1 text-xs font-medium text-gray-600 hover:bg-white dark:text-slate-300 dark:hover:bg-surface"
-            title="Open full Team Chat page"
-          >
-            Dock
-          </button>
+        {!minimized && (
           <button
             type="button"
             onClick={minimizeFloat}
@@ -191,27 +157,76 @@ export default function TeamChatFloatPanel({ myId }: { myId: string }) {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 12h14" />
             </svg>
           </button>
+        )}
+        {isMaximized ? (
           <button
             type="button"
-            onClick={closeFloat}
+            onClick={restoreFloat}
             className="rounded-md p-1 text-gray-600 hover:bg-white dark:text-slate-300 dark:hover:bg-surface"
-            aria-label="Close floating Team Chat"
-            title="Close"
+            aria-label="Restore Team Chat"
+            title="Restore"
           >
             <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M8 8h9v9H8V8zm-3 3h3m-3 0v9h9v-3"
+              />
             </svg>
           </button>
-        </div>
-        <div className="min-h-0 flex-1">
-          <TeamChatView
-            variant="float"
-            conversationId={conversationId}
-            onConversationChange={setConversationId}
-            paused={minimized}
-          />
-        </div>
+        ) : (
+          <>
+            {minimized && (
+              <button
+                type="button"
+                onClick={restoreFloat}
+                className="rounded-md p-1 text-gray-600 hover:bg-white dark:text-slate-300 dark:hover:bg-surface"
+                aria-label="Restore Team Chat"
+                title="Restore"
+              >
+                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M8 8h9v9H8V8zm-3 3h3m-3 0v9h9v-3"
+                  />
+                </svg>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={maximizeFloat}
+              className="rounded-md p-1 text-gray-600 hover:bg-white dark:text-slate-300 dark:hover:bg-surface"
+              aria-label="Maximize Team Chat"
+              title="Maximize"
+            >
+              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 6h12v12H6V6z" />
+              </svg>
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          onClick={handleDock}
+          className="rounded-md p-1 text-gray-600 hover:bg-white dark:text-slate-300 dark:hover:bg-surface"
+          aria-label="Close floating Team Chat and dock it"
+          title="Close and dock"
+        >
+          <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
       </div>
-    </>
+      <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+        <TeamChatView
+          variant="float"
+          conversationId={conversationId}
+          onConversationChange={setConversationId}
+        />
+      </div>
+    </div>
   )
 }

@@ -23,6 +23,7 @@ type TeamChatFloatContextValue = TeamChatFloatPrefs & {
   openFloat: (conversationId?: string | null) => void
   closeFloat: () => void
   minimizeFloat: () => void
+  maximizeFloat: () => void
   restoreFloat: () => void
   dock: () => void
   setConversationId: (conversationId: string | null) => void
@@ -68,6 +69,7 @@ export function TeamChatFloatProvider({
         enabled: true,
         open: true,
         minimized: false,
+        maximized: false,
         conversationId: conversationId === undefined ? prev.conversationId : conversationId,
       }))
     },
@@ -89,15 +91,19 @@ export function TeamChatFloatProvider({
   )
 
   const closeFloat = useCallback(() => {
-    updatePrefs((prev) => ({ ...prev, open: false, minimized: false }))
+    updatePrefs((prev) => ({ ...DEFAULT_TEAM_CHAT_FLOAT_PREFS, conversationId: prev.conversationId }))
   }, [updatePrefs])
 
   const minimizeFloat = useCallback(() => {
-    updatePrefs((prev) => ({ ...prev, open: true, minimized: true }))
+    updatePrefs((prev) => ({ ...prev, open: true, minimized: true, maximized: false }))
+  }, [updatePrefs])
+
+  const maximizeFloat = useCallback(() => {
+    updatePrefs((prev) => ({ ...prev, enabled: true, open: true, minimized: false, maximized: true }))
   }, [updatePrefs])
 
   const restoreFloat = useCallback(() => {
-    updatePrefs((prev) => ({ ...prev, enabled: true, open: true, minimized: false }))
+    updatePrefs((prev) => ({ ...prev, enabled: true, open: true, minimized: false, maximized: false }))
   }, [updatePrefs])
 
   const dock = useCallback(() => {
@@ -125,7 +131,7 @@ export function TeamChatFloatProvider({
 
   const viewingConversationId = useMemo(() => {
     if (!accessEnabled) return null
-    if (prefs.enabled && prefs.open && !prefs.minimized) return prefs.conversationId
+    if (prefs.enabled && prefs.open) return prefs.conversationId
     if (!prefs.enabled && isChatPath(location.pathname)) {
       try {
         return new URLSearchParams(location.search).get('c')
@@ -140,7 +146,6 @@ export function TeamChatFloatProvider({
     location.search,
     prefs.conversationId,
     prefs.enabled,
-    prefs.minimized,
     prefs.open,
   ])
 
@@ -155,6 +160,7 @@ export function TeamChatFloatProvider({
       openFloat,
       closeFloat,
       minimizeFloat,
+      maximizeFloat,
       restoreFloat,
       dock,
       setConversationId,
@@ -166,6 +172,7 @@ export function TeamChatFloatProvider({
       closeFloat,
       dock,
       lastAppPath,
+      maximizeFloat,
       minimizeFloat,
       openFloat,
       prefs,

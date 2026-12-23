@@ -942,7 +942,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
     <div
       onMouseEnter={() => setHoveredNav('team-chat')}
       className={`sidebar-link w-full ${
-        navHighlighted('team-chat', Boolean(teamChatFloat.open && !teamChatFloat.minimized))
+        navHighlighted('team-chat', Boolean(teamChatFloat.open))
           ? 'sidebar-link-active'
           : 'sidebar-link-inactive'
       }`}
