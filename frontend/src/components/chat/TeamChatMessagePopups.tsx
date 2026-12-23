@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { useOptionalTeamChatFloat } from '../../contexts/TeamChatFloatContext'
 import { messengerApi, type ChatConversation } from '../../services/api'
 import {
   chatHref,
@@ -70,6 +71,7 @@ type Props = {
 export default function TeamChatMessagePopups({ myId, enabled }: Props) {
   const navigate = useNavigate()
   const location = useLocation()
+  const teamChatFloat = useOptionalTeamChatFloat()
   const [toasts, setToasts] = useState<ToastItem[]>([])
 
   const conversationsRef = useRef<Map<string, ChatConversation>>(new Map())
@@ -80,14 +82,19 @@ export default function TeamChatMessagePopups({ myId, enabled }: Props) {
   const dismissTimersRef = useRef<Map<string, number>>(new Map())
 
   myIdRef.current = myId
-  activeIdRef.current = activeConversationId(location.pathname, location.search)
+  activeIdRef.current =
+    teamChatFloat?.viewingConversationId ?? activeConversationId(location.pathname, location.search)
 
   const openChat = useCallback(
     (conversationId: string) => {
-      navigate(chatHref(conversationId))
+      if (teamChatFloat?.enabled) {
+        teamChatFloat.openFloat(conversationId)
+      } else {
+        navigate(chatHref(conversationId))
+      }
       setToasts((prev) => prev.filter((toast) => toast.conversationId !== conversationId))
     },
-    [navigate],
+    [navigate, teamChatFloat],
   )
 
   const dismissToast = useCallback((id: string) => {
@@ -270,10 +277,11 @@ export default function TeamChatMessagePopups({ myId, enabled }: Props) {
 
   // Drop toasts for the thread the user just opened.
   useEffect(() => {
-    const activeId = activeConversationId(location.pathname, location.search)
+    const activeId =
+      teamChatFloat?.viewingConversationId ?? activeConversationId(location.pathname, location.search)
     if (!activeId) return
     setToasts((prev) => prev.filter((toast) => toast.conversationId !== activeId))
-  }, [location.pathname, location.search])
+  }, [location.pathname, location.search, teamChatFloat?.viewingConversationId])
 
   if (!enabled || toasts.length === 0) return null
 

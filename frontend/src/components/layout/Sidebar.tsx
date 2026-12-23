@@ -36,6 +36,7 @@ import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
 import { canAccessToolHealth } from '../../lib/toolHealthAccess'
 import { isLabelCenterAvailable } from '../../lib/privatePath'
 import { useChatUnreadCount } from '../../hooks/useChatUnreadCount'
+import { useOptionalTeamChatFloat } from '../../contexts/TeamChatFloatContext'
 import { canAccessTeamChat } from '../../lib/teamChatAccess'
 
 // SVG Icon components that inherit text color via currentColor
@@ -328,6 +329,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
   const canUseExcelPerformanceAnalyzer = canAccessExcelPerformanceAnalyzer(accountEmail, isSuperadmin)
   const canUseTeamChat = canAccessTeamChat(accountEmail, isSuperadmin)
   const chatUnread = useChatUnreadCount(Boolean(authUser) && canUseTeamChat)
+  const teamChatFloat = useOptionalTeamChatFloat()
   const isElectron = Boolean(window.desktop?.isElectron)
   const [desktopVersion, setDesktopVersion] = useState<string | null>(null)
   const [isCheckingUpdates, setIsCheckingUpdates] = useState(false)
@@ -926,22 +928,46 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
     }
   }
 
-  const teamChatLink = (
+  const teamChatUnreadBadge =
+    chatUnread > 0 ? (
+      <span
+        className="inline-flex h-5 min-w-[1.25rem] shrink-0 items-center justify-center rounded-full bg-[#F97316] px-1.5 text-[11px] font-bold leading-none text-white"
+        aria-label={`${chatUnread} unread chat messages`}
+      >
+        {chatUnread > 99 ? '99+' : chatUnread}
+      </span>
+    ) : undefined
+
+  const teamChatLink = teamChatFloat?.enabled ? (
+    <div
+      onMouseEnter={() => setHoveredNav('team-chat')}
+      className={`sidebar-link w-full ${
+        navHighlighted('team-chat', Boolean(teamChatFloat.open && !teamChatFloat.minimized))
+          ? 'sidebar-link-active'
+          : 'sidebar-link-inactive'
+      }`}
+    >
+      <button
+        type="button"
+        onClick={() => {
+          teamChatFloat.openFloat()
+          onNavigate?.()
+        }}
+        className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+      >
+        <span className="shrink-0">{Icons.teamChat}</span>
+        <span className="sidebar-link-label">Team Chat</span>
+        {teamChatUnreadBadge}
+      </button>
+      {!isWarehouseOnly && <SidebarBookmarkButton path="/chat" label="Team Chat" />}
+    </div>
+  ) : (
     <ToolLink
       to="/chat"
       label="Team Chat"
       icon={Icons.teamChat}
       id="team-chat"
-      trailing={
-        chatUnread > 0 ? (
-          <span
-            className="inline-flex h-5 min-w-[1.25rem] shrink-0 items-center justify-center rounded-full bg-[#F97316] px-1.5 text-[11px] font-bold leading-none text-white"
-            aria-label={`${chatUnread} unread chat messages`}
-          >
-            {chatUnread > 99 ? '99+' : chatUnread}
-          </span>
-        ) : undefined
-      }
+      trailing={teamChatUnreadBadge}
     />
   )
 

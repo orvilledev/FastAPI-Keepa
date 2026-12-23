@@ -10,8 +10,9 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type UIEvent,
 } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useUser } from '../../contexts/UserContext'
+import { useOptionalTeamChatFloat } from '../../contexts/TeamChatFloatContext'
 import { messengerApi, type ChatConversation, type ChatMessage, type ChatReaction, type ChatUser } from '../../services/api'
 import { getApiErrorDetail, getApiErrorStatus } from '../../utils/apiErrorMessage'
 import {
@@ -28,6 +29,7 @@ import AttachmentView, { FileCard } from './ChatAttachment'
 import ChatAvatar, { GroupAvatar } from './ChatAvatar'
 import EmojiPicker, { QUICK_REACTIONS } from './EmojiPicker'
 import NewChatModal from './NewChatModal'
+import TeamChatFloatingPlaceholder from './TeamChatFloatingPlaceholder'
 import {
   GROUP_WINDOW_MS,
   MAX_FILE_BYTES,
@@ -314,12 +316,27 @@ const ICONS = {
   ),
 }
 
-export default function TeamChat() {
+export type TeamChatProps = {
+  variant?: 'page' | 'float'
+  conversationId?: string | null
+  onConversationChange?: (conversationId: string | null) => void
+  paused?: boolean
+}
+
+export function TeamChatView({
+  variant = 'page',
+  conversationId,
+  onConversationChange,
+  paused = false,
+}: TeamChatProps) {
   const { userInfo, authUser, displayName } = useUser()
   const myId: string = userInfo?.id || authUser?.id || ''
   const myName = displayName || userInfo?.email || 'Someone'
+  const navigate = useNavigate()
+  const float = useOptionalTeamChatFloat()
   const [searchParams, setSearchParams] = useSearchParams()
-  const activeId = searchParams.get('c')
+  const compact = variant === 'float'
+  const activeId = compact ? conversationId ?? null : searchParams.get('c')
 
   const [conversations, setConversations] = useState<ChatConversation[]>([])
   const [listLoading, setListLoading] = useState(true)
@@ -380,14 +397,25 @@ export default function TeamChat() {
   }, [])
 
   const selectConversation = useCallback(
-    (conversationId: string | null, replace = false) => {
+    (nextConversationId: string | null, replace = false) => {
+      if (compact) {
+        onConversationChange?.(nextConversationId)
+        return
+      }
       const next = new URLSearchParams(searchParams)
-      if (conversationId) next.set('c', conversationId)
+      if (nextConversationId) next.set('c', nextConversationId)
       else next.delete('c')
       setSearchParams(next, { replace })
     },
-    [searchParams, setSearchParams],
+    [compact, onConversationChange, searchParams, setSearchParams],
   )
+
+  const startFloating = useCallback(() => {
+    if (!float) return
+    float.startFloating(activeId)
+    const nextPath = float.lastAppPath || '/dashboard'
+    navigate(nextPath)
+  }, [activeId, float, navigate])
 
   // --- Conversation list ----------------------------------------------------
 
@@ -440,7 +468,7 @@ export default function TeamChat() {
 
   const markRead = useCallback(
     async (conversationId: string) => {
-      if (document.visibilityState !== 'visible') return
+      if (paused || document.visibilityState !== 'visible') return
       if (activeIdRef.current !== conversationId) return
       const conversation = conversationsRef.current.find((c) => c.id === conversationId)
       if (conversation) {
@@ -473,7 +501,7 @@ export default function TeamChat() {
         // Read receipts are best effort.
       }
     },
-    [myId],
+    [myId, paused],
   )
 
   const scheduleMarkRead = useCallback(
@@ -1105,10 +1133,10 @@ export default function TeamChat() {
   useEffect(() => {
     if (autoSelectedRef.current || listLoading) return
     autoSelectedRef.current = true
-    if (!activeId && conversations.length > 0 && isDesktopWidth()) {
+    if (!activeId && conversations.length > 0 && (compact || isDesktopWidth())) {
       selectConversation(conversations[0].id, true)
     }
-  }, [listLoading, activeId, conversations, selectConversation])
+  }, [compact, listLoading, activeId, conversations, selectConversation])
 
   useEffect(() => {
     setShowNewPill(false)
@@ -1336,10 +1364,11 @@ export default function TeamChat() {
   }, [typingCount])
 
   useEffect(() => {
-    if (activeId && !thread.loading && thread.conversationId === activeId && isDesktopWidth()) {
+    if (paused) return
+    if (activeId && !thread.loading && thread.conversationId === activeId && (compact || isDesktopWidth())) {
       textareaRef.current?.focus()
     }
-  }, [activeId, thread.loading, thread.conversationId])
+  }, [activeId, compact, paused, thread.loading, thread.conversationId])
 
   const onThreadScroll = (event: UIEvent<HTMLDivElement>) => {
     const el = event.currentTarget
@@ -1489,21 +1518,33 @@ export default function TeamChat() {
 
   const listPane = (
     <aside
-      className={`flex min-h-0 w-full shrink-0 flex-col border-gray-200 dark:border-border md:w-80 md:border-r ${
-        activeId ? 'hidden md:flex' : 'flex'
-      }`}
+      className={`flex min-h-0 w-full shrink-0 flex-col border-gray-200 dark:border-border ${
+        compact ? '' : 'md:w-80 md:border-r'
+      } ${activeId ? (compact ? 'hidden' : 'hidden md:flex') : 'flex'}`}
     >
-      <div className="flex items-center justify-between px-4 pb-2 pt-4">
-        <h1 className="text-xl font-bold text-gray-900 dark:text-slate-100">Chats</h1>
-        <button
-          type="button"
-          onClick={openNewChat}
-          className="rounded-full bg-gray-100 p-2 text-gray-700 hover:bg-gray-200 dark:bg-surface-muted dark:text-slate-200 dark:hover:bg-surface-hover"
-          aria-label="New message"
-          title="New message"
-        >
-          {ICONS.compose}
-        </button>
+      <div className={`flex items-center justify-between px-4 pb-2 ${compact ? 'pt-3' : 'pt-4'}`}>
+        <h1 className={`font-bold text-gray-900 dark:text-slate-100 ${compact ? 'text-base' : 'text-xl'}`}>Chats</h1>
+        <div className="flex items-center gap-1">
+          {!compact && float && (
+            <button
+              type="button"
+              onClick={startFloating}
+              className="rounded-full bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-200 dark:bg-surface-muted dark:text-slate-200 dark:hover:bg-surface-hover"
+              title="Keep Team Chat open while using other tools"
+            >
+              Float
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={openNewChat}
+            className="rounded-full bg-gray-100 p-2 text-gray-700 hover:bg-gray-200 dark:bg-surface-muted dark:text-slate-200 dark:hover:bg-surface-hover"
+            aria-label="New message"
+            title="New message"
+          >
+            {ICONS.compose}
+          </button>
+        </div>
       </div>
       <div className="px-4 pb-3">
         <input
@@ -1673,7 +1714,9 @@ export default function TeamChat() {
           <button
             type="button"
             onClick={() => selectConversation(null)}
-            className="rounded-full p-1.5 text-gray-600 hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-surface-hover md:hidden"
+            className={`rounded-full p-1.5 text-gray-600 hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-surface-hover ${
+              compact ? '' : 'md:hidden'
+            }`}
             aria-label="Back to chats"
           >
             {ICONS.back}
@@ -2133,11 +2176,13 @@ export default function TeamChat() {
   return (
     <>
       <div
-        className="card flex overflow-hidden p-0"
-        style={{ height: 'calc(100vh / var(--app-zoom, 1) - 8.75rem)', minHeight: '30rem' }}
+        className={`flex overflow-hidden p-0 ${compact ? 'h-full' : 'card'}`}
+        style={compact ? undefined : { height: 'calc(100vh / var(--app-zoom, 1) - 8.75rem)', minHeight: '30rem' }}
       >
         {listPane}
-        <div className={`min-h-0 min-w-0 flex-1 ${activeId ? 'flex' : 'hidden md:flex'}`}>{renderThread()}</div>
+        <div className={`min-h-0 min-w-0 flex-1 ${activeId ? 'flex' : compact ? 'hidden' : 'hidden md:flex'}`}>
+          {renderThread()}
+        </div>
       </div>
       {showNewChat && (
         <NewChatModal
@@ -2152,4 +2197,10 @@ export default function TeamChat() {
       )}
     </>
   )
+}
+
+export default function TeamChat() {
+  const float = useOptionalTeamChatFloat()
+  if (float?.enabled) return <TeamChatFloatingPlaceholder />
+  return <TeamChatView />
 }

@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
+import TeamChatFloatPanel from '../chat/TeamChatFloatPanel'
 import TeamChatMessagePopups from '../chat/TeamChatMessagePopups'
 import DailyTriviaModal from '../dashboard/DailyTriviaModal'
+import { TeamChatFloatProvider, useTeamChatFloat } from '../../contexts/TeamChatFloatContext'
 import { useUser } from '../../contexts/UserContext'
+import { WAREHOUSE_HOME_PATH } from '../../constants/warehouseAccess'
 import { canAccessTeamChat } from '../../lib/teamChatAccess'
 import MaintenanceScheduleBanner from './MaintenanceScheduleBanner'
 import Navbar from './Navbar'
@@ -11,6 +14,17 @@ import Sidebar from './Sidebar'
 const SIDEBAR_COLLAPSED_KEY = 'msw-sidebar-collapsed'
 
 export default function Layout() {
+  const { authUser, userInfo, isSuperadmin } = useUser()
+  const canUseTeamChat = Boolean(authUser) && canAccessTeamChat(userInfo?.email || authUser?.email, isSuperadmin)
+
+  return (
+    <TeamChatFloatProvider enabled={canUseTeamChat}>
+      <LayoutShell canUseTeamChat={canUseTeamChat} />
+    </TeamChatFloatProvider>
+  )
+}
+
+function LayoutShell({ canUseTeamChat }: { canUseTeamChat: boolean }) {
   // Mobile-only: controls the off-canvas navigation drawer.
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
@@ -21,9 +35,10 @@ export default function Layout() {
     }
   })
   const location = useLocation()
-  const { authUser, userInfo, isSuperadmin } = useUser()
+  const { authUser, userInfo, isWarehouseOnly } = useUser()
   const myId = userInfo?.id || authUser?.id || ''
-  const canUseTeamChat = Boolean(authUser) && canAccessTeamChat(userInfo?.email || authUser?.email, isSuperadmin)
+  const { rememberAppPath } = useTeamChatFloat()
+  const warehouseDefaultedRef = useRef(false)
 
   const closeMobileNav = () => setMobileNavOpen(false)
 
@@ -31,6 +46,16 @@ export default function Layout() {
   useEffect(() => {
     setMobileNavOpen(false)
   }, [location.pathname, location.search])
+
+  useEffect(() => {
+    rememberAppPath(`${location.pathname}${location.search}`)
+  }, [location.pathname, location.search, rememberAppPath])
+
+  useEffect(() => {
+    if (!isWarehouseOnly || warehouseDefaultedRef.current) return
+    warehouseDefaultedRef.current = true
+    rememberAppPath(WAREHOUSE_HOME_PATH)
+  }, [isWarehouseOnly, rememberAppPath])
 
   // Allow Escape to dismiss the drawer, and lock body scroll while it's open.
   useEffect(() => {
@@ -101,6 +126,7 @@ export default function Layout() {
       </div>
       </div>
       <TeamChatMessagePopups myId={myId} enabled={canUseTeamChat} />
+      {canUseTeamChat && <TeamChatFloatPanel myId={myId} />}
       <DailyTriviaModal />
     </div>
   )
