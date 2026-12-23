@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { messengerApi } from '../services/api'
 import { getApiErrorStatus } from '../utils/apiErrorMessage'
 import { CHAT_UNREAD_CHANGED_EVENT, subscribeMessengerRealtime } from '../lib/messengerRealtime'
+import { supabase } from '../lib/supabase'
 
 const POLL_MS = 30_000
 /** Chat tables not created yet (503) or other failures: check again much later. */
 const BACKOFF_MS = 5 * 60_000
+const SEEN_MESSAGE_CAP = 200
 
 /** Total unread Team Chat messages for the signed-in user (sidebar badge). */
 export function useChatUnreadCount(enabled: boolean): number {
@@ -13,6 +15,8 @@ export function useChatUnreadCount(enabled: boolean): number {
   const nextAllowedAtRef = useRef(0)
   const inFlightRef = useRef(false)
   const debounceRef = useRef<number | null>(null)
+  const myIdRef = useRef<string | null>(null)
+  const seenMessageIdsRef = useRef<Set<string>>(new Set())
 
   const load = useCallback(async (force = false) => {
     if (!enabled || inFlightRef.current) return
@@ -36,6 +40,12 @@ export function useChatUnreadCount(enabled: boolean): number {
       return
     }
     void load(true)
+    void supabase.auth.getSession().then(({ data }) => {
+      myIdRef.current = data.session?.user?.id ?? null
+    })
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      myIdRef.current = session?.user?.id ?? null
+    })
 
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void load()
@@ -59,8 +69,22 @@ export function useChatUnreadCount(enabled: boolean): number {
 
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener(CHAT_UNREAD_CHANGED_EVENT, onUnreadChanged)
-    const unsubscribe = subscribeMessengerRealtime(() => {
+    const unsubscribe = subscribeMessengerRealtime((event) => {
       nextAllowedAtRef.current = 0
+      if (event.kind === 'message' && event.eventType === 'INSERT' && event.row && !event.row.deleted_at) {
+        const row = event.row
+        if (row.id && !seenMessageIdsRef.current.has(row.id)) {
+          seenMessageIdsRef.current.add(row.id)
+          if (seenMessageIdsRef.current.size > SEEN_MESSAGE_CAP) {
+            const oldest = seenMessageIdsRef.current.values().next().value
+            if (oldest) seenMessageIdsRef.current.delete(oldest)
+          }
+          const mine = myIdRef.current
+          if (!mine || !row.sender_id || row.sender_id !== mine) {
+            setCount((current) => current + 1)
+          }
+        }
+      }
       scheduleLoad()
     })
 
@@ -69,6 +93,7 @@ export function useChatUnreadCount(enabled: boolean): number {
       if (debounceRef.current !== null) window.clearTimeout(debounceRef.current)
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener(CHAT_UNREAD_CHANGED_EVENT, onUnreadChanged)
+      authListener.subscription.unsubscribe()
       unsubscribe()
     }
   }, [enabled, load])

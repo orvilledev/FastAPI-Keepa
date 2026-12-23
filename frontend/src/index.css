@@ -759,13 +759,20 @@ code {
 }
 
 .team-chat-attention,
-.team-chat-attention-badge {
+.team-chat-attention-badge,
+.team-chat-attention-row {
   animation: teamChatAttention 0.9s ease-in-out infinite;
+}
+
+.team-chat-attention-badge {
+  background-color: #f97316 !important;
+  color: #ffffff !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .team-chat-attention,
-  .team-chat-attention-badge {
+  .team-chat-attention-badge,
+  .team-chat-attention-row {
     animation: none;
   }
 }

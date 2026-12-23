@@ -10,6 +10,7 @@ import {
 } from '../../lib/teamChatNotify'
 import { isTeamChatSoundEnabled, playTeamChatSound, unlockTeamChatSound } from '../../lib/teamChatSound'
 import {
+  notifyChatUnreadChanged,
   subscribeMessengerRealtime,
   type RealtimeMessageRow,
 } from '../../lib/messengerRealtime'
@@ -212,6 +213,7 @@ export default function TeamChatMessagePopups({ myId, enabled }: Props) {
       }
       if (notifiedRef.current.has(row.id)) return
       notifiedRef.current.set(row.id, now)
+      notifyChatUnreadChanged()
 
       const viewingThisThread =
         !isDocumentHidden() && activeIdRef.current === row.conversation_id

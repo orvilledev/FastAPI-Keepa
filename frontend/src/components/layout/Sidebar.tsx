@@ -678,6 +678,8 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
     trailing,
     onKeyDown,
     title,
+    ariaLabel,
+    attention = false,
     disableNativeDrag = false,
   }: {
     to: string
@@ -688,12 +690,15 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
     trailing?: ReactNode
     onKeyDown?: (event: KeyboardEvent<HTMLAnchorElement>) => void
     title?: string
+    ariaLabel?: string
+    attention?: boolean
     /** Toolbox rows: stop the browser from dragging the URL instead of reordering. */
     disableNativeDrag?: boolean
   }) => (
     <Link
       to={to}
       title={title}
+      aria-label={ariaLabel}
       draggable={disableNativeDrag ? false : undefined}
       onDragStart={disableNativeDrag ? (event) => event.preventDefault() : undefined}
       onMouseEnter={() => setHoveredNav(id)}
@@ -702,7 +707,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
         navHighlighted(id, isActive(to))
           ? 'sidebar-link-active'
           : 'sidebar-link-inactive'
-      }`}
+      } ${attention ? 'team-chat-attention-row' : ''}`}
     >
       <span className="shrink-0">{icon}</span>
       <span className="sidebar-link-label">{label}</span>
@@ -937,6 +942,8 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
         {chatUnread > 99 ? '99+' : chatUnread}
       </span>
     ) : undefined
+  const teamChatAttention = chatUnread > 0
+  const teamChatLabel = chatUnread > 0 ? `Team Chat, ${chatUnread} unread messages` : 'Team Chat'
 
   const teamChatLink = teamChatFloat?.enabled ? (
     <div
@@ -945,7 +952,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
         navHighlighted('team-chat', Boolean(teamChatFloat.open))
           ? 'sidebar-link-active'
           : 'sidebar-link-inactive'
-      }`}
+      } ${teamChatAttention ? 'team-chat-attention-row' : ''}`}
     >
       <button
         type="button"
@@ -954,8 +961,10 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
           onNavigate?.()
         }}
         className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+        title={teamChatLabel}
+        aria-label={teamChatLabel}
       >
-        <span className={`shrink-0 ${chatUnread > 0 ? 'team-chat-attention' : ''}`}>{Icons.teamChat}</span>
+        <span className="shrink-0">{Icons.teamChat}</span>
         <span className="sidebar-link-label">Team Chat</span>
         {teamChatUnreadBadge}
       </button>
@@ -964,10 +973,13 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
     <ToolLink
       to="/chat"
       label="Team Chat"
-      icon={<span className={chatUnread > 0 ? 'team-chat-attention' : undefined}>{Icons.teamChat}</span>}
+      icon={Icons.teamChat}
       id="team-chat"
       bookmarkable={false}
       trailing={teamChatUnreadBadge}
+      attention={teamChatAttention}
+      title={teamChatLabel}
+      ariaLabel={teamChatLabel}
     />
   )
 
