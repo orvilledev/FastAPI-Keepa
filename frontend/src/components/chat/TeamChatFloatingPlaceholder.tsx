@@ -13,10 +13,9 @@ export default function TeamChatFloatingPlaceholder() {
 
   return (
     <div className="card mx-auto max-w-xl p-8 text-center">
-      <h1 className="text-2xl font-bold text-gray-900 dark:text-slate-100">Team Chat is floating</h1>
+      <h1 className="text-2xl font-bold text-gray-900 dark:text-slate-100">Team Chat is in its own window</h1>
       <p className="mt-3 text-sm text-gray-600 dark:text-slate-400">
-        The chat stays open while you use other parts of the app. You can keep working here, or dock it back to this
-        page.
+        Minimize that window to the taskbar like any other app, or dock it back to this page.
       </p>
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
         <button

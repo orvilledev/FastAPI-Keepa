@@ -25,4 +25,24 @@ contextBridge.exposeInMainWorld('desktop', {
     ipcRenderer.on('capybara:snoozed', handler)
     return () => ipcRenderer.removeListener('capybara:snoozed', handler)
   },
+  openTeamChatWindow: (payload) => ipcRenderer.invoke('chat:open', payload),
+  focusTeamChatWindow: (payload) => ipcRenderer.invoke('chat:focus', payload),
+  minimizeTeamChatWindow: () => ipcRenderer.invoke('chat:minimize'),
+  closeTeamChatWindow: () => ipcRenderer.invoke('chat:close'),
+  dockTeamChatWindow: (payload) => ipcRenderer.invoke('chat:dock', payload),
+  onTeamChatWindowClosed: (callback) => {
+    const handler = () => callback()
+    ipcRenderer.on('chat:closed', handler)
+    return () => ipcRenderer.removeListener('chat:closed', handler)
+  },
+  onTeamChatDockRequest: (callback) => {
+    const handler = (_event, payload) => callback(payload || {})
+    ipcRenderer.on('chat:dock-request', handler)
+    return () => ipcRenderer.removeListener('chat:dock-request', handler)
+  },
+  onTeamChatFocusConversation: (callback) => {
+    const handler = (_event, conversationId) => callback(conversationId)
+    ipcRenderer.on('chat:focus-conversation', handler)
+    return () => ipcRenderer.removeListener('chat:focus-conversation', handler)
+  },
 })

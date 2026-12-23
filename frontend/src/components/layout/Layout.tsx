@@ -37,7 +37,7 @@ function LayoutShell({ canUseTeamChat }: { canUseTeamChat: boolean }) {
   const location = useLocation()
   const { authUser, userInfo, isWarehouseOnly } = useUser()
   const myId = userInfo?.id || authUser?.id || ''
-  const { rememberAppPath } = useTeamChatFloat()
+  const { rememberAppPath, enabled: chatFloating, osWindow } = useTeamChatFloat()
   const warehouseDefaultedRef = useRef(false)
 
   const closeMobileNav = () => setMobileNavOpen(false)
@@ -126,7 +126,7 @@ function LayoutShell({ canUseTeamChat }: { canUseTeamChat: boolean }) {
       </div>
       </div>
       <TeamChatMessagePopups myId={myId} enabled={canUseTeamChat} />
-      {canUseTeamChat && <TeamChatFloatPanel myId={myId} />}
+      {canUseTeamChat && chatFloating && !osWindow && <TeamChatFloatPanel myId={myId} />}
       <DailyTriviaModal />
     </div>
   )

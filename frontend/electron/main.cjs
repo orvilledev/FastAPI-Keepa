@@ -18,8 +18,10 @@ if (isDev) {
 }
 
 let mainWindow = null
+let chatWindow = null
 let capybaraWindow = null
 let capybaraPayload = null
+let chatWindowClosingFromApp = false
 let autoUpdater = null
 let updaterEventsWired = false
 let userRequestedUpdateCheck = false
@@ -351,8 +353,93 @@ function createWindow() {
   })
 
   win.on('closed', () => {
-    if (mainWindow === win) mainWindow = null
+    if (mainWindow === win) {
+      mainWindow = null
+      closeChatWindow({ notifyMain: false })
+    }
   })
+}
+
+function chatPopoutHash(conversationId) {
+  const id = typeof conversationId === 'string' ? conversationId.trim() : ''
+  return id ? `/chat-popout?c=${encodeURIComponent(id)}` : '/chat-popout'
+}
+
+function loadChatRenderer(win, conversationId) {
+  const hash = chatPopoutHash(conversationId)
+  if (isDev) {
+    void win.loadURL(`http://localhost:5173${hash}`)
+    return
+  }
+  void win.loadFile(RENDERER_INDEX, { hash })
+}
+
+function focusChatWindow() {
+  if (!chatWindow || chatWindow.isDestroyed()) return false
+  if (chatWindow.isMinimized()) chatWindow.restore()
+  chatWindow.show()
+  chatWindow.focus()
+  return true
+}
+
+function closeChatWindow({ notifyMain = true } = {}) {
+  if (!chatWindow || chatWindow.isDestroyed()) {
+    chatWindow = null
+    return
+  }
+  chatWindowClosingFromApp = true
+  chatWindow.close()
+  chatWindow = null
+  chatWindowClosingFromApp = false
+  if (notifyMain && mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('chat:closed')
+  }
+}
+
+function openChatWindow(conversationId) {
+  if (chatWindow && !chatWindow.isDestroyed()) {
+    focusChatWindow()
+    if (conversationId) {
+      chatWindow.webContents.send('chat:focus-conversation', conversationId)
+    }
+    return { ok: true, reused: true }
+  }
+
+  const iconPath = path.join(__dirname, 'icon.ico')
+  const win = new BrowserWindow({
+    width: 440,
+    height: 680,
+    minWidth: 340,
+    minHeight: 420,
+    autoHideMenuBar: true,
+    minimizable: true,
+    maximizable: true,
+    skipTaskbar: false,
+    title: 'Team Chat · MSW Overwatch',
+    icon: iconPath,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  })
+
+  chatWindow = win
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  loadChatRenderer(win, conversationId)
+
+  win.on('closed', () => {
+    if (chatWindow === win) chatWindow = null
+    if (!chatWindowClosingFromApp && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('chat:closed')
+    }
+  })
+
+  return { ok: true, reused: false }
 }
 
 function closeCapybaraOverlay() {
@@ -441,6 +528,55 @@ function showCapybaraOverlay(payload) {
 }
 
 ipcMain.handle('app:getVersion', () => app.getVersion())
+
+ipcMain.handle('chat:open', (_event, payload) => {
+  try {
+    return openChatWindow(payload?.conversationId)
+  } catch (err) {
+    console.error('[chat] open failed', err)
+    return { ok: false }
+  }
+})
+
+ipcMain.handle('chat:focus', (_event, payload) => {
+  try {
+    if (!chatWindow || chatWindow.isDestroyed()) {
+      return openChatWindow(payload?.conversationId)
+    }
+    const focused = focusChatWindow()
+    if (payload?.conversationId) {
+      chatWindow.webContents.send('chat:focus-conversation', payload.conversationId)
+    }
+    return { ok: focused }
+  } catch (err) {
+    console.error('[chat] focus failed', err)
+    return { ok: false }
+  }
+})
+
+ipcMain.handle('chat:minimize', () => {
+  if (!chatWindow || chatWindow.isDestroyed()) return { ok: false }
+  chatWindow.minimize()
+  return { ok: true }
+})
+
+ipcMain.handle('chat:close', () => {
+  closeChatWindow({ notifyMain: false })
+  return { ok: true }
+})
+
+ipcMain.handle('chat:dock', (_event, payload) => {
+  closeChatWindow({ notifyMain: false })
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.show()
+    mainWindow.focus()
+    mainWindow.webContents.send('chat:dock-request', {
+      conversationId: payload?.conversationId ?? null,
+    })
+  }
+  return { ok: true }
+})
 
 ipcMain.handle('capybara:show', (_event, payload) => {
   try {

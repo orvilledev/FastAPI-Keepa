@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   DEFAULT_TEAM_CHAT_FLOAT_PREFS,
   readTeamChatFloatPrefs,
@@ -15,10 +15,19 @@ import {
   type TeamChatFloatPosition,
   type TeamChatFloatPrefs,
 } from '../lib/teamChatFloat'
+import {
+  closeTeamChatOsWindow,
+  focusTeamChatOsWindow,
+  isBrowserTeamChatWindowClosed,
+  minimizeTeamChatOsWindow,
+  openTeamChatOsWindow,
+  subscribeTeamChatWindowMessages,
+} from '../lib/teamChatWindow'
 
 type TeamChatFloatContextValue = TeamChatFloatPrefs & {
   lastAppPath: string
   viewingConversationId: string | null
+  osWindow: boolean
   startFloating: (conversationId?: string | null) => void
   openFloat: (conversationId?: string | null) => void
   closeFloat: () => void
@@ -37,6 +46,10 @@ function isChatPath(pathname: string): boolean {
   return pathname === '/chat' || pathname.startsWith('/chat/')
 }
 
+function chatHref(conversationId: string | null): string {
+  return conversationId ? `/chat?c=${encodeURIComponent(conversationId)}` : '/chat'
+}
+
 export function TeamChatFloatProvider({
   children,
   enabled: accessEnabled,
@@ -45,8 +58,10 @@ export function TeamChatFloatProvider({
   enabled: boolean
 }) {
   const location = useLocation()
+  const navigate = useNavigate()
   const [prefs, setPrefs] = useState<TeamChatFloatPrefs>(() => readTeamChatFloatPrefs())
   const [lastAppPath, setLastAppPath] = useState('/dashboard')
+  const [osWindow, setOsWindow] = useState(false)
 
   const updatePrefs = useCallback((patch: Partial<TeamChatFloatPrefs> | ((prev: TeamChatFloatPrefs) => TeamChatFloatPrefs)) => {
     setPrefs((prev) => {
@@ -56,58 +71,121 @@ export function TeamChatFloatProvider({
     })
   }, [])
 
+  const dockToPage = useCallback(
+    (conversationId?: string | null) => {
+      const nextId = conversationId === undefined ? prefs.conversationId : conversationId
+      updatePrefs({ ...DEFAULT_TEAM_CHAT_FLOAT_PREFS, conversationId: nextId })
+      setOsWindow(false)
+      void closeTeamChatOsWindow()
+      navigate(chatHref(nextId))
+    },
+    [navigate, prefs.conversationId, updatePrefs],
+  )
+
   useEffect(() => {
     if (accessEnabled) return
     updatePrefs({ ...DEFAULT_TEAM_CHAT_FLOAT_PREFS })
+    setOsWindow(false)
+    void closeTeamChatOsWindow()
   }, [accessEnabled, updatePrefs])
+
+  useEffect(() => {
+    if (!accessEnabled || !prefs.enabled) return
+    let cancelled = false
+    void openTeamChatOsWindow(prefs.conversationId).then((opened) => {
+      if (!cancelled) setOsWindow(opened)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [accessEnabled, prefs.conversationId, prefs.enabled])
+
+  useEffect(() => {
+    const unsubscribe = subscribeTeamChatWindowMessages((message) => {
+      if (message.type === 'conversation') {
+        updatePrefs({ conversationId: message.conversationId })
+        return
+      }
+      if (message.type === 'dock') {
+        dockToPage(message.conversationId)
+      }
+    })
+    const stopClosed = window.desktop?.onTeamChatWindowClosed?.(() => {
+      dockToPage()
+    })
+    const stopDock = window.desktop?.onTeamChatDockRequest?.((payload) => {
+      dockToPage(payload?.conversationId ?? null)
+    })
+    const poll = window.setInterval(() => {
+      if (window.desktop?.isElectron) return
+      if (prefs.enabled && osWindow && isBrowserTeamChatWindowClosed()) {
+        dockToPage()
+      }
+    }, 600)
+    return () => {
+      unsubscribe()
+      stopClosed?.()
+      stopDock?.()
+      window.clearInterval(poll)
+    }
+  }, [dockToPage, osWindow, prefs.enabled, updatePrefs])
 
   const startFloating = useCallback(
     (conversationId?: string | null) => {
       if (!accessEnabled) return
+      const nextId = conversationId === undefined ? prefs.conversationId : conversationId
       updatePrefs((prev) => ({
         ...prev,
         enabled: true,
         open: true,
         minimized: false,
         maximized: false,
-        conversationId: conversationId === undefined ? prev.conversationId : conversationId,
+        conversationId: nextId,
       }))
+      void openTeamChatOsWindow(nextId).then(setOsWindow)
     },
-    [accessEnabled, updatePrefs],
+    [accessEnabled, prefs.conversationId, updatePrefs],
   )
 
   const openFloat = useCallback(
     (conversationId?: string | null) => {
       if (!accessEnabled) return
+      const nextId = conversationId === undefined ? prefs.conversationId : conversationId
       updatePrefs((prev) => ({
         ...prev,
         enabled: true,
         open: true,
         minimized: false,
-        conversationId: conversationId === undefined ? prev.conversationId : conversationId,
+        conversationId: nextId,
       }))
+      void focusTeamChatOsWindow(nextId).then(setOsWindow)
     },
-    [accessEnabled, updatePrefs],
+    [accessEnabled, prefs.conversationId, updatePrefs],
   )
 
   const closeFloat = useCallback(() => {
-    updatePrefs((prev) => ({ ...DEFAULT_TEAM_CHAT_FLOAT_PREFS, conversationId: prev.conversationId }))
-  }, [updatePrefs])
+    dockToPage()
+  }, [dockToPage])
 
   const minimizeFloat = useCallback(() => {
     updatePrefs((prev) => ({ ...prev, open: true, minimized: true, maximized: false }))
-  }, [updatePrefs])
+    if (osWindow) void minimizeTeamChatOsWindow()
+  }, [osWindow, updatePrefs])
 
   const maximizeFloat = useCallback(() => {
     updatePrefs((prev) => ({ ...prev, enabled: true, open: true, minimized: false, maximized: true }))
-  }, [updatePrefs])
+    void focusTeamChatOsWindow(prefs.conversationId)
+  }, [prefs.conversationId, updatePrefs])
 
   const restoreFloat = useCallback(() => {
     updatePrefs((prev) => ({ ...prev, enabled: true, open: true, minimized: false, maximized: false }))
-  }, [updatePrefs])
+    void focusTeamChatOsWindow(prefs.conversationId)
+  }, [prefs.conversationId, updatePrefs])
 
   const dock = useCallback(() => {
     updatePrefs({ ...DEFAULT_TEAM_CHAT_FLOAT_PREFS, conversationId: prefs.conversationId })
+    setOsWindow(false)
+    void closeTeamChatOsWindow()
   }, [prefs.conversationId, updatePrefs])
 
   const setConversationId = useCallback(
@@ -131,7 +209,6 @@ export function TeamChatFloatProvider({
 
   const viewingConversationId = useMemo(() => {
     if (!accessEnabled) return null
-    if (prefs.enabled && prefs.open) return prefs.conversationId
     if (!prefs.enabled && isChatPath(location.pathname)) {
       try {
         return new URLSearchParams(location.search).get('c')
@@ -140,20 +217,14 @@ export function TeamChatFloatProvider({
       }
     }
     return null
-  }, [
-    accessEnabled,
-    location.pathname,
-    location.search,
-    prefs.conversationId,
-    prefs.enabled,
-    prefs.open,
-  ])
+  }, [accessEnabled, location.pathname, location.search, prefs.enabled])
 
   const value = useMemo<TeamChatFloatContextValue>(
     () => ({
       ...prefs,
       enabled: accessEnabled && prefs.enabled,
       open: accessEnabled && prefs.enabled && prefs.open,
+      osWindow,
       lastAppPath,
       viewingConversationId,
       startFloating,
@@ -175,6 +246,7 @@ export function TeamChatFloatProvider({
       maximizeFloat,
       minimizeFloat,
       openFloat,
+      osWindow,
       prefs,
       rememberAppPath,
       restoreFloat,

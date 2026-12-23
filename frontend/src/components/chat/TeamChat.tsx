@@ -317,7 +317,7 @@ const ICONS = {
 }
 
 export type TeamChatProps = {
-  variant?: 'page' | 'float'
+  variant?: 'page' | 'float' | 'window'
   conversationId?: string | null
   onConversationChange?: (conversationId: string | null) => void
   paused?: boolean
@@ -336,6 +336,7 @@ export function TeamChatView({
   const float = useOptionalTeamChatFloat()
   const [searchParams, setSearchParams] = useSearchParams()
   const compact = variant === 'float'
+  const fillWindow = variant === 'window'
   const activeId = compact ? conversationId ?? null : searchParams.get('c')
 
   const [conversations, setConversations] = useState<ChatConversation[]>([])
@@ -1525,7 +1526,7 @@ export function TeamChatView({
       <div className={`flex items-center justify-between px-4 pb-2 ${compact ? 'pt-3' : 'pt-4'}`}>
         <h1 className={`font-bold text-gray-900 dark:text-slate-100 ${compact ? 'text-base' : 'text-xl'}`}>Chats</h1>
         <div className="flex items-center gap-1">
-          {!compact && float && (
+          {!compact && !fillWindow && float && (
             <button
               type="button"
               onClick={startFloating}
@@ -2159,7 +2160,7 @@ export function TeamChatView({
             </button>
           </form>
           <div className="mt-1 flex justify-between px-1 text-[10px] text-gray-400 dark:text-slate-500">
-            <span className={compact ? 'hidden' : 'hidden sm:inline'}>
+            <span className={compact || fillWindow ? 'hidden' : 'hidden sm:inline'}>
               Enter to send · Shift+Enter for a new line · Drop or paste files (up to {formatFileSize(MAX_FILE_BYTES)})
             </span>
             {draft.length > MAX_MESSAGE_LENGTH - 500 && (
@@ -2176,8 +2177,12 @@ export function TeamChatView({
   return (
     <>
       <div
-        className={`flex overflow-hidden p-0 ${compact ? 'h-full' : 'card'}`}
-        style={compact ? undefined : { height: 'calc(100vh / var(--app-zoom, 1) - 8.75rem)', minHeight: '30rem' }}
+        className={`flex overflow-hidden p-0 ${compact || fillWindow ? 'h-full' : 'card'}`}
+        style={
+          compact || fillWindow
+            ? undefined
+            : { height: 'calc(100vh / var(--app-zoom, 1) - 8.75rem)', minHeight: '30rem' }
+        }
       >
         {listPane}
         <div className={`min-h-0 min-w-0 flex-1 ${activeId ? 'flex' : compact ? 'hidden' : 'hidden md:flex'}`}>

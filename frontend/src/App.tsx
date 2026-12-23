@@ -27,6 +27,7 @@ import { fetchMfaStatus, isMfaIdleReverifyDue, recordMfaActivity, shouldShowMfaS
 import { getLastPrivatePath, getCurrentRememberedPath, isLabelCenterAvailable, setLastPrivatePath } from './lib/privatePath'
 import { WAREHOUSE_HOME_PATH, isWarehouseAllowedPath } from './constants/warehouseAccess'
 import { isDevAuthBypass } from './lib/devAuth'
+import { isTeamChatPopoutRoute } from './lib/teamChatWindow'
 
 // Lazy load page components for code splitting (About is eager so its chunk cannot 404 behind stale CDN/cache)
 const Landing = lazy(() => import('./components/Landing'))
@@ -87,6 +88,7 @@ const AuditLog = lazy(() => import('./components/admin/AuditLog'))
 const ToolHealth = lazy(() => import('./components/admin/ToolHealth'))
 const Feedback = lazy(() => import('./components/feedback/Feedback'))
 const TeamChat = lazy(() => import('./components/chat/TeamChat'))
+const TeamChatPopout = lazy(() => import('./components/chat/TeamChatPopout'))
 const OffPriceAnalytics = lazy(() => import('./components/analytics/OffPriceAnalytics'))
 const ShipToAddressesPage = lazy(() => import('./components/catalog/ShipToAddressesPage'))
 const OldSkusCatalogPage = lazy(() => import('./components/catalog/OldSkusCatalogPage'))
@@ -277,6 +279,20 @@ function IdleMfaGuard() {
   return null
 }
 
+function ChatPopoutRoute() {
+  const { authUser, authLoading } = useUser()
+  if (authLoading) return <LoadingSpinner />
+  if (!authUser) return <Navigate to="/login" replace />
+  return (
+    <MfaGate>
+      <IdleMfaGuard />
+      <ProtectedRoute requireTeamChatAccess={true}>
+        <TeamChatPopout />
+      </ProtectedRoute>
+    </MfaGate>
+  )
+}
+
 function PrivateLayout() {
   const { authUser } = useUser()
   if (!authUser) {
@@ -312,6 +328,7 @@ function RememberLastPrivatePath() {
       routePath === '/mfa/verify'
     if (isGuestRoute) return
     if (isWarehouseOnly && !isWarehouseAllowedPath(routePath, userInfo?.email || authUser?.email)) return
+    if (isTeamChatPopoutRoute(routePath)) return
     setLastPrivatePath(getCurrentRememberedPath())
   }, [authUser, isWarehouseOnly, userInfo?.email, location.pathname, location.search, location.hash])
 
@@ -465,6 +482,7 @@ function AppRoutes() {
           }
         />
         <Route path="/notes-popout" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/chat-popout" element={<ChatPopoutRoute />} />
 
         <Route element={<PrivateLayout />}>
           <Route path="dashboard" element={<Dashboard />} />
@@ -740,9 +758,9 @@ function App() {
       <AppRouter>
         <UserProvider>
           <ToolBookmarksProvider>
-            <PresenceHeartbeat />
+            {!isTeamChatPopoutRoute() && <PresenceHeartbeat />}
             <AppRoutes />
-            <DesktopUpdateOverlay />
+            {!isTeamChatPopoutRoute() && <DesktopUpdateOverlay />}
           </ToolBookmarksProvider>
         </UserProvider>
       </AppRouter>

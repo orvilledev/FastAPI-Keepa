@@ -56,6 +56,14 @@ interface DesktopBridge {
   }) => Promise<{ ok: boolean; reused?: boolean; message?: string }>
   onCapybaraDismissed?: (callback: () => void) => () => void
   onCapybaraSnoozed?: (callback: (minutes: number) => void) => () => void
+  openTeamChatWindow?: (payload?: { conversationId?: string | null }) => Promise<{ ok: boolean }>
+  focusTeamChatWindow?: (payload?: { conversationId?: string | null }) => Promise<{ ok: boolean }>
+  minimizeTeamChatWindow?: () => Promise<{ ok: boolean }>
+  closeTeamChatWindow?: () => Promise<{ ok: boolean }>
+  dockTeamChatWindow?: (payload?: { conversationId?: string | null }) => Promise<{ ok: boolean }>
+  onTeamChatWindowClosed?: (callback: () => void) => () => void
+  onTeamChatDockRequest?: (callback: (payload: { conversationId?: string | null }) => void) => () => void
+  onTeamChatFocusConversation?: (callback: (conversationId: string | null) => void) => () => void
 }
 
 interface DesktopPrinter {
