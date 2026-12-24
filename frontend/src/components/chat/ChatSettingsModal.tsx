@@ -87,6 +87,19 @@ export default function ChatSettingsModal({
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
   }
 
+  const addablePeople = people.filter((person) => !lockedIds.has(person.id))
+  const allPeopleSelected =
+    addablePeople.length > 0 && addablePeople.every((person) => selected.includes(person.id))
+
+  const addAllPeople = () => {
+    if (saving) return
+    setSelected((prev) => {
+      const next = new Set(prev)
+      for (const person of people) next.add(person.id)
+      return [...next]
+    })
+  }
+
   const submit = () => {
     if (saving) return
     const cleanTitle = isChannel ? title.replace(/#/g, ' ').trim() : title.trim()
@@ -227,13 +240,23 @@ export default function ChatSettingsModal({
               <p className="mb-2 text-xs text-gray-500 dark:text-slate-400">
                 Choose who can see this channel. The channel owner stays in the channel.
               </p>
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search people by name or email"
-                className="mb-2 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#81B81D]/50 dark:border-border dark:bg-surface-muted dark:text-slate-100"
-              />
+              <div className="mb-2 flex items-center gap-2">
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search people by name or email"
+                  className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#81B81D]/50 dark:border-border dark:bg-surface-muted dark:text-slate-100"
+                />
+                <button
+                  type="button"
+                  onClick={addAllPeople}
+                  disabled={saving || addablePeople.length === 0 || allPeopleSelected}
+                  className="shrink-0 rounded-lg border border-gray-300 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-border dark:text-slate-200 dark:hover:bg-surface-hover"
+                >
+                  {allPeopleSelected ? 'All added' : 'Add all'}
+                </button>
+              </div>
               <ul className="max-h-52 overflow-y-auto rounded-xl border border-gray-200 dark:border-border" aria-label="Channel members">
                 <li className="flex items-center gap-3 px-3 py-2">
                   <ChatAvatar id={myId} name="You" />

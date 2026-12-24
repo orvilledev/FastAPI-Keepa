@@ -1045,6 +1045,11 @@ def test_new_message_restores_a_hidden_chat_and_channel(alice, bob):
     bob.post(f"/api/v1/messenger/conversations/{channel['id']}/hide")
     bob_list = bob.get("/api/v1/messenger/conversations").json()["conversations"]
     assert channel["id"] not in [c["id"] for c in bob_list]
+    opened = bob.get(f"/api/v1/messenger/conversations/{channel['id']}")
+    assert opened.status_code == 200
+    bob_list = bob.get("/api/v1/messenger/conversations").json()["conversations"]
+    assert channel["id"] in [c["id"] for c in bob_list]
+    bob.post(f"/api/v1/messenger/conversations/{channel['id']}/hide")
     _send(alice, channel["id"], "Standup in 5")
     bob_list = bob.get("/api/v1/messenger/conversations").json()["conversations"]
     assert channel["id"] in [c["id"] for c in bob_list]

@@ -481,6 +481,8 @@ export function TeamChatView({
   const typingChannelRef = useRef<ReturnType<typeof joinTypingChannel> | null>(null)
   const lastTypingSentRef = useRef(0)
   const autoSelectedRef = useRef(false)
+  const listEpochRef = useRef(0)
+  const justHiddenIdRef = useRef<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const uploadJobsRef = useRef(new Map<string, UploadJob>())
   /** Files upload one at a time so they arrive in the order they were sent. */
@@ -525,18 +527,23 @@ export function TeamChatView({
   // --- Conversation list ----------------------------------------------------
 
   const loadConversations = useCallback(async () => {
+    const epoch = listEpochRef.current
     try {
       const rows = await messengerApi.listConversations()
-      rememberMutedConversations(rows)
-      setConversations(rows)
+      if (epoch !== listEpochRef.current) return
+      const hiddenId = justHiddenIdRef.current
+      const visible = hiddenId ? rows.filter((row) => row.id !== hiddenId) : rows
+      rememberMutedConversations(visible)
+      setConversations(visible)
       setListError(null)
       setSetupError(null)
     } catch (err) {
+      if (epoch !== listEpochRef.current) return
       const setup = isSetupError(err)
       if (setup) setSetupError(setup)
       else setListError(errorText(err, 'Could not load your chats.'))
     } finally {
-      setListLoading(false)
+      if (epoch === listEpochRef.current) setListLoading(false)
     }
   }, [])
 
@@ -1088,13 +1095,18 @@ export function TeamChatView({
     }
     setHiding(true)
     setRowMenuId(null)
+    justHiddenIdRef.current = conversation.id
+    listEpochRef.current += 1
+    if (activeId === conversation.id) selectConversation(null)
+    setConversations((prev) => prev.filter((c) => c.id !== conversation.id))
     try {
       await messengerApi.hideConversation(conversation.id)
-      setConversations((prev) => prev.filter((c) => c.id !== conversation.id))
-      if (activeId === conversation.id) selectConversation(null)
       notifyChatUnreadChanged()
+      await loadConversations()
     } catch (err) {
+      justHiddenIdRef.current = null
       setActionError(errorText(err, 'Could not delete the chat.'))
+      void loadConversations()
     } finally {
       setHiding(false)
     }
@@ -1357,14 +1369,21 @@ export function TeamChatView({
     [activeId, conversations],
   )
 
+  useEffect(() => {
+    if (justHiddenIdRef.current && activeId !== justHiddenIdRef.current) {
+      justHiddenIdRef.current = null
+    }
+  }, [activeId])
+
   // Deep link to a thread that is not in the list yet (just created by someone else).
   useEffect(() => {
     if (!activeId || listLoading || activeConversation || missingId === activeId) return
+    if (justHiddenIdRef.current === activeId) return
     let cancelled = false
     messengerApi
       .getConversation(activeId)
       .then((conversation) => {
-        if (!cancelled) upsertConversation(conversation)
+        if (!cancelled && justHiddenIdRef.current !== conversation.id) upsertConversation(conversation)
       })
       .catch(() => {
         if (!cancelled) setMissingId(activeId)
@@ -1764,7 +1783,10 @@ export function TeamChatView({
             </button>
             <button
               type="button"
-              onClick={() => void hideConversation(conversation)}
+              onClick={(event) => {
+                event.stopPropagation()
+                void hideConversation(conversation)
+              }}
               disabled={hiding}
               className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-red-700 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-500/10"
             >
