@@ -1,3 +1,6 @@
+import { BTS_TRIVIA } from './btsTrivia'
+import { receivesBtsDailyTrivia } from './dailyTriviaAccess'
+
 /** Curated mind-blowing trivia shown once per allowed user per calendar day. */
 export const DAILY_TRIVIA: readonly string[] = [
 "There are more trees on Earth than stars in the Milky Way — roughly three trillion trees versus a few hundred billion stars.",
@@ -1004,6 +1007,7 @@ export const DAILY_TRIVIA: readonly string[] = [
 
 const DATE_KEY_PREFIX = 'msw-daily-trivia-date:'
 const USED_KEY_PREFIX = 'msw-daily-trivia-used:'
+const BTS_USED_KEY_PREFIX = 'msw-daily-trivia-bts-used:'
 
 function todayKey(date = new Date()): string {
   const year = date.getFullYear()
@@ -1016,15 +1020,24 @@ function userKey(email?: string | null): string {
   return (email || '').trim().toLowerCase() || 'anonymous'
 }
 
+function triviaPoolFor(email?: string | null): readonly string[] {
+  return receivesBtsDailyTrivia(email) ? BTS_TRIVIA : DAILY_TRIVIA
+}
+
+function usedKeyPrefixFor(email?: string | null): string {
+  return receivesBtsDailyTrivia(email) ? BTS_USED_KEY_PREFIX : USED_KEY_PREFIX
+}
+
 function readUsedIndexes(email?: string | null): number[] {
+  const pool = triviaPoolFor(email)
   try {
-    const raw = localStorage.getItem(`${USED_KEY_PREFIX}${userKey(email)}`)
+    const raw = localStorage.getItem(`${usedKeyPrefixFor(email)}${userKey(email)}`)
     if (!raw) return []
     const parsed = JSON.parse(raw) as unknown
     if (!Array.isArray(parsed)) return []
     return parsed
       .map((value) => Number(value))
-      .filter((value) => Number.isInteger(value) && value >= 0 && value < DAILY_TRIVIA.length)
+      .filter((value) => Number.isInteger(value) && value >= 0 && value < pool.length)
   } catch {
     return []
   }
@@ -1032,7 +1045,7 @@ function readUsedIndexes(email?: string | null): number[] {
 
 function writeUsedIndexes(email: string | null | undefined, indexes: number[]): void {
   try {
-    localStorage.setItem(`${USED_KEY_PREFIX}${userKey(email)}`, JSON.stringify(indexes))
+    localStorage.setItem(`${usedKeyPrefixFor(email)}${userKey(email)}`, JSON.stringify(indexes))
   } catch {
     // Ignore storage failures.
   }
@@ -1040,20 +1053,21 @@ function writeUsedIndexes(email: string | null | undefined, indexes: number[]): 
 
 /** Pick an unused trivia for this user. When all are used, the cycle restarts. */
 export function claimDailyTrivia(email?: string | null): string {
-  if (DAILY_TRIVIA.length === 0) return ''
+  const trivia = triviaPoolFor(email)
+  if (trivia.length === 0) return ''
   let used = readUsedIndexes(email)
-  if (used.length >= DAILY_TRIVIA.length) {
+  if (used.length >= trivia.length) {
     used = []
   }
   const usedSet = new Set(used)
   const remaining: number[] = []
-  for (let index = 0; index < DAILY_TRIVIA.length; index += 1) {
+  for (let index = 0; index < trivia.length; index += 1) {
     if (!usedSet.has(index)) remaining.push(index)
   }
-  const pool = remaining.length > 0 ? remaining : DAILY_TRIVIA.map((_, index) => index)
+  const pool = remaining.length > 0 ? remaining : trivia.map((_, index) => index)
   const chosen = pool[Math.floor(Math.random() * pool.length)]!
   writeUsedIndexes(email, [...used, chosen])
-  return DAILY_TRIVIA[chosen] || ''
+  return trivia[chosen] || ''
 }
 
 export function shouldShowDailyTrivia(email?: string | null, date = new Date()): boolean {
