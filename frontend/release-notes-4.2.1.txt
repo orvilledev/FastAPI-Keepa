@@ -1,0 +1,11 @@
+MSW Overwatch 4.2.1 — desktop and web release
+
+Patch release since 4.2.0. Installers and auto-update use GitHub Releases. The desktop app checks for updates on its own (startup, every 4 hours, and after sleep) and installs a downloaded update the next time you quit. You can still use **Check for Updates** / **Install now** to apply immediately.
+
+## What's new
+- Team Chat: deleting a channel hides it on the first try
+- Team Chat: Add all when choosing people for a new channel
+- Team Chat: Add all when editing who belongs to a channel
+
+## Upgrade from 4.2.0
+Windows desktop: open MSW Overwatch and wait a few seconds — it should find 4.2.1, download it, then prompt to install now or later. Web/PWA users get 4.2.1 on the next deploy/refresh.
