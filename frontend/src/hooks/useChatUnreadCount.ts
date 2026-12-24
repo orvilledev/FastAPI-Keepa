@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { messengerApi } from '../services/api'
 import { getApiErrorStatus } from '../utils/apiErrorMessage'
 import { CHAT_UNREAD_CHANGED_EVENT, subscribeMessengerRealtime } from '../lib/messengerRealtime'
+import { isConversationMuted } from '../lib/teamChatPreferences'
 import { supabase } from '../lib/supabase'
 
 const POLL_MS = 30_000
@@ -80,7 +81,10 @@ export function useChatUnreadCount(enabled: boolean): number {
             if (oldest) seenMessageIdsRef.current.delete(oldest)
           }
           const mine = myIdRef.current
-          if (!mine || !row.sender_id || row.sender_id !== mine) {
+          if (
+            (!mine || !row.sender_id || row.sender_id !== mine) &&
+            !isConversationMuted(row.conversation_id)
+          ) {
             setCount((current) => current + 1)
           }
         }

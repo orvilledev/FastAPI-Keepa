@@ -25,10 +25,12 @@ import {
 } from '../../lib/messengerRealtime'
 import { ChatUploadError, uploadChatFile } from '../../lib/chatFileUpload'
 import { ensureTeamChatNotificationPermission } from '../../lib/teamChatNotify'
+import { rememberMutedConversations, setConversationMuted } from '../../lib/teamChatPreferences'
 import AttachmentView, { FileCard } from './ChatAttachment'
 import ChatAvatar, { ChannelAvatar, GroupAvatar } from './ChatAvatar'
 import ChatSettingsModal from './ChatSettingsModal'
 import EmojiPicker, { QUICK_REACTIONS } from './EmojiPicker'
+import { clampFloatingElement } from './clampFloatingElement'
 import NewChatModal, { type NewChatCreate } from './NewChatModal'
 import TeamChatFloatingPlaceholder from './TeamChatFloatingPlaceholder'
 import TeamChatSoundToggle from './TeamChatSoundToggle'
@@ -115,7 +117,7 @@ function errorText(err: unknown, fallback: string): string {
 
 function isSetupError(err: unknown): string | null {
   const detail = getApiErrorDetail(err) || ''
-  return getApiErrorStatus(err) === 503 && /create_messenger_chat|add_messenger_channels/i.test(detail) ? detail : null
+  return getApiErrorStatus(err) === 503 && /create_messenger_chat|add_messenger_channels|add_messenger_member_preferences/i.test(detail) ? detail : null
 }
 
 function isLocal(message: UiMessage): boolean {
@@ -307,6 +309,22 @@ const ICONS = {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
     </svg>
   ),
+  mute: (
+    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+    </svg>
+  ),
+  unmute: (
+    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072M12 6v12m0 0l-3.536-3.536A2 2 0 007.05 14H5a1 1 0 01-1-1v-2a1 1 0 011-1h2.05a2 2 0 001.414-.586L12 6z" />
+    </svg>
+  ),
+  more: (
+    <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 7a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm0 6.5a1.5 1.5 0 110-3 1.5 1.5 0 010 3zM12 20a1.5 1.5 0 110-3 1.5 1.5 0 010 3z" />
+    </svg>
+  ),
   settings: (
     <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31-2.37-2.37.996.608 2.296.07 2.572-1.065z" />
@@ -323,6 +341,76 @@ const ICONS = {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
     </svg>
   ),
+}
+
+function MessageReactionBar({
+  mine,
+  pickerOpen,
+  onTogglePicker,
+  onReact,
+  onClosePicker,
+}: {
+  mine: boolean
+  pickerOpen: boolean
+  onTogglePicker: () => void
+  onReact: (emoji: string) => void
+  onClosePicker: () => void
+}) {
+  const barRef = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const bar = barRef.current
+    if (!bar) return undefined
+    const clamp = () => clampFloatingElement(bar, 6)
+    clamp()
+    const scroller = bar.closest('[role="log"]')
+    window.addEventListener('resize', clamp)
+    scroller?.addEventListener('scroll', clamp)
+    return () => {
+      window.removeEventListener('resize', clamp)
+      scroller?.removeEventListener('scroll', clamp)
+    }
+  }, [mine, pickerOpen])
+
+  return (
+    <div
+      ref={barRef}
+      className={`absolute -top-3 z-10 flex w-max items-center gap-0.5 rounded-full border border-gray-200 bg-white p-0.5 shadow-sm transition-opacity focus-within:opacity-100 group-hover:opacity-100 dark:border-border dark:bg-surface ${
+        pickerOpen ? 'opacity-100' : 'opacity-0'
+      } ${mine ? 'right-0' : 'left-0'}`}
+    >
+      {QUICK_REACTIONS.map((emoji) => (
+        <button
+          key={emoji}
+          type="button"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm hover:bg-gray-100 dark:hover:bg-surface-hover"
+          onClick={() => onReact(emoji)}
+          aria-label={`React with ${emoji}`}
+          title={emoji}
+        >
+          {emoji}
+        </button>
+      ))}
+      <button
+        type="button"
+        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 dark:hover:bg-surface-hover"
+        onClick={onTogglePicker}
+        aria-label="More reactions"
+        title="More"
+      >
+        +
+      </button>
+      {pickerOpen && (
+        <EmojiPicker
+          open
+          placement="above"
+          className={mine ? 'right-0' : 'left-0'}
+          onClose={onClosePicker}
+          onPick={onReact}
+        />
+      )}
+    </div>
+  )
 }
 
 export type TeamChatProps = {
@@ -371,6 +459,9 @@ export function TeamChatView({
   const [showNewPill, setShowNewPill] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [leaving, setLeaving] = useState(false)
+  const [hiding, setHiding] = useState(false)
+  const [muting, setMuting] = useState(false)
+  const [rowMenuId, setRowMenuId] = useState<string | null>(null)
   const [staged, setStaged] = useState<Record<string, StagedFile[]>>({})
   const [dragActive, setDragActive] = useState(false)
   const [composerEmojiOpen, setComposerEmojiOpen] = useState(false)
@@ -436,6 +527,7 @@ export function TeamChatView({
   const loadConversations = useCallback(async () => {
     try {
       const rows = await messengerApi.listConversations()
+      rememberMutedConversations(rows)
       setConversations(rows)
       setListError(null)
       setSetupError(null)
@@ -447,6 +539,13 @@ export function TeamChatView({
       setListLoading(false)
     }
   }, [])
+
+  useEffect(() => {
+    if (!rowMenuId) return
+    const close = () => setRowMenuId(null)
+    window.addEventListener('click', close)
+    return () => window.removeEventListener('click', close)
+  }, [rowMenuId])
 
   const scheduleListRefresh = useCallback(() => {
     if (listRefreshTimerRef.current !== null) window.clearTimeout(listRefreshTimerRef.current)
@@ -469,6 +568,7 @@ export function TeamChatView({
   }, [])
 
   const upsertConversation = useCallback((conversation: ChatConversation) => {
+    setConversationMuted(conversation.id, Boolean(conversation.muted))
     setConversations((prev) => {
       const rest = prev.filter((c) => c.id !== conversation.id)
       return [conversation, ...rest].sort(
@@ -977,6 +1077,45 @@ export function TeamChatView({
     }
   }
 
+  const hideConversation = async (conversation: ChatConversation) => {
+    const label = conversationKind(conversation) === 'channel' ? 'channel' : 'chat'
+    if (
+      !window.confirm(
+        `Delete this ${label} from your list? The conversation stays for everyone else, and it will come back if someone sends a new message.`,
+      )
+    ) {
+      return
+    }
+    setHiding(true)
+    setRowMenuId(null)
+    try {
+      await messengerApi.hideConversation(conversation.id)
+      setConversations((prev) => prev.filter((c) => c.id !== conversation.id))
+      if (activeId === conversation.id) selectConversation(null)
+      notifyChatUnreadChanged()
+    } catch (err) {
+      setActionError(errorText(err, 'Could not delete the chat.'))
+    } finally {
+      setHiding(false)
+    }
+  }
+
+  const toggleMute = async (conversation: ChatConversation) => {
+    const nextMuted = !conversation.muted
+    setMuting(true)
+    setRowMenuId(null)
+    try {
+      const updated = await messengerApi.setConversationMuted(conversation.id, nextMuted)
+      setConversationMuted(conversation.id, Boolean(updated.muted))
+      setConversations((prev) => prev.map((row) => (row.id === updated.id ? { ...row, ...updated } : row)))
+      notifyChatUnreadChanged()
+    } catch (err) {
+      setActionError(errorText(err, nextMuted ? 'Could not mute the chat.' : 'Could not allow notifications.'))
+    } finally {
+      setMuting(false)
+    }
+  }
+
   const startConversation = async (payload: NewChatCreate | { memberIds: string[]; title: string }) => {
     const request: NewChatCreate =
       'kind' in payload
@@ -1009,16 +1148,24 @@ export function TeamChatView({
     void loadUsers()
   }
 
-  const saveChatSettings = async (patch: { title: string; icon: string | null; postingRestricted?: boolean }) => {
+  const saveChatSettings = async (patch: {
+    title: string
+    icon: string | null
+    postingRestricted?: boolean
+    memberIds?: string[]
+  }) => {
     if (!activeConversation) return
     setSavingSettings(true)
     setSettingsError(null)
     try {
-      const updated = await messengerApi.updateConversation(activeConversation.id, {
+      let updated = await messengerApi.updateConversation(activeConversation.id, {
         title: patch.title,
         ...(patch.icon ? { icon: patch.icon } : { clear_icon: true }),
         ...(patch.postingRestricted !== undefined ? { posting_restricted: patch.postingRestricted } : {}),
       })
+      if (conversationKind(activeConversation) === 'channel' && patch.memberIds) {
+        updated = await messengerApi.setChannelMembers(activeConversation.id, patch.memberIds)
+      }
       upsertConversation(updated)
       setShowSettings(false)
     } catch (err) {
@@ -1529,14 +1676,21 @@ export function TeamChatView({
             : ''
       preview = `${who}${last.body}`
     }
+    const menuOpen = rowMenuId === conversation.id
     return (
-      <li key={conversation.id}>
-        <button
-          type="button"
-          onClick={() => selectConversation(conversation.id)}
-          className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
+      <li key={conversation.id} className="relative">
+        <div
+          className={`flex w-full items-center gap-1 rounded-xl pr-1 transition-colors ${
             isActive ? 'bg-gray-100 dark:bg-surface-hover' : 'hover:bg-gray-50 dark:hover:bg-surface-hover/60'
           }`}
+        >
+        <button
+          type="button"
+          onClick={() => {
+            setRowMenuId(null)
+            selectConversation(conversation.id)
+          }}
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2.5 text-left"
           aria-current={isActive ? 'true' : undefined}
         >
           {conversationKind(conversation) === 'channel' ? (
@@ -1549,11 +1703,16 @@ export function TeamChatView({
           <span className="min-w-0 flex-1">
             <span className="flex items-baseline justify-between gap-2">
               <span
-                className={`truncate text-sm ${
+                className={`flex min-w-0 items-center gap-1 truncate text-sm ${
                   unread ? 'font-bold text-gray-900 dark:text-slate-50' : 'font-medium text-gray-900 dark:text-slate-100'
                 }`}
               >
-                {title}
+                <span className="truncate">{title}</span>
+                {conversation.muted && (
+                  <span className="shrink-0 text-gray-400 dark:text-slate-500" title="Muted">
+                    {ICONS.mute}
+                  </span>
+                )}
               </span>
               <span
                 className={`shrink-0 text-[11px] ${
@@ -1579,6 +1738,41 @@ export function TeamChatView({
             </span>
           </span>
         </button>
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation()
+            setRowMenuId((current) => (current === conversation.id ? null : conversation.id))
+          }}
+          className="mr-1 rounded-full p-1.5 text-gray-400 hover:bg-white hover:text-gray-700 dark:hover:bg-surface dark:hover:text-slate-100"
+          aria-label={`Chat options for ${title}`}
+          title="Chat options"
+        >
+          {ICONS.more}
+        </button>
+        </div>
+        {menuOpen && (
+          <div className="absolute right-2 top-10 z-20 w-48 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-lg dark:border-border dark:bg-surface">
+            <button
+              type="button"
+              onClick={() => void toggleMute(conversation)}
+              disabled={muting}
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:text-slate-200 dark:hover:bg-surface-hover"
+            >
+              {conversation.muted ? ICONS.unmute : ICONS.mute}
+              {conversation.muted ? 'Allow notifications' : 'Mute notifications'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void hideConversation(conversation)}
+              disabled={hiding}
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-red-700 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-500/10"
+            >
+              {ICONS.unsend}
+              {conversationKind(conversation) === 'channel' ? 'Delete channel' : 'Delete chat'}
+            </button>
+          </div>
+        )}
       </li>
     )
   }
@@ -1866,6 +2060,7 @@ export function TeamChatView({
               onClick={() => {
                 setSettingsError(null)
                 setShowSettings(true)
+                void loadUsers()
               }}
               className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-slate-300 dark:hover:bg-surface-hover dark:hover:text-slate-100"
               title={kind === 'channel' ? 'Channel settings' : 'Group settings'}
@@ -1874,6 +2069,28 @@ export function TeamChatView({
               <span className="hidden sm:inline">Settings</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => void toggleMute(activeConversation)}
+            disabled={muting}
+            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-surface-hover dark:hover:text-slate-100"
+            title={activeConversation.muted ? 'Allow notifications' : 'Mute notifications'}
+          >
+            {activeConversation.muted ? ICONS.unmute : ICONS.mute}
+            <span className="hidden sm:inline">
+              {muting ? 'Saving…' : activeConversation.muted ? 'Unmute' : 'Mute'}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void hideConversation(activeConversation)}
+            disabled={hiding}
+            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 hover:bg-red-50 hover:text-red-700 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-red-500/10 dark:hover:text-red-400"
+            title="Delete chat"
+          >
+            {ICONS.unsend}
+            <span className="hidden sm:inline">{hiding ? 'Deleting…' : 'Delete'}</span>
+          </button>
           {kind === 'group' && (
             <button
               type="button"
@@ -2007,44 +2224,15 @@ export function TeamChatView({
                           ) : (
                             <>
                               {!isLocal(message) && (
-                                <div
-                                  className={`absolute -top-3 z-10 flex items-center gap-0.5 rounded-full border border-gray-200 bg-white p-0.5 shadow-sm transition-opacity focus-within:opacity-100 group-hover:opacity-100 dark:border-border dark:bg-surface ${
-                                    reactionPickerFor === message.id ? 'opacity-100' : 'opacity-0'
-                                  } ${mine ? 'left-0 -translate-x-1' : 'right-0 translate-x-1'}`}
-                                >
-                                  {QUICK_REACTIONS.map((emoji) => (
-                                    <button
-                                      key={emoji}
-                                      type="button"
-                                      className="flex h-7 w-7 items-center justify-center rounded-full text-sm hover:bg-gray-100 dark:hover:bg-surface-hover"
-                                      onClick={() => void toggleReaction(message, emoji)}
-                                      aria-label={`React with ${emoji}`}
-                                      title={emoji}
-                                    >
-                                      {emoji}
-                                    </button>
-                                  ))}
-                                  <button
-                                    type="button"
-                                    className="flex h-7 w-7 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 dark:hover:bg-surface-hover"
-                                    onClick={() =>
-                                      setReactionPickerFor((id) => (id === message.id ? null : message.id))
-                                    }
-                                    aria-label="More reactions"
-                                    title="More"
-                                  >
-                                    +
-                                  </button>
-                                  {reactionPickerFor === message.id && (
-                                    <EmojiPicker
-                                      open
-                                      placement="above"
-                                      className={mine ? 'left-0' : 'right-0'}
-                                      onClose={() => setReactionPickerFor(null)}
-                                      onPick={(emoji) => void toggleReaction(message, emoji)}
-                                    />
-                                  )}
-                                </div>
+                                <MessageReactionBar
+                                  mine={mine}
+                                  pickerOpen={reactionPickerFor === message.id}
+                                  onTogglePicker={() =>
+                                    setReactionPickerFor((id) => (id === message.id ? null : message.id))
+                                  }
+                                  onReact={(emoji) => void toggleReaction(message, emoji)}
+                                  onClosePicker={() => setReactionPickerFor(null)}
+                                />
                               )}
                               {message.attachment &&
                                 (isLocal(message) ? (
@@ -2351,6 +2539,9 @@ export function TeamChatView({
         <ChatSettingsModal
           conversation={activeConversation}
           myId={myId}
+          users={users}
+          usersLoading={usersLoading}
+          usersError={usersError}
           saving={savingSettings}
           error={settingsError}
           onClose={() => setShowSettings(false)}

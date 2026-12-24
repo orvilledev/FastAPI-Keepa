@@ -746,35 +746,31 @@ code {
 }
 
 /* Team Chat navbar/sidebar attention when unread messages are waiting */
-@keyframes teamChatAttention {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.28;
-    transform: scale(1.12);
-  }
+.team-chat-attention {
+  background-color: #ffedd5 !important;
+  color: #f97316 !important;
 }
 
-.team-chat-attention,
-.team-chat-attention-badge,
-.team-chat-attention-row {
-  animation: teamChatAttention 0.9s ease-in-out infinite;
+.dark .team-chat-attention {
+  background-color: rgb(249 115 22 / 0.22) !important;
+  color: #fdba74 !important;
+}
+
+.team-chat-attention-row:not(:hover):not(.sidebar-link-active),
+.team-chat-attention-row:not(:hover):not(.sidebar-link-active) span:not(.team-chat-attention-badge),
+.team-chat-attention-row:not(:hover):not(.sidebar-link-active) svg {
+  color: #f97316 !important;
+}
+
+.dark .team-chat-attention-row:not(:hover):not(.sidebar-link-active),
+.dark .team-chat-attention-row:not(:hover):not(.sidebar-link-active) span:not(.team-chat-attention-badge),
+.dark .team-chat-attention-row:not(:hover):not(.sidebar-link-active) svg {
+  color: #fdba74 !important;
 }
 
 .team-chat-attention-badge {
   background-color: #f97316 !important;
   color: #ffffff !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .team-chat-attention,
-  .team-chat-attention-badge,
-  .team-chat-attention-row {
-    animation: none;
-  }
 }
 
 /* Team Chat Messenger-style chathead toasts */

@@ -70,6 +70,14 @@ class ReactionBody(BaseModel):
     emoji: str = Field(..., min_length=1, max_length=16)
 
 
+class ConversationPreferencesBody(BaseModel):
+    muted: bool
+
+
+class ChannelMembersBody(BaseModel):
+    member_ids: List[UUID] = Field(default_factory=list, max_length=MAX_GROUP_MEMBERS)
+
+
 def _service(db: Client) -> MessengerService:
     return MessengerService(MessengerRepository(db), MessengerFileStore())
 
@@ -162,6 +170,22 @@ def update_conversation(
             clear_icon=bool(payload.clear_icon) or ("icon" in provided and not payload.icon),
             update_title="title" in provided,
             update_icon="icon" in provided or bool(payload.clear_icon),
+        )
+
+
+@router.put("/conversations/{conversation_id}/members")
+def set_channel_members(
+    conversation_id: UUID,
+    payload: ChannelMembersBody,
+    current_user: dict = Depends(get_current_user),
+    db: Client = Depends(get_supabase),
+):
+    """Set who belongs to a channel. The channel owner and the current admin stay."""
+    with _errors("update channel members"):
+        return _service(db).set_channel_members(
+            str(conversation_id),
+            current_user["id"],
+            [str(uid) for uid in payload.member_ids],
         )
 
 
@@ -273,6 +297,34 @@ def leave_conversation(
     with _errors("leave the conversation"):
         _service(db).leave_conversation(str(conversation_id), current_user["id"])
         return {"left": True}
+
+
+@router.post("/conversations/{conversation_id}/hide")
+def hide_conversation(
+    conversation_id: UUID,
+    current_user: dict = Depends(get_current_user),
+    db: Client = Depends(get_supabase),
+):
+    """Remove the chat from this user's list. The conversation itself stays."""
+    with _errors("delete the chat"):
+        _service(db).hide_conversation(str(conversation_id), current_user["id"])
+        return {"hidden": True}
+
+
+@router.patch("/conversations/{conversation_id}/preferences")
+def update_conversation_preferences(
+    conversation_id: UUID,
+    payload: ConversationPreferencesBody,
+    current_user: dict = Depends(get_current_user),
+    db: Client = Depends(get_supabase),
+):
+    """Mute or unmute notifications for this chat, for the signed-in user only."""
+    with _errors("update chat notifications"):
+        return _service(db).set_muted(
+            str(conversation_id),
+            current_user["id"],
+            payload.muted,
+        )
 
 
 @router.delete("/messages/{message_id}")

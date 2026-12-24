@@ -21,8 +21,13 @@ FILES_BUCKET = "team-chat-files"
 
 MIGRATION_HINT = (
     "Team Chat is not set up yet (or is missing its latest update). Run "
-    "backend/database/migrations/create_messenger_chat.sql and "
-    "backend/database/migrations/add_messenger_channels.sql in the Supabase SQL Editor."
+    "backend/database/migrations/create_messenger_chat.sql, "
+    "backend/database/migrations/add_messenger_channels.sql, and "
+    "backend/database/migrations/add_messenger_member_preferences.sql in the Supabase SQL Editor."
+)
+PREFERENCES_HINT = (
+    "Team Chat mute and delete options are not set up yet. Run "
+    "backend/database/migrations/add_messenger_member_preferences.sql in the Supabase SQL Editor."
 )
 CHANNELS_HINT = (
     "Team Chat channels are not set up yet. Run "
@@ -42,7 +47,8 @@ _CONVERSATION_COLUMNS = (
     "last_message_preview, last_message_sender_id, created_at, updated_at, "
     "kind, icon, posting_restricted"
 )
-_MEMBER_COLUMNS = "conversation_id, user_id, joined_at, last_read_at"
+_MEMBER_COLUMNS = "conversation_id, user_id, joined_at, last_read_at, hidden_at, muted"
+_MEMBER_COLUMNS_LEGACY = "conversation_id, user_id, joined_at, last_read_at"
 _MESSAGE_COLUMNS = (
     "id, conversation_id, sender_id, body, created_at, deleted_at, "
     "attachment_path, attachment_name, attachment_size, attachment_type"
@@ -96,12 +102,24 @@ def _is_missing_channel_column_error(exc: Exception) -> bool:
     )
 
 
+def _is_missing_preference_column_error(exc: Exception) -> bool:
+    message = _message(exc)
+    return any(column in message for column in ("hidden_at", "muted")) and (
+        "does not exist" in message
+        or "schema cache" in message
+        or "could not find" in message
+        or "pgrst204" in message
+    )
+
+
 def _is_duplicate_error(exc: Exception) -> bool:
     message = _message(exc)
     return "23505" in message or "duplicate key" in message
 
 
 def _storage_error(action: str, exc: Exception) -> MessengerStorageError:
+    if _is_missing_preference_column_error(exc):
+        return MessengerStorageError(PREFERENCES_HINT, missing_tables=True)
     if _is_missing_channel_column_error(exc):
         return MessengerStorageError(CHANNELS_HINT, missing_tables=True)
     if _is_missing_table_error(exc):
@@ -228,46 +246,51 @@ class MessengerRepository:
 
     # --- Members --------------------------------------------------------------
 
+    def _select_members(self, query_factory) -> List[Dict[str, Any]]:
+        try:
+            return _rows(query_factory(_MEMBER_COLUMNS).execute())
+        except Exception as exc:
+            if not _is_missing_preference_column_error(exc):
+                raise
+            logger.warning("Team Chat: mute/hide columns missing; using defaults. %s", PREFERENCES_HINT)
+            return _rows(query_factory(_MEMBER_COLUMNS_LEGACY).execute())
+
     def memberships_for_user(self, user_id: str) -> List[Dict[str, Any]]:
         try:
-            response = (
-                self.db.table(MEMBERS)
-                .select(_MEMBER_COLUMNS)
-                .eq("user_id", user_id)
-                .execute()
+            return self._select_members(
+                lambda columns: self.db.table(MEMBERS).select(columns).eq("user_id", user_id)
             )
         except Exception as exc:
             logger.error("Team Chat: failed to load memberships: %s", exc)
             raise _storage_error("load your conversations", exc) from exc
-        return _rows(response)
 
     def get_membership(self, conversation_id: str, user_id: str) -> Optional[Dict[str, Any]]:
         try:
-            response = (
-                self.db.table(MEMBERS)
-                .select(_MEMBER_COLUMNS)
-                .eq("conversation_id", conversation_id)
-                .eq("user_id", user_id)
-                .limit(1)
-                .execute()
+            rows = self._select_members(
+                lambda columns: (
+                    self.db.table(MEMBERS)
+                    .select(columns)
+                    .eq("conversation_id", conversation_id)
+                    .eq("user_id", user_id)
+                    .limit(1)
+                )
             )
         except Exception as exc:
             logger.error("Team Chat: failed to check membership: %s", exc)
             raise _storage_error("load the conversation", exc) from exc
-        rows = _rows(response)
         return rows[0] if rows else None
 
     def members_of(self, conversation_ids: Iterable[str]) -> List[Dict[str, Any]]:
         out: List[Dict[str, Any]] = []
         try:
             for chunk in _chunks(conversation_ids):
-                response = (
-                    self.db.table(MEMBERS)
-                    .select(_MEMBER_COLUMNS)
-                    .in_("conversation_id", chunk)
-                    .execute()
+                out.extend(
+                    self._select_members(
+                        lambda columns, chunk=chunk: (
+                            self.db.table(MEMBERS).select(columns).in_("conversation_id", chunk)
+                        )
+                    )
                 )
-                out.extend(_rows(response))
         except Exception as exc:
             logger.error("Team Chat: failed to load members: %s", exc)
             raise _storage_error("load conversation members", exc) from exc
@@ -307,6 +330,35 @@ class MessengerRepository:
         except Exception as exc:
             logger.error("Team Chat: failed to mark read: %s", exc)
             raise _storage_error("mark the conversation as read", exc) from exc
+
+    def update_member(self, conversation_id: str, user_id: str, patch: Dict[str, Any]) -> None:
+        try:
+            (
+                self.db.table(MEMBERS)
+                .update(patch)
+                .eq("conversation_id", conversation_id)
+                .eq("user_id", user_id)
+                .execute()
+            )
+        except Exception as exc:
+            logger.error("Team Chat: failed to update membership: %s", exc)
+            raise _storage_error("update chat preferences", exc) from exc
+
+    def unhide_conversation(self, conversation_id: str) -> None:
+        """Bring a hidden chat back into every member's list after a new message."""
+        try:
+            (
+                self.db.table(MEMBERS)
+                .update({"hidden_at": None})
+                .eq("conversation_id", conversation_id)
+                .execute()
+            )
+        except Exception as exc:
+            if _is_missing_preference_column_error(exc):
+                logger.warning("Team Chat: mute/hide columns missing; skip unhide. %s", PREFERENCES_HINT)
+                return
+            logger.error("Team Chat: failed to unhide conversation %s: %s", conversation_id, exc)
+            raise _storage_error("restore the conversation", exc) from exc
 
     # --- Messages -------------------------------------------------------------
 

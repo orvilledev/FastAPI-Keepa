@@ -15,6 +15,11 @@ import {
   type RealtimeMessageRow,
 } from '../../lib/messengerRealtime'
 import { conversationTitle, initials, avatarColor } from './chatUtils'
+import {
+  isConversationMuted,
+  rememberMutedConversations,
+  setConversationMuted,
+} from '../../lib/teamChatPreferences'
 
 type ToastItem = {
   id: string
@@ -138,6 +143,7 @@ export default function TeamChatMessagePopups({ myId, enabled }: Props) {
     if (cache.size > 0 && !stale) return cache
     try {
       const rows = await messengerApi.listConversations()
+      rememberMutedConversations(rows)
       const next = new Map(rows.map((row) => [row.id, row]))
       conversationsRef.current = next
       conversationsLoadedAtRef.current = Date.now()
@@ -156,6 +162,7 @@ export default function TeamChatMessagePopups({ myId, enabled }: Props) {
         const row = await messengerApi.getConversation(conversationId)
         cache.set(row.id, row)
         conversationsRef.current = cache
+        setConversationMuted(row.id, Boolean(row.muted))
         return row
       } catch {
         return null
@@ -219,10 +226,11 @@ export default function TeamChatMessagePopups({ myId, enabled }: Props) {
         !isDocumentHidden() && activeIdRef.current === row.conversation_id
       if (viewingThisThread) return
 
-      playTeamChatSound()
-
       void (async () => {
         const conversation = await resolveConversation(row.conversation_id)
+        if (conversation?.muted || isConversationMuted(row.conversation_id)) return
+
+        playTeamChatSound()
         const me = myIdRef.current
         const conversationLabel = conversation
           ? conversationTitle(conversation, me)

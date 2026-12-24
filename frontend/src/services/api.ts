@@ -2015,6 +2015,7 @@ export interface ChatConversation {
   last_message: { body: string; sender_id: string | null; created_at: string } | null
   members: ChatMember[]
   unread_count: number
+  muted?: boolean
 }
 
 export interface ChatConversationCreate {
@@ -2119,6 +2120,26 @@ export const messengerApi = {
 
   leaveConversation: async (conversationId: string): Promise<void> => {
     await api.post(`/api/v1/messenger/conversations/${conversationId}/leave`)
+  },
+
+  hideConversation: async (conversationId: string): Promise<void> => {
+    await api.post(`/api/v1/messenger/conversations/${conversationId}/hide`)
+  },
+
+  setConversationMuted: async (conversationId: string, muted: boolean): Promise<ChatConversation> => {
+    const response = await api.patch<ChatConversation>(
+      `/api/v1/messenger/conversations/${conversationId}/preferences`,
+      { muted },
+    )
+    return response.data
+  },
+
+  setChannelMembers: async (conversationId: string, memberIds: string[]): Promise<ChatConversation> => {
+    const response = await api.put<ChatConversation>(
+      `/api/v1/messenger/conversations/${conversationId}/members`,
+      { member_ids: memberIds },
+    )
+    return response.data
   },
 
   unsendMessage: async (messageId: string): Promise<ChatMessage> => {

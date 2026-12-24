@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { clampFloatingElement } from './clampFloatingElement'
 
 /** Compact built-in picker — no third-party emoji package. */
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'] as const
@@ -44,6 +45,15 @@ export default function EmojiPicker({
 }: Props) {
   const panelRef = useRef<HTMLDivElement>(null)
 
+  useLayoutEffect(() => {
+    if (!open || !panelRef.current) return undefined
+    const panel = panelRef.current
+    const clamp = () => clampFloatingElement(panel)
+    clamp()
+    window.addEventListener('resize', clamp)
+    return () => window.removeEventListener('resize', clamp)
+  }, [open, placement, className])
+
   useEffect(() => {
     if (!open) return undefined
     const onPointer = (event: MouseEvent) => {
@@ -67,7 +77,7 @@ export default function EmojiPicker({
       ref={panelRef}
       role="dialog"
       aria-label="Emoji picker"
-      className={`absolute z-30 w-[min(100vw-2rem,18.5rem)] rounded-2xl border border-gray-200 bg-white p-2 shadow-xl dark:border-border dark:bg-surface ${
+      className={`absolute z-30 w-[min(100vw-2rem,18.5rem)] max-w-[calc(100vw-1.5rem)] rounded-2xl border border-gray-200 bg-white p-2 shadow-xl dark:border-border dark:bg-surface ${
         placement === 'above' ? 'bottom-full mb-2' : 'top-full mt-2'
       } ${className}`}
     >

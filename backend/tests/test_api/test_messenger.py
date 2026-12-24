@@ -157,6 +157,16 @@ class FakeChatStore:
                     if m["conversation_id"] == cid and m["user_id"] == user_id:
                         m["last_read_at"] = read_at_iso
 
+            def update_member(self, cid, user_id, patch):
+                for m in store.members:
+                    if m["conversation_id"] == cid and m["user_id"] == user_id:
+                        m.update(patch)
+
+            def unhide_conversation(self, cid):
+                for m in store.members:
+                    if m["conversation_id"] == cid:
+                        m["hidden_at"] = None
+
             def list_messages(self, cid, *, limit, before_iso=None, after_iso=None):
                 rows = [m for m in store.messages if m["conversation_id"] == cid]
                 if before_iso:
@@ -831,7 +841,10 @@ def test_audit_skips_message_traffic_but_records_actions():
     assert should_audit("POST", f"/api/v1/messenger/conversations/{cid}/attachments/discard") is False
     assert describe("POST", "/api/v1/messenger/conversations").action == "team_chat.conversation_create"
     assert describe("POST", f"/api/v1/messenger/conversations/{cid}/leave").action == "team_chat.leave"
+    assert describe("POST", f"/api/v1/messenger/conversations/{cid}/hide").action == "team_chat.hide"
+    assert describe("PATCH", f"/api/v1/messenger/conversations/{cid}/preferences").action == "team_chat.preferences"
     assert describe("PATCH", f"/api/v1/messenger/conversations/{cid}").action == "team_chat.conversation_update"
+    assert describe("PUT", f"/api/v1/messenger/conversations/{cid}/members").action == "team_chat.members"
     assert describe("DELETE", f"/api/v1/messenger/messages/{cid}").action == "team_chat.unsend"
 
 
@@ -847,8 +860,8 @@ def _start_channel(client, **overrides):
     return response.json()
 
 
-def test_channel_is_shared_with_team_chat_users_and_shown_as_a_channel(alice, bob, store):
-    channel = _start_channel(alice)
+def test_channel_is_created_with_the_selected_members(alice, bob, store):
+    channel = _start_channel(alice, member_ids=[BOB, CARA])
     assert channel["kind"] == "channel"
     assert channel["is_group"] is True
     assert channel["title"] == "announcements"
@@ -870,13 +883,46 @@ def test_channel_is_shared_with_team_chat_users_and_shown_as_a_channel(alice, bo
     assert cara_list[0]["can_manage"] is True
 
 
-def test_later_team_chat_users_are_auto_joined_to_existing_channels(alice, store):
+def test_new_channel_without_members_stays_with_the_creator(alice, bob):
     channel = _start_channel(alice, title="ops")
-    store.members = [m for m in store.members if not (m["conversation_id"] == channel["id"] and m["user_id"] == BOB)]
-    bob = _client_for(BOB, "bob@example.com")
-    listed = bob.get("/api/v1/messenger/conversations").json()["conversations"]
-    assert listed[0]["id"] == channel["id"]
-    assert any(m["conversation_id"] == channel["id"] and m["user_id"] == BOB for m in store.members)
+    assert {m["id"] for m in channel["members"]} == {ALICE}
+    bob_list = bob.get("/api/v1/messenger/conversations").json()["conversations"]
+    assert channel["id"] not in [c["id"] for c in bob_list]
+    missing = bob.get(f"/api/v1/messenger/conversations/{channel['id']}")
+    assert missing.status_code == 404
+
+
+def test_channel_admins_can_set_and_edit_members(alice, bob, store):
+    channel = _start_channel(alice, title="floor", member_ids=[BOB])
+    denied = bob.put(
+        f"/api/v1/messenger/conversations/{channel['id']}/members",
+        json={"member_ids": [ALICE, BOB, CARA]},
+    )
+    assert denied.status_code == 403
+
+    updated = alice.put(
+        f"/api/v1/messenger/conversations/{channel['id']}/members",
+        json={"member_ids": [BOB, CARA]},
+    )
+    assert updated.status_code == 200
+    assert {m["id"] for m in updated.json()["members"]} == {ALICE, BOB, CARA}
+
+    removed = alice.put(
+        f"/api/v1/messenger/conversations/{channel['id']}/members",
+        json={"member_ids": [CARA]},
+    )
+    assert removed.status_code == 200
+    assert {m["id"] for m in removed.json()["members"]} == {ALICE, CARA}
+    assert not any(m["conversation_id"] == channel["id"] and m["user_id"] == BOB for m in store.members)
+    bob_list = bob.get("/api/v1/messenger/conversations").json()["conversations"]
+    assert channel["id"] not in [c["id"] for c in bob_list]
+    assert channel["id"] in store.conversations
+
+    pending = alice.put(
+        f"/api/v1/messenger/conversations/{channel['id']}/members",
+        json={"member_ids": [PENDING]},
+    )
+    assert pending.status_code == 400
 
 
 def test_channel_names_are_required_unique_and_strip_hashes(alice):
@@ -889,7 +935,7 @@ def test_channel_names_are_required_unique_and_strip_hashes(alice):
 
 
 def test_restricted_channel_blocks_other_members_until_unlocked(alice, bob):
-    channel = _start_channel(alice, posting_restricted=True)
+    channel = _start_channel(alice, posting_restricted=True, member_ids=[BOB, CARA])
     bob_view = bob.get(f"/api/v1/messenger/conversations/{channel['id']}").json()
     assert bob_view["posting_restricted"] is True
     assert bob_view["can_post"] is False
@@ -916,7 +962,7 @@ def test_restricted_channel_blocks_other_members_until_unlocked(alice, bob):
 
 
 def test_channel_and_group_can_be_renamed_and_given_icons(alice, bob):
-    channel = _start_channel(alice)
+    channel = _start_channel(alice, member_ids=[BOB])
     renamed = alice.patch(
         f"/api/v1/messenger/conversations/{channel['id']}",
         json={"title": "#Daily Brief", "icon": "📌"},
@@ -962,3 +1008,66 @@ def test_missing_channel_columns_return_setup_hint(alice, store):
     response = alice.get("/api/v1/messenger/conversations")
     assert response.status_code == 503
     assert "add_messenger_channels.sql" in response.json()["detail"]
+
+
+def test_hiding_a_chat_removes_it_from_my_list_only(alice, bob, store):
+    conv = _start_direct(alice, BOB)
+    _send(alice, conv["id"], "Keep this history")
+    hidden = alice.post(f"/api/v1/messenger/conversations/{conv['id']}/hide")
+    assert hidden.status_code == 200
+    assert hidden.json() == {"hidden": True}
+
+    alice_list = alice.get("/api/v1/messenger/conversations").json()["conversations"]
+    bob_list = bob.get("/api/v1/messenger/conversations").json()["conversations"]
+    assert conv["id"] not in [c["id"] for c in alice_list]
+    assert conv["id"] in [c["id"] for c in bob_list]
+    assert conv["id"] in store.conversations
+    assert any(m["conversation_id"] == conv["id"] and m["user_id"] == ALICE for m in store.members)
+    messages = alice.get(f"/api/v1/messenger/conversations/{conv['id']}/messages")
+    assert messages.status_code == 200
+    assert messages.json()["messages"][0]["body"] == "Keep this history"
+
+    restored = alice.post("/api/v1/messenger/conversations", json={"member_ids": [BOB]})
+    assert restored.status_code == 201
+    assert restored.json()["id"] == conv["id"]
+    alice_list = alice.get("/api/v1/messenger/conversations").json()["conversations"]
+    assert conv["id"] in [c["id"] for c in alice_list]
+
+
+def test_new_message_restores_a_hidden_chat_and_channel(alice, bob):
+    conv = _start_direct(alice, BOB)
+    alice.post(f"/api/v1/messenger/conversations/{conv['id']}/hide")
+    _send(bob, conv["id"], "Are you there?")
+    alice_list = alice.get("/api/v1/messenger/conversations").json()["conversations"]
+    assert conv["id"] in [c["id"] for c in alice_list]
+
+    channel = _start_channel(alice, title="floor", member_ids=[BOB])
+    bob.post(f"/api/v1/messenger/conversations/{channel['id']}/hide")
+    bob_list = bob.get("/api/v1/messenger/conversations").json()["conversations"]
+    assert channel["id"] not in [c["id"] for c in bob_list]
+    _send(alice, channel["id"], "Standup in 5")
+    bob_list = bob.get("/api/v1/messenger/conversations").json()["conversations"]
+    assert channel["id"] in [c["id"] for c in bob_list]
+
+
+def test_mute_stops_unread_badge_until_notifications_are_allowed(alice, bob):
+    conv = _start_direct(alice, BOB)
+    muted = bob.patch(
+        f"/api/v1/messenger/conversations/{conv['id']}/preferences",
+        json={"muted": True},
+    )
+    assert muted.status_code == 200
+    assert muted.json()["muted"] is True
+    _send(alice, conv["id"], "Ping")
+    assert bob.get("/api/v1/messenger/unread-count").json()["count"] == 0
+    listed = bob.get("/api/v1/messenger/conversations").json()["conversations"]
+    assert listed[0]["muted"] is True
+    assert listed[0]["unread_count"] == 1
+
+    unmuted = bob.patch(
+        f"/api/v1/messenger/conversations/{conv['id']}/preferences",
+        json={"muted": False},
+    )
+    assert unmuted.status_code == 200
+    assert unmuted.json()["muted"] is False
+    assert bob.get("/api/v1/messenger/unread-count").json()["count"] == 1

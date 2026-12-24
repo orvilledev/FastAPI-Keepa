@@ -1,21 +1,32 @@
-import { useEffect, useState } from 'react'
-import type { ChatConversation } from '../../services/api'
+import { useEffect, useMemo, useState } from 'react'
+import type { ChatConversation, ChatUser } from '../../services/api'
 import { conversationKind, conversationTitle } from './chatUtils'
 import EmojiPicker from './EmojiPicker'
-import { ChannelAvatar, GroupAvatar } from './ChatAvatar'
+import ChatAvatar, { ChannelAvatar, GroupAvatar } from './ChatAvatar'
 
 interface ChatSettingsModalProps {
   conversation: ChatConversation
   myId: string
+  users: ChatUser[]
+  usersLoading: boolean
+  usersError: string | null
   saving: boolean
   error: string | null
   onClose: () => void
-  onSave: (patch: { title: string; icon: string | null; postingRestricted?: boolean }) => void
+  onSave: (patch: {
+    title: string
+    icon: string | null
+    postingRestricted?: boolean
+    memberIds?: string[]
+  }) => void
 }
 
 export default function ChatSettingsModal({
   conversation,
   myId,
+  users,
+  usersLoading,
+  usersError,
   saving,
   error,
   onClose,
@@ -23,10 +34,15 @@ export default function ChatSettingsModal({
 }: ChatSettingsModalProps) {
   const kind = conversationKind(conversation)
   const isChannel = kind === 'channel'
+  const ownerId = conversation.created_by
   const [title, setTitle] = useState((conversation.title || '').replace(/^#+\s*/, ''))
   const [icon, setIcon] = useState<string | null>(conversation.icon || null)
   const [postingRestricted, setPostingRestricted] = useState(Boolean(conversation.posting_restricted))
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [selected, setSelected] = useState<string[]>(() =>
+    conversation.members.map((member) => member.id).filter((id) => id !== myId),
+  )
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -36,6 +52,41 @@ export default function ChatSettingsModal({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose, saving])
 
+  const people = useMemo(() => {
+    const byId = new Map<string, ChatUser>()
+    for (const member of conversation.members) {
+      if (member.id === myId) continue
+      byId.set(member.id, member)
+    }
+    for (const user of users) {
+      if (user.id === myId) continue
+      if (!byId.has(user.id)) byId.set(user.id, user)
+    }
+    const rows = [...byId.values()]
+    rows.sort((a, b) => a.name.localeCompare(b.name))
+    return rows
+  }, [conversation.members, myId, users])
+
+  const filtered = useMemo(() => {
+    const term = query.trim().toLowerCase()
+    if (!term) return people
+    return people.filter(
+      (person) =>
+        person.name.toLowerCase().includes(term) || (person.email || '').toLowerCase().includes(term),
+    )
+  }, [people, query])
+
+  const lockedIds = useMemo(() => {
+    const locked = new Set<string>([myId])
+    if (ownerId) locked.add(ownerId)
+    return locked
+  }, [myId, ownerId])
+
+  const toggle = (id: string) => {
+    if (lockedIds.has(id) || saving) return
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+  }
+
   const submit = () => {
     if (saving) return
     const cleanTitle = isChannel ? title.replace(/#/g, ' ').trim() : title.trim()
@@ -43,7 +94,7 @@ export default function ChatSettingsModal({
     onSave({
       title: cleanTitle,
       icon,
-      ...(isChannel ? { postingRestricted } : {}),
+      ...(isChannel ? { postingRestricted, memberIds: selected } : {}),
     })
   }
 
@@ -56,7 +107,7 @@ export default function ChatSettingsModal({
       onClick={() => !saving && onClose()}
     >
       <div
-        className="flex w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-surface"
+        className="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-surface"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4 dark:border-border">
@@ -76,7 +127,7 @@ export default function ChatSettingsModal({
           </button>
         </div>
 
-        <div className="space-y-4 px-5 py-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
           <div className="flex items-center gap-3">
             {isChannel ? (
               <ChannelAvatar icon={icon} />
@@ -88,7 +139,9 @@ export default function ChatSettingsModal({
                 {conversationTitle({ ...conversation, title, icon }, myId)}
               </p>
               <p className="text-xs text-gray-500 dark:text-slate-400">
-                {isChannel ? 'Rename this channel and choose an icon.' : 'Rename this group and choose an icon.'}
+                {isChannel
+                  ? 'Rename this channel, choose an icon, and set who belongs.'
+                  : 'Rename this group and choose an icon.'}
               </p>
             </div>
           </div>
@@ -164,6 +217,81 @@ export default function ChatSettingsModal({
                 </span>
               </span>
             </label>
+          )}
+
+          {isChannel && (
+            <div>
+              <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400">
+                Members
+              </span>
+              <p className="mb-2 text-xs text-gray-500 dark:text-slate-400">
+                Choose who can see this channel. The channel owner stays in the channel.
+              </p>
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search people by name or email"
+                className="mb-2 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#81B81D]/50 dark:border-border dark:bg-surface-muted dark:text-slate-100"
+              />
+              <ul className="max-h-52 overflow-y-auto rounded-xl border border-gray-200 dark:border-border" aria-label="Channel members">
+                <li className="flex items-center gap-3 px-3 py-2">
+                  <ChatAvatar id={myId} name="You" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-gray-900 dark:text-slate-100">You</span>
+                    <span className="block truncate text-xs text-gray-500 dark:text-slate-400">Always a member while you manage this channel</span>
+                  </span>
+                </li>
+                {usersLoading && people.length === 0 ? (
+                  <li className="px-3 py-4 text-center text-sm text-gray-500 dark:text-slate-400">Loading people…</li>
+                ) : usersError && people.length === 0 ? (
+                  <li className="px-3 py-4 text-center text-sm text-amber-700">{usersError}</li>
+                ) : filtered.length === 0 ? (
+                  <li className="px-3 py-4 text-center text-sm text-gray-500 dark:text-slate-400">No people match your search.</li>
+                ) : (
+                  filtered.map((person) => {
+                    const locked = lockedIds.has(person.id)
+                    const checked = locked || selected.includes(person.id)
+                    return (
+                      <li key={person.id}>
+                        <button
+                          type="button"
+                          onClick={() => toggle(person.id)}
+                          disabled={locked}
+                          className={`flex w-full items-center gap-3 px-3 py-2 text-left transition-colors ${
+                            checked ? 'bg-gray-50 dark:bg-surface-hover' : 'hover:bg-gray-50 dark:hover:bg-surface-hover'
+                          } disabled:cursor-default`}
+                          aria-pressed={checked}
+                        >
+                          <ChatAvatar id={person.id} name={person.name} online={person.online} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium text-gray-900 dark:text-slate-100">
+                              {person.name}
+                              {person.id === ownerId ? ' · Owner' : ''}
+                            </span>
+                            <span className="block truncate text-xs text-gray-500 dark:text-slate-400">
+                              {locked ? 'Stays in this channel' : person.online ? 'Active now' : person.email || 'Offline'}
+                            </span>
+                          </span>
+                          <span
+                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
+                              checked ? 'border-[#81B81D] bg-[#81B81D] text-white' : 'border-gray-300 dark:border-slate-500'
+                            }`}
+                            aria-hidden="true"
+                          >
+                            {checked && (
+                              <svg className="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                              </svg>
+                            )}
+                          </span>
+                        </button>
+                      </li>
+                    )
+                  })
+                )}
+              </ul>
+            </div>
           )}
 
           {error && (

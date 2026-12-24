@@ -316,6 +316,7 @@ class MessengerService:
 
         members_by_conv: Dict[str, List[Dict[str, Any]]] = {cid: [] for cid in ids}
         my_read: Dict[str, Optional[datetime]] = {}
+        my_muted: Dict[str, bool] = {}
         for row in members:
             cid = str(row.get("conversation_id"))
             uid = str(row.get("user_id"))
@@ -332,6 +333,7 @@ class MessengerService:
             )
             if uid == me:
                 my_read[cid] = parse_ts(row.get("last_read_at"))
+                my_muted[cid] = bool(row.get("muted"))
 
         unread = self._unread_by_conversation(my_read, me)
 
@@ -372,6 +374,7 @@ class MessengerService:
                     "last_message": last_message,
                     "members": conv_members,
                     "unread_count": unread.get(cid, 0),
+                    "muted": my_muted.get(cid, False),
                 }
             )
 
@@ -440,51 +443,33 @@ class MessengerService:
             return True
         return created_by == str(user_id) or self._is_superadmin(user_id, people)
 
-    def _ensure_channel_memberships(self, user_id: str) -> None:
-        me = str(user_id)
-        people = self._people()
-        if not (people.get(me) or {}).get("eligible") and not self._is_superadmin(me, people):
-            return
-        channels = self.repo.list_channels()
-        if not channels:
-            return
-        member_ids = {
-            str(row.get("conversation_id"))
-            for row in self.repo.memberships_for_user(me)
-            if row.get("conversation_id")
-        }
-        missing = [
-            {"conversation_id": str(channel["id"]), "user_id": me, "last_read_at": None}
-            for channel in channels
-            if str(channel.get("id")) not in member_ids
-        ]
-        if missing:
-            self.repo.add_members(missing)
-
     def list_conversations(self, current_user_id: str) -> List[Dict[str, Any]]:
-        self._ensure_channel_memberships(str(current_user_id))
         memberships = self.repo.memberships_for_user(str(current_user_id))
-        ids = [str(m.get("conversation_id")) for m in memberships if m.get("conversation_id")]
+        ids = [
+            str(m.get("conversation_id"))
+            for m in memberships
+            if m.get("conversation_id") and not m.get("hidden_at")
+        ]
         if not ids:
             return []
         conversations = self.repo.get_conversations(ids)
         return self._build_summaries(conversations, current_user_id)
 
     def get_conversation(self, conversation_id: str, current_user_id: str) -> Dict[str, Any]:
-        self._ensure_channel_memberships(str(current_user_id))
-        self.require_membership(conversation_id, str(current_user_id))
+        membership = self.require_membership(conversation_id, str(current_user_id))
+        if membership.get("hidden_at"):
+            self.repo.update_member(conversation_id, str(current_user_id), {"hidden_at": None})
         conversations = self.repo.get_conversations([conversation_id])
         if not conversations:
             raise MessengerError(404, "Conversation not found")
         return self._build_summaries(conversations, current_user_id)[0]
 
     def total_unread(self, current_user_id: str) -> int:
-        self._ensure_channel_memberships(str(current_user_id))
         memberships = self.repo.memberships_for_user(str(current_user_id))
         my_read = {
             str(m.get("conversation_id")): parse_ts(m.get("last_read_at"))
             for m in memberships
-            if m.get("conversation_id")
+            if m.get("conversation_id") and not m.get("hidden_at") and not m.get("muted")
         }
         return sum(self._unread_by_conversation(my_read, str(current_user_id)).values())
 
@@ -529,6 +514,9 @@ class MessengerService:
             key = direct_key(me, others[0])
             existing = self.repo.find_direct(key)
             if existing:
+                membership = self.repo.get_membership(str(existing["id"]), me)
+                if membership and membership.get("hidden_at"):
+                    self.repo.update_member(str(existing["id"]), me, {"hidden_at": None})
                 return self._build_summaries([existing], me, people)[0]
             try:
                 conversation = self.repo.create_conversation(
@@ -547,6 +535,9 @@ class MessengerService:
                 existing = self.repo.find_direct(key)
                 if not existing:
                     raise
+                membership = self.repo.get_membership(str(existing["id"]), me)
+                if membership and membership.get("hidden_at"):
+                    self.repo.update_member(str(existing["id"]), me, {"hidden_at": None})
                 return self._build_summaries([existing], me, people)[0]
         else:
             conversation = self.repo.create_conversation(
@@ -598,7 +589,9 @@ class MessengerService:
         }
         if clean_title.lower() in existing_titles:
             raise MessengerError(400, f"#{clean_title} already exists.")
-        extra = {str(uid) for uid in (member_ids or []) if uid and str(uid) != me}
+        extra = self._clean_chat_member_ids(member_ids or [], exclude=me)
+        if len(extra) + 1 > MAX_GROUP_MEMBERS:
+            raise MessengerError(400, f"A channel can have at most {MAX_GROUP_MEMBERS} people.")
         unknown = [uid for uid in extra if not (people.get(uid) or {}).get("eligible")]
         if unknown:
             raise MessengerError(400, "One or more selected people cannot be added to a chat.")
@@ -619,16 +612,11 @@ class MessengerService:
         except DuplicateChannelConversation as exc:
             raise MessengerError(400, f"#{clean_title} already exists.") from exc
         cid = str(conversation["id"])
-        channel_members = {
-            uid for uid, person in people.items() if person.get("eligible")
-        }
-        channel_members.add(me)
-        channel_members.update(extra)
         try:
             self.repo.add_members(
                 [
                     {"conversation_id": cid, "user_id": uid, "last_read_at": now_iso if uid == me else None}
-                    for uid in sorted(channel_members)
+                    for uid in [me, *extra]
                 ]
             )
         except Exception:
@@ -689,6 +677,67 @@ class MessengerService:
         updated = self.repo.update_conversation(conversation_id, fields)
         return self._build_summaries([updated or {**conversation, **fields}], me, people)[0]
 
+    @staticmethod
+    def _clean_chat_member_ids(member_ids: Iterable[str], *, exclude: Optional[str] = None) -> List[str]:
+        cleaned: List[str] = []
+        skip = str(exclude) if exclude else None
+        for raw in member_ids:
+            uid = str(raw).strip()
+            if uid and uid != skip and uid not in cleaned:
+                cleaned.append(uid)
+        return cleaned
+
+    def set_channel_members(
+        self,
+        conversation_id: str,
+        current_user_id: str,
+        member_ids: Iterable[str],
+    ) -> Dict[str, Any]:
+        """Replace the channel membership with the given Team Chat users."""
+        me = str(current_user_id)
+        self.require_membership(conversation_id, me)
+        conversations = self.repo.get_conversations([conversation_id])
+        if not conversations:
+            raise MessengerError(404, "Chat not found")
+        conversation = conversations[0]
+        kind = conversation_kind(conversation)
+        if kind != "channel":
+            raise MessengerError(400, "Only channels have a member list you can set.")
+        people = self._people()
+        created_by = str(conversation["created_by"]) if conversation.get("created_by") else None
+        if not self._can_manage(kind, created_by, me, people):
+            raise MessengerError(403, "You cannot change this channel.")
+
+        wanted = set(self._clean_chat_member_ids(member_ids))
+        wanted.add(me)
+        if created_by:
+            wanted.add(created_by)
+        if len(wanted) > MAX_GROUP_MEMBERS:
+            raise MessengerError(400, f"A channel can have at most {MAX_GROUP_MEMBERS} people.")
+
+        current_ids = {
+            str(row.get("user_id"))
+            for row in self.repo.members_of([conversation_id])
+            if row.get("user_id")
+        }
+        adding = [uid for uid in sorted(wanted - current_ids)]
+        unknown = [uid for uid in adding if not (people.get(uid) or {}).get("eligible")]
+        if unknown:
+            raise MessengerError(400, "One or more selected people cannot be added to a chat.")
+
+        if adding:
+            self.repo.add_members(
+                [
+                    {"conversation_id": conversation_id, "user_id": uid, "last_read_at": None}
+                    for uid in adding
+                ]
+            )
+        for uid in sorted(current_ids - wanted):
+            self.repo.remove_member(conversation_id, uid)
+        self.repo.update_conversation(conversation_id, {"updated_at": utcnow().isoformat()})
+        conversations = self.repo.get_conversations([conversation_id])
+        return self._build_summaries(conversations, me, people)[0]
+
     def _require_can_post(self, conversation_id: str, current_user_id: str) -> None:
         conversations = self.repo.get_conversations([conversation_id])
         if not conversations:
@@ -716,11 +765,26 @@ class MessengerService:
         if kind == "direct":
             raise MessengerError(400, "You can only leave group chats.")
         if kind == "channel":
-            raise MessengerError(400, "Channels stay available to everyone with Team Chat.")
+            raise MessengerError(400, "Ask a channel admin to remove you from this channel.")
         self.repo.remove_member(conversation_id, me)
         if not self.repo.members_of([conversation_id]):
             self.repo.delete_conversation(conversation_id)
             self._file_store().remove_conversation_files(conversation_id)
+
+    def hide_conversation(self, conversation_id: str, current_user_id: str) -> None:
+        """Remove the chat from this user's list without deleting the conversation."""
+        me = str(current_user_id)
+        self.require_membership(conversation_id, me)
+        self.repo.update_member(conversation_id, me, {"hidden_at": utcnow().isoformat()})
+
+    def set_muted(self, conversation_id: str, current_user_id: str, muted: bool) -> Dict[str, Any]:
+        me = str(current_user_id)
+        self.require_membership(conversation_id, me)
+        self.repo.update_member(conversation_id, me, {"muted": bool(muted)})
+        conversations = self.repo.get_conversations([conversation_id])
+        if not conversations:
+            raise MessengerError(404, "Conversation not found")
+        return self._build_summaries(conversations, me)[0]
 
     # --- Messages -------------------------------------------------------------
 
@@ -795,6 +859,8 @@ class MessengerService:
         )
         # Sending implies you have read everything up to your own message.
         self.repo.set_last_read(conversation_id, me, created_at)
+        # A new message brings the chat back for anyone who deleted it from their list.
+        self.repo.unhide_conversation(conversation_id)
         return serialize_message(saved, reactions=[])
 
     def unsend_message(self, message_id: str, current_user_id: str) -> Dict[str, Any]:
