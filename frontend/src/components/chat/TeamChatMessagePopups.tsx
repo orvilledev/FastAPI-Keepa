@@ -4,11 +4,10 @@ import { useOptionalTeamChatFloat } from '../../contexts/TeamChatFloatContext'
 import { messengerApi, type ChatConversation } from '../../services/api'
 import {
   chatHref,
-  ensureTeamChatNotificationPermission,
+  closeTeamChatOsNotifications,
   isDocumentHidden,
-  showTeamChatOsNotification,
 } from '../../lib/teamChatNotify'
-import { isTeamChatSoundEnabled, playTeamChatSound, unlockTeamChatSound } from '../../lib/teamChatSound'
+import { playTeamChatSound, unlockTeamChatSound } from '../../lib/teamChatSound'
 import {
   notifyChatUnreadChanged,
   subscribeMessengerRealtime,
@@ -72,8 +71,8 @@ type Props = {
 }
 
 /**
- * Global Team Chat alerts: in-app toast when another thread gets a message,
- * and a browser OS notification when the tab is hidden.
+ * Global Team Chat alerts: in-app toast when another thread gets a message.
+ * Chat messages do not raise Windows or browser system notifications.
  */
 export default function TeamChatMessagePopups({ myId, enabled }: Props) {
   const navigate = useNavigate()
@@ -201,8 +200,7 @@ export default function TeamChatMessagePopups({ myId, enabled }: Props) {
   useEffect(() => {
     if (!enabled || !myId) return
 
-    // Soft ask once Team Chat users are signed in; browsers may still require a gesture.
-    void ensureTeamChatNotificationPermission()
+    void closeTeamChatOsNotifications()
 
     const unlockSound = () => unlockTeamChatSound()
     window.addEventListener('pointerdown', unlockSound, { once: true })
@@ -241,11 +239,7 @@ export default function TeamChatMessagePopups({ myId, enabled }: Props) {
           null
         const senderName = sender?.name || 'Someone'
         const preview = previewFromRow(row)
-        const osTitle = displayName(senderName)
-        const osBody = isGroup ? `${conversationLabel}\n${preview}` : preview
 
-        // Always show the Messenger-style chathead on the page. The Windows/browser
-        // system toast is only a backup when this tab is not visible at all.
         pushToast({
           id: row.id,
           conversationId: row.conversation_id,
@@ -255,18 +249,6 @@ export default function TeamChatMessagePopups({ myId, enabled }: Props) {
           senderName,
           senderId: row.sender_id || row.conversation_id,
         })
-        if (isDocumentHidden()) {
-          await showTeamChatOsNotification(
-            {
-              messageId: row.id,
-              conversationId: row.conversation_id,
-              title: osTitle,
-              body: osBody,
-              silent: isTeamChatSoundEnabled(),
-            },
-            (clicked) => openChat(clicked.conversationId),
-          )
-        }
       })()
     })
 

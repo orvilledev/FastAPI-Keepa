@@ -24,7 +24,6 @@ import {
   type RealtimeReactionRow,
 } from '../../lib/messengerRealtime'
 import { ChatUploadError, uploadChatFile } from '../../lib/chatFileUpload'
-import { ensureTeamChatNotificationPermission } from '../../lib/teamChatNotify'
 import { rememberMutedConversations, setConversationMuted } from '../../lib/teamChatPreferences'
 import AttachmentView, { FileCard } from './ChatAttachment'
 import ChatAvatar, { ConversationAvatar } from './ChatAvatar'
@@ -557,11 +556,6 @@ export function TeamChatView({
 
   const draft = activeId ? drafts[activeId] ?? '' : ''
   const stagedFiles = useMemo(() => (activeId ? staged[activeId] ?? [] : []), [activeId, staged])
-
-  // Ask once while the user is on Team Chat so background OS popups can work on the web.
-  useEffect(() => {
-    void ensureTeamChatNotificationPermission()
-  }, [])
 
   const selectConversation = useCallback(
     (nextConversationId: string | null, replace = false) => {
