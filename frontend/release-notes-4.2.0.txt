@@ -1,0 +1,17 @@
+MSW Overwatch 4.2.0 — desktop and web release
+
+Feature release since 4.1.7. Installers and auto-update use GitHub Releases. The desktop app checks for updates on its own (startup, every 4 hours, and after sleep) and installs a downloaded update the next time you quit. You can still use **Check for Updates** / **Install now** to apply immediately.
+
+## What's new
+- Team Chat can float, dock, or open as its own Windows window so you can keep chatting while using other tools
+- Team Chat stays pinned under My Space, including when the rest of the sidebar is hidden
+- Team Chat: unread messages highlight the sidebar item and show the unread count
+- Team Chat channels, with optional posting lock, rename, and icons
+- Team Chat: hide a chat or channel from your list without deleting the conversation
+- Team Chat: mute a chat or channel, or turn notifications back on
+- Team Chat: channel owners and superadmins can set who belongs to a channel
+- Team Chat: reaction emojis stay fully visible on short messages
+- Team Chat is available to Label, Pack, and Warehouse1 station accounts, plus Matt, Marquez, and Rhett
+
+## Upgrade from 4.1.7
+Windows desktop: open MSW Overwatch and wait a few seconds — it should find 4.2.0, download it, then prompt to install now or later. Web/PWA users get 4.2.0 on the next deploy/refresh.
