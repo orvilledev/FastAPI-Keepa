@@ -1,6 +1,7 @@
 """Team Chat rules: who can chat, conversation summaries, unread counts, read receipts."""
 from __future__ import annotations
 
+import logging
 import os
 import re
 import uuid
@@ -14,6 +15,7 @@ from app.repositories.messenger_repository import (
     DuplicateDirectConversation,
     MessengerFileStore,
     MessengerRepository,
+    MessengerStorageError,
 )
 from app.repositories.user_presence_repository import ONLINE_GRACE_SECONDS, display_label
 
@@ -28,6 +30,12 @@ MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024
 MAX_FILE_NAME_LENGTH = 255
 PREVIEW_LINK_SECONDS = 60 * 60
 DOWNLOAD_LINK_SECONDS = 5 * 60
+IMAGE_LINK_SECONDS = 24 * 60 * 60
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+_IMAGE_MIME_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp"}
+_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
+logger = logging.getLogger(__name__)
+_FALLBACK_IMAGE_PRESENT: Dict[str, bool] = {}
 _LEGACY_SUPERADMIN_EMAIL = "orvillebarba@gmail.com"
 _MIME_PATTERN = re.compile(r"^[\w.+-]+/[\w.+-]+$")
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
@@ -212,6 +220,24 @@ def _attachment_path_pattern(conversation_id: str, user_id: str) -> "re.Pattern[
     )
 
 
+def _fallback_image_path(conversation_id: str) -> str:
+    return f"{conversation_id}/avatar/current"
+
+
+def _image_path_pattern(conversation_id: str, user_id: str) -> "re.Pattern[str]":
+    return re.compile(
+        rf"^{re.escape(conversation_id)}/avatar/(?:current|{re.escape(user_id)}/[0-9a-f]{{32}}(?:\.[a-z0-9]{{1,10}})?)$"
+    )
+
+
+def _is_allowed_chat_image(file_name: str, mime_type: Optional[str] = None) -> bool:
+    ext = os.path.splitext(file_name or "")[1].lower()
+    mime = _clean_mime(mime_type) if mime_type else ""
+    if mime in _IMAGE_MIME_TYPES:
+        return True
+    return ext in _IMAGE_EXTENSIONS
+
+
 def _format_size(size: int) -> str:
     return f"{size / (1024 * 1024):.0f} MB"
 
@@ -364,6 +390,7 @@ class MessengerService:
             kind = conversation_kind(conv)
             created_by = str(conv["created_by"]) if conv.get("created_by") else None
             posting_restricted = bool(conv.get("posting_restricted")) if kind == "channel" else False
+            can_manage = self._can_manage(kind, created_by, me, people)
             summaries.append(
                 {
                     "id": cid,
@@ -371,9 +398,11 @@ class MessengerService:
                     "kind": kind,
                     "title": conv.get("title"),
                     "icon": conv.get("icon") or None,
+                    "image_url": self._conversation_image_url(self._resolved_image_path(conv)),
                     "posting_restricted": posting_restricted,
                     "can_post": self._can_post(kind, posting_restricted, created_by, me, people),
-                    "can_manage": self._can_manage(kind, created_by, me, people),
+                    "can_manage": can_manage,
+                    "can_customize": kind == "direct" or can_manage,
                     "created_by": created_by,
                     "created_at": conv.get("created_at"),
                     "last_message_at": conv.get("last_message_at"),
@@ -436,6 +465,54 @@ class MessengerService:
         if kind == "group":
             return True
         return created_by == str(user_id) or self._is_superadmin(user_id, people)
+
+    def _can_customize(
+        self,
+        kind: str,
+        created_by: Optional[str],
+        user_id: str,
+        people: Dict[str, Dict[str, Any]],
+    ) -> bool:
+        if kind == "direct":
+            return True
+        return self._can_manage(kind, created_by, user_id, people)
+
+    def _image_column_available(self) -> bool:
+        checker = getattr(self.repo, "image_column_available", None)
+        if checker is None:
+            return True
+        try:
+            return bool(checker())
+        except Exception:
+            return True
+
+    def _resolved_image_path(self, conv: Dict[str, Any]) -> Optional[str]:
+        path = str(conv.get("image_path") or "").strip()
+        if path:
+            return path
+        if "image_path" in conv or self._image_column_available():
+            return None
+        conversation_id = str(conv.get("id") or "")
+        fallback = _fallback_image_path(conversation_id)
+        cached = _FALLBACK_IMAGE_PRESENT.get(conversation_id)
+        if cached is not None:
+            return fallback if cached else None
+        try:
+            present = bool(self._file_store().stat(fallback))
+        except Exception:
+            return None
+        _FALLBACK_IMAGE_PRESENT[conversation_id] = present
+        return fallback if present else None
+
+    def _conversation_image_url(self, image_path: Any) -> Optional[str]:
+        path = str(image_path or "").strip()
+        if not path:
+            return None
+        try:
+            return self._file_store().create_download_url(path, expires_in=IMAGE_LINK_SECONDS)
+        except Exception as exc:
+            logger.warning("Team Chat: could not sign conversation image %s: %s", path, exc)
+            return None
 
     def _can_post(
         self,
@@ -670,12 +747,17 @@ class MessengerService:
         kind = conversation_kind(conversation)
         people = self._people()
         created_by = str(conversation["created_by"]) if conversation.get("created_by") else None
-        if kind == "direct":
+        if kind == "direct" and update_title:
             raise MessengerError(400, "Direct chats cannot be renamed.")
-        if not self._can_manage(kind, created_by, me, people):
+        if kind == "direct":
+            if not self._can_customize(kind, created_by, me, people):
+                raise MessengerError(403, "You cannot change this chat.")
+        elif not self._can_manage(kind, created_by, me, people):
             raise MessengerError(403, "You cannot change this chat.")
         fields: Dict[str, Any] = {"updated_at": utcnow().isoformat()}
         if update_title:
+            if kind == "direct":
+                raise MessengerError(400, "Direct chats cannot be renamed.")
             if kind == "channel":
                 clean_title = normalize_channel_title(title)
                 taken = {
@@ -1105,6 +1187,131 @@ class MessengerService:
             raise MessengerError(400, "That file does not belong to you.")
         if self.repo.message_with_attachment(path):
             raise MessengerError(409, "That file was already sent. Unsend the message instead.")
+        self._file_store().remove([path])
+
+    def _require_can_customize(self, conversation_id: str, user_id: str) -> Dict[str, Any]:
+        me = str(user_id)
+        self.require_membership(conversation_id, me)
+        conversations = self.repo.get_conversations([conversation_id])
+        if not conversations:
+            raise MessengerError(404, "Chat not found")
+        conversation = conversations[0]
+        kind = conversation_kind(conversation)
+        people = self._people()
+        created_by = str(conversation["created_by"]) if conversation.get("created_by") else None
+        if not self._can_customize(kind, created_by, me, people):
+            raise MessengerError(403, "You cannot change this chat.")
+        return conversation
+
+    def prepare_image_upload(
+        self,
+        conversation_id: str,
+        current_user_id: str,
+        *,
+        file_name: str,
+        size: int,
+    ) -> Dict[str, Any]:
+        """Reserve a storage path for a custom chat or channel image."""
+        me = str(current_user_id)
+        if size <= 0:
+            raise MessengerError(400, "That image is empty.")
+        if size > MAX_IMAGE_BYTES:
+            raise MessengerError(413, f"Images can be at most {_format_size(MAX_IMAGE_BYTES)}.")
+        name = clean_file_name(file_name)
+        if not _is_allowed_chat_image(name):
+            raise MessengerError(400, "Upload a PNG, JPG, GIF, or WebP image.")
+        self._require_can_customize(conversation_id, me)
+        if self._image_column_available():
+            path = f"{conversation_id}/avatar/{me}/{uuid.uuid4().hex}{_storage_extension(name)}"
+        else:
+            path = _fallback_image_path(conversation_id)
+        upload_url = self._file_store().create_upload_url(path)
+        return {"path": path, "upload_url": upload_url, "max_bytes": MAX_IMAGE_BYTES}
+
+    def set_conversation_image(
+        self, conversation_id: str, current_user_id: str, path: str
+    ) -> Dict[str, Any]:
+        """Save an uploaded image as the custom photo for this chat or channel."""
+        me = str(current_user_id)
+        conversation = self._require_can_customize(conversation_id, me)
+        clean_path = str(path or "").strip()
+        if not _image_path_pattern(conversation_id, me).match(clean_path):
+            raise MessengerError(400, "That image does not belong to this conversation.")
+        files = self._file_store()
+        stored = files.stat(clean_path)
+        if not stored:
+            raise MessengerError(400, "The image upload did not finish. Please try again.")
+        if stored["size"] <= 0:
+            files.remove([clean_path])
+            raise MessengerError(400, "That image is empty.")
+        if stored["size"] > MAX_IMAGE_BYTES:
+            files.remove([clean_path])
+            raise MessengerError(413, f"Images can be at most {_format_size(MAX_IMAGE_BYTES)}.")
+        mime = _clean_mime(stored.get("mime_type"))
+        if mime not in _IMAGE_MIME_TYPES and mime != "application/octet-stream":
+            files.remove([clean_path])
+            raise MessengerError(400, "Upload a PNG, JPG, GIF, or WebP image.")
+        if (
+            mime == "application/octet-stream"
+            and not _is_allowed_chat_image(clean_path)
+            and not clean_path.endswith("/avatar/current")
+        ):
+            files.remove([clean_path])
+            raise MessengerError(400, "Upload a PNG, JPG, GIF, or WebP image.")
+        previous = str(self._resolved_image_path(conversation) or "").strip()
+        try:
+            updated = self.repo.update_conversation(
+                conversation_id,
+                {"image_path": clean_path, "updated_at": utcnow().isoformat()},
+            )
+        except MessengerStorageError:
+            if self._image_column_available():
+                raise
+            updated = None
+        if previous and previous != clean_path:
+            files.remove([previous])
+        conversations = self.repo.get_conversations([conversation_id])
+        summary_source = conversations or [updated or {**conversation, "image_path": clean_path}]
+        if summary_source and "image_path" not in summary_source[0]:
+            summary_source = [{**summary_source[0], "image_path": clean_path}]
+        _FALLBACK_IMAGE_PRESENT[conversation_id] = True
+        return self._build_summaries(summary_source, me)[0]
+
+    def clear_conversation_image(self, conversation_id: str, current_user_id: str) -> Dict[str, Any]:
+        """Remove the custom photo so the chat or channel falls back to its icon."""
+        me = str(current_user_id)
+        conversation = self._require_can_customize(conversation_id, me)
+        previous = str(self._resolved_image_path(conversation) or "").strip()
+        try:
+            self.repo.update_conversation(
+                conversation_id,
+                {"image_path": None, "updated_at": utcnow().isoformat()},
+            )
+        except MessengerStorageError:
+            if self._image_column_available():
+                raise
+        if previous:
+            self._file_store().remove([previous])
+        fallback = _fallback_image_path(conversation_id)
+        if fallback != previous:
+            self._file_store().remove([fallback])
+        conversations = self.repo.get_conversations([conversation_id])
+        cleared = conversations[0] if conversations else {**conversation, "image_path": None}
+        if "image_path" not in cleared:
+            cleared = {**cleared, "image_path": None}
+        _FALLBACK_IMAGE_PRESENT[conversation_id] = False
+        return self._build_summaries([cleared], me)[0]
+
+    def discard_image_upload(self, conversation_id: str, current_user_id: str, path: str) -> None:
+        """Delete a custom image the user uploaded but did not save."""
+        me = str(current_user_id)
+        self.require_membership(conversation_id, me)
+        if not _image_path_pattern(conversation_id, me).match(path or ""):
+            raise MessengerError(400, "That image does not belong to you.")
+        conversations = self.repo.get_conversations([conversation_id])
+        current = str(self._resolved_image_path(conversations[0]) if conversations else "")
+        if current and current == path:
+            raise MessengerError(409, "That image is already in use.")
         self._file_store().remove([path])
 
     def _verified_attachment(

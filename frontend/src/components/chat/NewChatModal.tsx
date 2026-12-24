@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ChatUser } from '../../services/api'
 import ChatAvatar, { ChannelAvatar, GroupAvatar } from './ChatAvatar'
+import ConversationImageField from './ConversationImageField'
 import EmojiPicker from './EmojiPicker'
 
 export interface NewChatCreate {
@@ -8,6 +9,7 @@ export interface NewChatCreate {
   memberIds: string[]
   title: string
   icon: string | null
+  imageFile: File | null
   postingRestricted: boolean
 }
 
@@ -39,9 +41,34 @@ export default function NewChatModal({
   const [selected, setSelected] = useState<string[]>([])
   const [title, setTitle] = useState('')
   const [icon, setIcon] = useState<string | null>(null)
+  const [imageFile, setImageFile] = useState<File | null>(null)
+  const [imagePreview, setImagePreview] = useState<string | null>(null)
   const [postingRestricted, setPostingRestricted] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    return () => {
+      if (imagePreview) URL.revokeObjectURL(imagePreview)
+    }
+  }, [imagePreview])
+
+  const pickImage = (file: File) => {
+    setImageFile(file)
+    setImagePreview((current) => {
+      if (current) URL.revokeObjectURL(current)
+      return URL.createObjectURL(file)
+    })
+    setIcon(null)
+  }
+
+  const clearImage = () => {
+    setImageFile(null)
+    setImagePreview((current) => {
+      if (current) URL.revokeObjectURL(current)
+      return null
+    })
+  }
 
   useEffect(() => {
     searchRef.current?.focus()
@@ -87,7 +114,8 @@ export default function NewChatModal({
         kind: 'channel',
         memberIds: selected,
         title: channelName,
-        icon,
+        icon: imageFile ? null : icon,
+        imageFile,
         postingRestricted,
       })
       return
@@ -97,7 +125,8 @@ export default function NewChatModal({
       kind: isGroup ? 'group' : 'direct',
       memberIds: selected,
       title: isGroup ? title.trim() : '',
-      icon: isGroup ? icon : null,
+      icon: isGroup && !imageFile ? icon : null,
+      imageFile,
       postingRestricted: false,
     })
   }
@@ -166,7 +195,7 @@ export default function NewChatModal({
           {mode === 'channel' ? (
             <>
               <div className="flex items-center gap-3">
-                <ChannelAvatar icon={icon} />
+                <ChannelAvatar icon={icon} imageUrl={imagePreview} />
                 <div className="relative min-w-0 flex-1">
                   <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400">#</span>
                   <input
@@ -248,7 +277,7 @@ export default function NewChatModal({
               />
               {isGroup && (
                 <div className="flex items-center gap-2">
-                  <GroupAvatar members={selectedUsers} icon={icon} />
+                  <GroupAvatar members={selectedUsers} icon={icon} imageUrl={imagePreview} />
                   <input
                     type="text"
                     value={title}
@@ -260,6 +289,15 @@ export default function NewChatModal({
                 </div>
               )}
             </>
+          )}
+
+          {(mode === 'channel' || isGroup || selected.length === 1) && (
+            <ConversationImageField
+              previewUrl={imagePreview}
+              disabled={creating}
+              onPick={pickImage}
+              onRemove={clearImage}
+            />
           )}
 
           {(mode === 'channel' || isGroup) && (
@@ -286,7 +324,10 @@ export default function NewChatModal({
                 placement="below"
                 className="left-0"
                 onClose={() => setPickerOpen(false)}
-                onPick={(emoji) => setIcon(emoji)}
+                onPick={(emoji) => {
+                  setIcon(emoji)
+                  clearImage()
+                }}
               />
             </div>
           )}

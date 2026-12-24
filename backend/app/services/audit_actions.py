@@ -58,6 +58,7 @@ _NEVER_LOGGED: Tuple[Pattern[str], ...] = tuple(
         r"^/api/v1/messenger/conversations/[^/]+/read$",
         r"^/api/v1/messenger/conversations/[^/]+/messages$",
         r"^/api/v1/messenger/conversations/[^/]+/attachments(/discard)?$",
+        r"^/api/v1/messenger/conversations/[^/]+/image/discard$",
     )
 )
 
@@ -392,6 +393,10 @@ _ROUTES: Tuple[_Route, ...] = (
        "team_chat.conversation_create", "other", "Started a Team Chat conversation"),
     _r("PATCH", r"^/api/v1/messenger/conversations/[^/]+$",
        "team_chat.conversation_update", "other", "Updated a Team Chat group or channel"),
+    _r("PUT", r"^/api/v1/messenger/conversations/[^/]+/image$",
+       "team_chat.image", "other", "Updated a Team Chat photo"),
+    _r("DELETE", r"^/api/v1/messenger/conversations/[^/]+/image$",
+       "team_chat.image_remove", "other", "Removed a Team Chat photo"),
     _r("PUT", r"^/api/v1/messenger/conversations/[^/]+/members$",
        "team_chat.members", "other", "Updated Team Chat channel members"),
     _r("PATCH", r"^/api/v1/messenger/messages/[^/]+$",

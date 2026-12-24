@@ -22,8 +22,9 @@ FILES_BUCKET = "team-chat-files"
 MIGRATION_HINT = (
     "Team Chat is not set up yet (or is missing its latest update). Run "
     "backend/database/migrations/create_messenger_chat.sql, "
-    "backend/database/migrations/add_messenger_channels.sql, and "
-    "backend/database/migrations/add_messenger_member_preferences.sql in the Supabase SQL Editor."
+    "backend/database/migrations/add_messenger_channels.sql, "
+    "backend/database/migrations/add_messenger_member_preferences.sql, and "
+    "backend/database/migrations/add_messenger_conversation_images.sql in the Supabase SQL Editor."
 )
 PREFERENCES_HINT = (
     "Team Chat mute and delete options are not set up yet. Run "
@@ -49,8 +50,17 @@ FILES_HINT = (
     "File sharing is not set up yet. Run backend/database/migrations/create_messenger_chat.sql "
     "in the Supabase SQL Editor to create the team-chat-files storage bucket."
 )
+IMAGES_HINT = (
+    "Custom chat images are not set up yet. Run "
+    "backend/database/migrations/add_messenger_conversation_images.sql in the Supabase SQL Editor."
+)
 
 _CONVERSATION_COLUMNS = (
+    "id, is_group, title, direct_key, created_by, last_message_at, "
+    "last_message_preview, last_message_sender_id, created_at, updated_at, "
+    "kind, icon, posting_restricted, image_path"
+)
+_CONVERSATION_COLUMNS_NO_IMAGE = (
     "id, is_group, title, direct_key, created_by, last_message_at, "
     "last_message_preview, last_message_sender_id, created_at, updated_at, "
     "kind, icon, posting_restricted"
@@ -73,6 +83,7 @@ _MESSAGE_COLUMNS_LEGACY = (
 )
 # PostgREST URLs get long with big IN lists; chunk to stay well under limits.
 _IN_CHUNK = 150
+_IMAGE_COLUMN_AVAILABLE: Optional[bool] = None
 
 
 class MessengerStorageError(RuntimeError):
@@ -113,6 +124,16 @@ def _is_missing_table_error(exc: Exception) -> bool:
 def _is_missing_channel_column_error(exc: Exception) -> bool:
     message = _message(exc)
     return any(column in message for column in ("kind", "icon", "posting_restricted")) and (
+        "does not exist" in message
+        or "schema cache" in message
+        or "could not find" in message
+        or "pgrst204" in message
+    )
+
+
+def _is_missing_image_column_error(exc: Exception) -> bool:
+    message = _message(exc)
+    return "image_path" in message and (
         "does not exist" in message
         or "schema cache" in message
         or "could not find" in message
@@ -164,6 +185,8 @@ def _storage_error(action: str, exc: Exception) -> MessengerStorageError:
         return MessengerStorageError(PREFERENCES_HINT, missing_tables=True)
     if _is_missing_channel_column_error(exc):
         return MessengerStorageError(CHANNELS_HINT, missing_tables=True)
+    if _is_missing_image_column_error(exc):
+        return MessengerStorageError(IMAGES_HINT, missing_tables=True)
     if _is_missing_table_error(exc):
         return MessengerStorageError(MIGRATION_HINT, missing_tables=True)
     return MessengerStorageError(f"Failed to {action}: {exc}")
@@ -213,17 +236,47 @@ class MessengerRepository:
 
     # --- Conversations --------------------------------------------------------
 
+    def image_column_available(self) -> bool:
+        """True when messenger_conversations.image_path exists."""
+        global _IMAGE_COLUMN_AVAILABLE
+        if _IMAGE_COLUMN_AVAILABLE is not None:
+            return _IMAGE_COLUMN_AVAILABLE
+        try:
+            self.db.table(CONVERSATIONS).select("image_path").limit(1).execute()
+            _IMAGE_COLUMN_AVAILABLE = True
+        except Exception as exc:
+            if not _is_missing_image_column_error(exc):
+                raise _storage_error("check chat images", exc) from exc
+            logger.warning("Team Chat: image_path column missing; using storage fallback. %s", IMAGES_HINT)
+            _IMAGE_COLUMN_AVAILABLE = False
+        return _IMAGE_COLUMN_AVAILABLE
+
+    def _select_conversations(self, query_factory) -> List[Dict[str, Any]]:
+        global _IMAGE_COLUMN_AVAILABLE
+        if _IMAGE_COLUMN_AVAILABLE is False:
+            return _rows(query_factory(_CONVERSATION_COLUMNS_NO_IMAGE).execute())
+        try:
+            rows = _rows(query_factory(_CONVERSATION_COLUMNS).execute())
+            _IMAGE_COLUMN_AVAILABLE = True
+            return rows
+        except Exception as exc:
+            if not _is_missing_image_column_error(exc):
+                raise
+            logger.warning("Team Chat: image_path column missing; using defaults. %s", IMAGES_HINT)
+            _IMAGE_COLUMN_AVAILABLE = False
+            return _rows(query_factory(_CONVERSATION_COLUMNS_NO_IMAGE).execute())
+
     def get_conversations(self, conversation_ids: Iterable[str]) -> List[Dict[str, Any]]:
         out: List[Dict[str, Any]] = []
         try:
             for chunk in _chunks(conversation_ids):
-                response = (
-                    self.db.table(CONVERSATIONS)
-                    .select(_CONVERSATION_COLUMNS)
-                    .in_("id", chunk)
-                    .execute()
+                out.extend(
+                    self._select_conversations(
+                        lambda columns, chunk=chunk: self.db.table(CONVERSATIONS)
+                        .select(columns)
+                        .in_("id", chunk)
+                    )
                 )
-                out.extend(_rows(response))
         except Exception as exc:
             logger.error("Team Chat: failed to load conversations: %s", exc)
             raise _storage_error("load conversations", exc) from exc
@@ -231,30 +284,24 @@ class MessengerRepository:
 
     def list_channels(self) -> List[Dict[str, Any]]:
         try:
-            response = (
-                self.db.table(CONVERSATIONS)
-                .select(_CONVERSATION_COLUMNS)
-                .eq("kind", "channel")
-                .execute()
+            return self._select_conversations(
+                lambda columns: self.db.table(CONVERSATIONS).select(columns).eq("kind", "channel")
             )
         except Exception as exc:
             logger.error("Team Chat: failed to list channels: %s", exc)
             raise _storage_error("load channels", exc) from exc
-        return _rows(response)
 
     def find_direct(self, direct_key: str) -> Optional[Dict[str, Any]]:
         try:
-            response = (
-                self.db.table(CONVERSATIONS)
-                .select(_CONVERSATION_COLUMNS)
+            rows = self._select_conversations(
+                lambda columns: self.db.table(CONVERSATIONS)
+                .select(columns)
                 .eq("direct_key", direct_key)
                 .limit(1)
-                .execute()
             )
         except Exception as exc:
             logger.error("Team Chat: failed to look up direct conversation: %s", exc)
             raise _storage_error("load the conversation", exc) from exc
-        rows = _rows(response)
         return rows[0] if rows else None
 
     def create_conversation(self, row: Dict[str, Any]) -> Dict[str, Any]:
@@ -276,6 +323,8 @@ class MessengerRepository:
         try:
             self.db.table(CONVERSATIONS).update(patch).eq("id", conversation_id).execute()
         except Exception as exc:
+            if "image_path" in patch and _is_missing_image_column_error(exc):
+                raise MessengerStorageError(IMAGES_HINT, missing_tables=True) from exc
             logger.error("Team Chat: failed to update conversation %s: %s", conversation_id, exc)
             raise _storage_error("update the conversation", exc) from exc
 

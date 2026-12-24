@@ -40,11 +40,12 @@ export function uploadChatFile(
   uploadUrl: string,
   file: File,
   onProgress: (fraction: number) => void,
+  upsert = false,
 ): ChatUploadHandle {
   const xhr = new XMLHttpRequest()
   const promise = new Promise<void>((resolve, reject) => {
     xhr.open('PUT', uploadUrl)
-    xhr.setRequestHeader('x-upsert', 'false')
+    xhr.setRequestHeader('x-upsert', upsert ? 'true' : 'false')
     const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
     if (anonKey) xhr.setRequestHeader('apikey', anonKey)
     xhr.upload.onprogress = (event) => {

@@ -66,6 +66,10 @@ class DiscardUploadBody(BaseModel):
     path: str = Field(..., min_length=1, max_length=300)
 
 
+class ConversationImageBody(BaseModel):
+    path: str = Field(..., min_length=1, max_length=300)
+
+
 class ReactionBody(BaseModel):
     emoji: str = Field(..., min_length=1, max_length=16)
 
@@ -243,6 +247,62 @@ def send_message(
             payload.body,
             payload.attachment.model_dump() if payload.attachment else None,
         )
+
+
+@router.post("/conversations/{conversation_id}/image", status_code=status.HTTP_201_CREATED)
+def request_image_upload(
+    conversation_id: UUID,
+    payload: UploadRequestBody,
+    current_user: dict = Depends(get_current_user),
+    db: Client = Depends(get_supabase),
+):
+    """One-time link for the browser to upload a custom chat or channel image."""
+    with _errors("prepare the image upload"):
+        return _service(db).prepare_image_upload(
+            str(conversation_id),
+            current_user["id"],
+            file_name=payload.file_name,
+            size=payload.size,
+        )
+
+
+@router.put("/conversations/{conversation_id}/image")
+def set_conversation_image(
+    conversation_id: UUID,
+    payload: ConversationImageBody,
+    current_user: dict = Depends(get_current_user),
+    db: Client = Depends(get_supabase),
+):
+    """Save an uploaded image as the custom photo for this chat or channel."""
+    with _errors("save the chat image"):
+        return _service(db).set_conversation_image(
+            str(conversation_id),
+            current_user["id"],
+            payload.path,
+        )
+
+
+@router.delete("/conversations/{conversation_id}/image")
+def clear_conversation_image(
+    conversation_id: UUID,
+    current_user: dict = Depends(get_current_user),
+    db: Client = Depends(get_supabase),
+):
+    """Remove the custom photo from this chat or channel."""
+    with _errors("remove the chat image"):
+        return _service(db).clear_conversation_image(str(conversation_id), current_user["id"])
+
+
+@router.post("/conversations/{conversation_id}/image/discard")
+def discard_image_upload(
+    conversation_id: UUID,
+    payload: DiscardUploadBody,
+    current_user: dict = Depends(get_current_user),
+    db: Client = Depends(get_supabase),
+):
+    with _errors("discard the image upload"):
+        _service(db).discard_image_upload(str(conversation_id), current_user["id"], payload.path)
+        return {"discarded": True}
 
 
 @router.post("/conversations/{conversation_id}/attachments", status_code=status.HTTP_201_CREATED)

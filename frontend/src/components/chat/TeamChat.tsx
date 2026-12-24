@@ -27,7 +27,8 @@ import { ChatUploadError, uploadChatFile } from '../../lib/chatFileUpload'
 import { ensureTeamChatNotificationPermission } from '../../lib/teamChatNotify'
 import { rememberMutedConversations, setConversationMuted } from '../../lib/teamChatPreferences'
 import AttachmentView, { FileCard } from './ChatAttachment'
-import ChatAvatar, { ChannelAvatar, GroupAvatar } from './ChatAvatar'
+import ChatAvatar, { ConversationAvatar } from './ChatAvatar'
+import { uploadConversationImage } from '../../lib/chatConversationImage'
 import ChatSettingsModal from './ChatSettingsModal'
 import EmojiPicker, { QUICK_REACTIONS } from './EmojiPicker'
 import { clampFloatingElement } from './clampFloatingElement'
@@ -1272,11 +1273,11 @@ export function TeamChatView({
     const request: NewChatCreate =
       'kind' in payload
         ? payload
-        : { kind: payload.memberIds.length > 1 ? 'group' : 'direct', memberIds: payload.memberIds, title: payload.title, icon: null, postingRestricted: false }
+        : { kind: payload.memberIds.length > 1 ? 'group' : 'direct', memberIds: payload.memberIds, title: payload.title, icon: null, imageFile: null, postingRestricted: false }
     setCreating(true)
     setCreateError(null)
     try {
-      const conversation = await messengerApi.createConversation({
+      let conversation = await messengerApi.createConversation({
         member_ids: request.memberIds,
         ...(request.title ? { title: request.title } : {}),
         ...(request.kind === 'channel' ? { kind: 'channel', posting_restricted: request.postingRestricted } : {}),
@@ -1286,6 +1287,14 @@ export function TeamChatView({
       setShowNewChat(false)
       setSearch('')
       selectConversation(conversation.id)
+      if (request.imageFile) {
+        try {
+          conversation = await uploadConversationImage(conversation.id, request.imageFile)
+          upsertConversation(conversation)
+        } catch (err) {
+          setActionError(errorText(err, 'The chat was created, but the image could not be uploaded.'))
+        }
+      }
     } catch (err) {
       setCreateError(errorText(err, request.kind === 'channel' ? 'Could not create the channel.' : 'Could not start the conversation.'))
     } finally {
@@ -1303,6 +1312,8 @@ export function TeamChatView({
   const saveChatSettings = async (patch: {
     title: string
     icon: string | null
+    imageFile: File | null
+    clearImage: boolean
     postingRestricted?: boolean
     memberIds?: string[]
   }) => {
@@ -1310,13 +1321,19 @@ export function TeamChatView({
     setSavingSettings(true)
     setSettingsError(null)
     try {
+      const isDirect = conversationKind(activeConversation) === 'direct'
       let updated = await messengerApi.updateConversation(activeConversation.id, {
-        title: patch.title,
+        ...(isDirect ? {} : { title: patch.title }),
         ...(patch.icon ? { icon: patch.icon } : { clear_icon: true }),
         ...(patch.postingRestricted !== undefined ? { posting_restricted: patch.postingRestricted } : {}),
       })
       if (conversationKind(activeConversation) === 'channel' && patch.memberIds) {
         updated = await messengerApi.setChannelMembers(activeConversation.id, patch.memberIds)
+      }
+      if (patch.imageFile) {
+        updated = await uploadConversationImage(activeConversation.id, patch.imageFile)
+      } else if (patch.clearImage && activeConversation.image_url) {
+        updated = await messengerApi.clearConversationImage(activeConversation.id)
       }
       upsertConversation(updated)
       setShowSettings(false)
@@ -1832,7 +1849,6 @@ export function TeamChatView({
 
   const renderConversationRow = (conversation: ChatConversation) => {
     const title = conversationTitle(conversation, myId)
-    const others = otherMembers(conversation, myId)
     const unread = conversation.unread_count > 0
     const isActive = conversation.id === activeId
     const menuOpen = rowMenuId === conversation.id
@@ -1852,13 +1868,7 @@ export function TeamChatView({
           className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2.5 text-left"
           aria-current={isActive ? 'true' : undefined}
         >
-          {conversationKind(conversation) === 'channel' ? (
-            <ChannelAvatar icon={conversation.icon} />
-          ) : conversation.is_group ? (
-            <GroupAvatar members={others.length > 0 ? others : conversation.members} icon={conversation.icon} />
-          ) : (
-            <ChatAvatar id={others[0]?.id || conversation.id} name={title} online={others[0]?.online ?? false} />
-          )}
+          <ConversationAvatar conversation={conversation} myId={myId} />
           <span className="min-w-0 flex-1">
             <span className="flex items-baseline justify-between gap-2">
               <span
@@ -2222,13 +2232,7 @@ export function TeamChatView({
           >
             {ICONS.back}
           </button>
-          {kind === 'channel' ? (
-            <ChannelAvatar icon={activeConversation.icon} />
-          ) : activeConversation.is_group ? (
-            <GroupAvatar members={others.length > 0 ? others : activeConversation.members} icon={activeConversation.icon} />
-          ) : (
-            <ChatAvatar id={others[0]?.id || activeConversation.id} name={title} online={others[0]?.online ?? false} />
-          )}
+          <ConversationAvatar conversation={activeConversation} myId={myId} />
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-base font-semibold text-gray-900 dark:text-slate-100">{title}</h2>
             <p
@@ -2240,7 +2244,7 @@ export function TeamChatView({
               {subtitle}
             </p>
           </div>
-          {activeConversation.can_manage && kind !== 'direct' && (
+          {(activeConversation.can_customize || (activeConversation.can_manage && kind !== 'direct')) && (
             <button
               type="button"
               onClick={() => {
@@ -2249,7 +2253,7 @@ export function TeamChatView({
                 void loadUsers()
               }}
               className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-slate-300 dark:hover:bg-surface-hover dark:hover:text-slate-100"
-              title={kind === 'channel' ? 'Channel settings' : 'Group settings'}
+              title={kind === 'channel' ? 'Channel settings' : kind === 'direct' ? 'Chat settings' : 'Group settings'}
             >
               {ICONS.settings}
               <span className="hidden sm:inline">Settings</span>
@@ -2371,13 +2375,7 @@ export function TeamChatView({
                   </div>
                 ) : (
                   <div className="flex flex-col items-center pb-6 pt-2 text-center">
-                    {kind === 'channel' ? (
-                      <ChannelAvatar icon={activeConversation.icon} size="lg" />
-                    ) : activeConversation.is_group ? (
-                      <GroupAvatar members={others.length > 0 ? others : activeConversation.members} size="lg" icon={activeConversation.icon} />
-                    ) : (
-                      <ChatAvatar id={others[0]?.id || activeConversation.id} name={title} size="lg" />
-                    )}
+                    <ConversationAvatar conversation={activeConversation} myId={myId} size="lg" />
                     <p className="mt-2 text-sm font-semibold text-gray-900 dark:text-slate-100">{title}</p>
                     <p className="text-xs text-gray-500 dark:text-slate-400">
                       {thread.messages.length === 0

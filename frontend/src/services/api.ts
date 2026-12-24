@@ -2011,9 +2011,11 @@ export interface ChatConversation {
   kind?: 'direct' | 'group' | 'channel'
   title: string | null
   icon?: string | null
+  image_url?: string | null
   posting_restricted?: boolean
   can_post?: boolean
   can_manage?: boolean
+  can_customize?: boolean
   created_by: string | null
   created_at: string
   last_message_at: string | null
@@ -2149,6 +2151,36 @@ export const messengerApi = {
       { member_ids: memberIds },
     )
     return response.data
+  },
+
+  requestImageUpload: async (
+    conversationId: string,
+    file: { file_name: string; size: number },
+  ): Promise<ChatUploadTicket> => {
+    const response = await api.post<ChatUploadTicket>(
+      `/api/v1/messenger/conversations/${conversationId}/image`,
+      file,
+    )
+    return response.data
+  },
+
+  setConversationImage: async (conversationId: string, path: string): Promise<ChatConversation> => {
+    const response = await api.put<ChatConversation>(
+      `/api/v1/messenger/conversations/${conversationId}/image`,
+      { path },
+    )
+    return response.data
+  },
+
+  clearConversationImage: async (conversationId: string): Promise<ChatConversation> => {
+    const response = await api.delete<ChatConversation>(
+      `/api/v1/messenger/conversations/${conversationId}/image`,
+    )
+    return response.data
+  },
+
+  discardImageUpload: async (conversationId: string, path: string): Promise<void> => {
+    await api.post(`/api/v1/messenger/conversations/${conversationId}/image/discard`, { path })
   },
 
   unsendMessage: async (messageId: string): Promise<ChatMessage> => {

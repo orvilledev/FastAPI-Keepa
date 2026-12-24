@@ -21,7 +21,7 @@ from app.repositories.messenger_repository import (
     MessengerStorageError,
 )
 from app.services.audit_actions import describe, should_audit
-from app.services.messenger import MAX_FILE_BYTES, clean_file_name
+from app.services.messenger import MAX_FILE_BYTES, MAX_IMAGE_BYTES, clean_file_name
 
 ALICE = str(uuid.uuid4())
 BOB = str(uuid.uuid4())
@@ -861,6 +861,8 @@ def test_audit_skips_message_traffic_but_records_actions():
     assert describe("POST", f"/api/v1/messenger/conversations/{cid}/hide").action == "team_chat.hide"
     assert describe("PATCH", f"/api/v1/messenger/conversations/{cid}/preferences").action == "team_chat.preferences"
     assert describe("PATCH", f"/api/v1/messenger/conversations/{cid}").action == "team_chat.conversation_update"
+    assert describe("PUT", f"/api/v1/messenger/conversations/{cid}/image").action == "team_chat.image"
+    assert describe("DELETE", f"/api/v1/messenger/conversations/{cid}/image").action == "team_chat.image_remove"
     assert describe("PUT", f"/api/v1/messenger/conversations/{cid}/members").action == "team_chat.members"
     assert describe("PATCH", f"/api/v1/messenger/messages/{cid}").action == "team_chat.edit"
     assert describe("DELETE", f"/api/v1/messenger/messages/{cid}").action == "team_chat.unsend"
@@ -1011,6 +1013,86 @@ def test_channel_and_group_can_be_renamed_and_given_icons(alice, bob):
         json={"clear_icon": True},
     )
     assert cleared.json()["icon"] is None
+
+
+def _upload_image(client, store, conversation_id, name="photo.png", size=1200, mime="image/png"):
+    ticket = client.post(
+        f"/api/v1/messenger/conversations/{conversation_id}/image",
+        json={"file_name": name, "size": size},
+    )
+    assert ticket.status_code == 201, ticket.text
+    body = ticket.json()
+    store.files[body["path"]] = {"size": size, "mime_type": mime}
+    return body
+
+
+def test_channels_groups_and_direct_chats_can_use_a_custom_image(alice, bob, store):
+    channel = _start_channel(alice, member_ids=[BOB])
+    ticket = _upload_image(alice, store, channel["id"])
+    saved = alice.put(
+        f"/api/v1/messenger/conversations/{channel['id']}/image",
+        json={"path": ticket["path"]},
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["image_url"]
+    assert ticket["path"] in saved.json()["image_url"]
+    listed = bob.get("/api/v1/messenger/conversations").json()["conversations"]
+    assert listed[0]["image_url"]
+
+    denied = bob.post(
+        f"/api/v1/messenger/conversations/{channel['id']}/image",
+        json={"file_name": "nope.png", "size": 20},
+    )
+    assert denied.status_code == 403
+
+    group = alice.post(
+        "/api/v1/messenger/conversations",
+        json={"member_ids": [BOB, CARA], "title": "Morning shift"},
+    ).json()
+    group_ticket = _upload_image(bob, store, group["id"], name="group.webp", mime="image/webp")
+    group_saved = bob.put(
+        f"/api/v1/messenger/conversations/{group['id']}/image",
+        json={"path": group_ticket["path"]},
+    )
+    assert group_saved.status_code == 200
+    assert group_saved.json()["image_url"]
+
+    direct = _start_direct(alice, BOB)
+    assert direct["can_customize"] is True
+    direct_ticket = _upload_image(bob, store, direct["id"], name="chat.jpg", mime="image/jpeg")
+    direct_saved = bob.put(
+        f"/api/v1/messenger/conversations/{direct['id']}/image",
+        json={"path": direct_ticket["path"]},
+    )
+    assert direct_saved.status_code == 200
+    assert direct_saved.json()["image_url"]
+    alice_view = alice.get(f"/api/v1/messenger/conversations/{direct['id']}").json()
+    assert alice_view["image_url"]
+
+    cleared = alice.delete(f"/api/v1/messenger/conversations/{direct['id']}/image")
+    assert cleared.status_code == 200
+    assert cleared.json()["image_url"] is None
+    assert direct_ticket["path"] not in store.files
+
+
+def test_custom_chat_images_must_be_photos_and_belong_to_the_uploader(alice, bob, store):
+    group = alice.post(
+        "/api/v1/messenger/conversations",
+        json={"member_ids": [BOB, CARA], "title": "Photos"},
+    ).json()
+    url = f"/api/v1/messenger/conversations/{group['id']}/image"
+    assert alice.post(url, json={"file_name": "notes.pdf", "size": 20}).status_code == 400
+    assert alice.post(url, json={"file_name": "huge.png", "size": MAX_IMAGE_BYTES + 1}).status_code == 413
+    ticket = _upload_image(alice, store, group["id"])
+    stolen = bob.put(url, json={"path": ticket["path"]})
+    assert stolen.status_code == 400
+    unfinished = alice.post(url, json={"file_name": "later.png", "size": 20}).json()
+    missing = alice.put(url, json={"path": unfinished["path"]})
+    assert missing.status_code == 400
+    store.files[ticket["path"]]["mime_type"] = "application/pdf"
+    rejected = alice.put(url, json={"path": ticket["path"]})
+    assert rejected.status_code == 400
+    assert ticket["path"] not in store.files
 
 
 def test_channels_cannot_be_left_and_direct_chats_cannot_be_renamed(alice):

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ChatConversation, ChatUser } from '../../services/api'
 import { conversationKind, conversationTitle } from './chatUtils'
 import EmojiPicker from './EmojiPicker'
-import ChatAvatar, { ChannelAvatar, GroupAvatar } from './ChatAvatar'
+import ChatAvatar, { ConversationAvatar } from './ChatAvatar'
+import ConversationImageField from './ConversationImageField'
 
 interface ChatSettingsModalProps {
   conversation: ChatConversation
@@ -16,6 +17,8 @@ interface ChatSettingsModalProps {
   onSave: (patch: {
     title: string
     icon: string | null
+    imageFile: File | null
+    clearImage: boolean
     postingRestricted?: boolean
     memberIds?: string[]
   }) => void
@@ -34,9 +37,13 @@ export default function ChatSettingsModal({
 }: ChatSettingsModalProps) {
   const kind = conversationKind(conversation)
   const isChannel = kind === 'channel'
+  const isDirect = kind === 'direct'
   const ownerId = conversation.created_by
   const [title, setTitle] = useState((conversation.title || '').replace(/^#+\s*/, ''))
   const [icon, setIcon] = useState<string | null>(conversation.icon || null)
+  const [imageFile, setImageFile] = useState<File | null>(null)
+  const [imagePreview, setImagePreview] = useState<string | null>(conversation.image_url || null)
+  const [clearImage, setClearImage] = useState(false)
   const [postingRestricted, setPostingRestricted] = useState(Boolean(conversation.posting_restricted))
   const [pickerOpen, setPickerOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -100,6 +107,31 @@ export default function ChatSettingsModal({
     })
   }
 
+  useEffect(() => {
+    return () => {
+      if (imageFile && imagePreview?.startsWith('blob:')) URL.revokeObjectURL(imagePreview)
+    }
+  }, [imageFile, imagePreview])
+
+  const pickImage = (file: File) => {
+    setImageFile(file)
+    setClearImage(false)
+    setIcon(null)
+    setImagePreview((current) => {
+      if (current?.startsWith('blob:')) URL.revokeObjectURL(current)
+      return URL.createObjectURL(file)
+    })
+  }
+
+  const removeImage = () => {
+    setImageFile(null)
+    setClearImage(true)
+    setImagePreview((current) => {
+      if (current?.startsWith('blob:')) URL.revokeObjectURL(current)
+      return null
+    })
+  }
+
   const submit = () => {
     if (saving) return
     const cleanTitle = isChannel ? title.replace(/#/g, ' ').trim() : title.trim()
@@ -107,6 +139,8 @@ export default function ChatSettingsModal({
     onSave({
       title: cleanTitle,
       icon,
+      imageFile,
+      clearImage: clearImage && !imageFile,
       ...(isChannel ? { postingRestricted, memberIds: selected } : {}),
     })
   }
@@ -125,7 +159,7 @@ export default function ChatSettingsModal({
       >
         <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4 dark:border-border">
           <h2 id="chat-settings-title" className="text-lg font-semibold text-gray-900 dark:text-slate-100">
-            {isChannel ? 'Channel settings' : 'Group settings'}
+            {isChannel ? 'Channel settings' : isDirect ? 'Chat settings' : 'Group settings'}
           </h2>
           <button
             type="button"
@@ -142,43 +176,55 @@ export default function ChatSettingsModal({
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
           <div className="flex items-center gap-3">
-            {isChannel ? (
-              <ChannelAvatar icon={icon} />
-            ) : (
-              <GroupAvatar members={conversation.members} icon={icon} />
-            )}
+            <ConversationAvatar
+              conversation={{ ...conversation, title, icon }}
+              myId={myId}
+              icon={icon}
+              imageUrl={imagePreview}
+            />
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-gray-900 dark:text-slate-100">
                 {conversationTitle({ ...conversation, title, icon }, myId)}
               </p>
               <p className="text-xs text-gray-500 dark:text-slate-400">
                 {isChannel
-                  ? 'Rename this channel, choose an icon, and set who belongs.'
-                  : 'Rename this group and choose an icon.'}
+                  ? 'Rename this channel, upload an image or icon, and set who belongs.'
+                  : isDirect
+                    ? 'Upload a custom image for this chat.'
+                    : 'Rename this group and upload an image or icon.'}
               </p>
             </div>
           </div>
 
-          <label className="block">
-            <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400">
-              {isChannel ? 'Channel name' : 'Group name'}
-            </span>
-            <div className="relative">
-              {isChannel && (
-                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400">#</span>
-              )}
-              <input
-                type="text"
-                value={title}
-                maxLength={80}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder={isChannel ? 'announcements' : 'Optional group name'}
-                className={`w-full rounded-lg border border-gray-300 bg-white py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#81B81D]/50 dark:border-border dark:bg-surface-muted dark:text-slate-100 ${
-                  isChannel ? 'pl-7 pr-3' : 'px-3'
-                }`}
-              />
-            </div>
-          </label>
+          {!isDirect && (
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400">
+                {isChannel ? 'Channel name' : 'Group name'}
+              </span>
+              <div className="relative">
+                {isChannel && (
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400">#</span>
+                )}
+                <input
+                  type="text"
+                  value={title}
+                  maxLength={80}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder={isChannel ? 'announcements' : 'Optional group name'}
+                  className={`w-full rounded-lg border border-gray-300 bg-white py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#81B81D]/50 dark:border-border dark:bg-surface-muted dark:text-slate-100 ${
+                    isChannel ? 'pl-7 pr-3' : 'px-3'
+                  }`}
+                />
+              </div>
+            </label>
+          )}
+
+          <ConversationImageField
+            previewUrl={imagePreview}
+            disabled={saving}
+            onPick={pickImage}
+            onRemove={removeImage}
+          />
 
           <div>
             <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400">
@@ -192,7 +238,7 @@ export default function ChatSettingsModal({
                 aria-label="Choose icon"
                 title="Choose icon"
               >
-                {icon || (isChannel ? '#' : '👥')}
+                {icon || (isChannel ? '#' : isDirect ? '💬' : '👥')}
               </button>
               {icon && (
                 <button
@@ -208,7 +254,10 @@ export default function ChatSettingsModal({
                 placement="below"
                 className="left-0"
                 onClose={() => setPickerOpen(false)}
-                onPick={(emoji) => setIcon(emoji)}
+                onPick={(emoji) => {
+                  setIcon(emoji)
+                  removeImage()
+                }}
               />
             </div>
           </div>
