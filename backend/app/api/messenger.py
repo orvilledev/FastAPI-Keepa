@@ -305,7 +305,7 @@ def hide_conversation(
     current_user: dict = Depends(get_current_user),
     db: Client = Depends(get_supabase),
 ):
-    """Remove the chat from this user's list. The conversation itself stays."""
+    """Hide a chat from this user's list, or permanently delete a channel they manage."""
     with _errors("delete the chat"):
         _service(db).hide_conversation(str(conversation_id), current_user["id"])
         return {"hidden": True}

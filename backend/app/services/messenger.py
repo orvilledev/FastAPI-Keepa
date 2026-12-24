@@ -584,11 +584,27 @@ class MessengerService:
         people = self._people()
         if not (people.get(me) or {}).get("eligible") and not self._is_superadmin(me, people):
             raise MessengerError(403, "Only Team Chat users can create a channel.")
-        existing_titles = {
-            str(channel.get("title") or "").strip().lower() for channel in self.repo.list_channels()
-        }
-        if clean_title.lower() in existing_titles:
-            raise MessengerError(400, f"#{clean_title} already exists.")
+        existing = next(
+            (
+                channel
+                for channel in self.repo.list_channels()
+                if str(channel.get("title") or "").strip().lower() == clean_title.lower()
+            ),
+            None,
+        )
+        if existing:
+            existing_id = str(existing["id"])
+            membership = self.repo.get_membership(existing_id, me)
+            created_by = str(existing["created_by"]) if existing.get("created_by") else None
+            # Older deletes only hid a channel from the manager's list, which still blocked the name.
+            if (
+                membership
+                and membership.get("hidden_at")
+                and self._can_manage("channel", created_by, me, people)
+            ):
+                self._delete_channel_forever(existing_id)
+            else:
+                raise MessengerError(400, f"#{clean_title} already exists.")
         extra = self._clean_chat_member_ids(member_ids or [], exclude=me)
         if len(extra) + 1 > MAX_GROUP_MEMBERS:
             raise MessengerError(400, f"A channel can have at most {MAX_GROUP_MEMBERS} people.")
@@ -771,10 +787,25 @@ class MessengerService:
             self.repo.delete_conversation(conversation_id)
             self._file_store().remove_conversation_files(conversation_id)
 
+    def _delete_channel_forever(self, conversation_id: str) -> None:
+        self.repo.delete_conversation(conversation_id)
+        self._file_store().remove_conversation_files(conversation_id)
+
     def hide_conversation(self, conversation_id: str, current_user_id: str) -> None:
-        """Remove the chat from this user's list without deleting the conversation."""
+        """Hide a 1:1 or group chat from this user's list. Channel managers delete the channel."""
         me = str(current_user_id)
         self.require_membership(conversation_id, me)
+        conversations = self.repo.get_conversations([conversation_id])
+        if not conversations:
+            raise MessengerError(404, "Conversation not found")
+        conversation = conversations[0]
+        kind = conversation_kind(conversation)
+        if kind == "channel":
+            people = self._people()
+            created_by = str(conversation["created_by"]) if conversation.get("created_by") else None
+            if self._can_manage(kind, created_by, me, people):
+                self._delete_channel_forever(conversation_id)
+                return
         self.repo.update_member(conversation_id, me, {"hidden_at": utcnow().isoformat()})
 
     def set_muted(self, conversation_id: str, current_user_id: str, muted: bool) -> Dict[str, Any]:

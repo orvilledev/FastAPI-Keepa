@@ -1055,6 +1055,35 @@ def test_new_message_restores_a_hidden_chat_and_channel(alice, bob):
     assert channel["id"] in [c["id"] for c in bob_list]
 
 
+def test_channel_manager_delete_removes_the_channel_for_everyone(alice, bob, store):
+    channel = _start_channel(alice, title="Announcements", member_ids=[BOB])
+    _send(alice, channel["id"], "Hello team")
+    deleted = alice.post(f"/api/v1/messenger/conversations/{channel['id']}/hide")
+    assert deleted.status_code == 200
+    assert channel["id"] not in store.conversations
+    assert alice.get("/api/v1/messenger/conversations").json()["conversations"] == []
+    assert channel["id"] not in [
+        c["id"] for c in bob.get("/api/v1/messenger/conversations").json()["conversations"]
+    ]
+    assert bob.get(f"/api/v1/messenger/conversations/{channel['id']}").status_code == 404
+
+    recreated = alice.post("/api/v1/messenger/conversations", json={"kind": "channel", "title": "Announcements"})
+    assert recreated.status_code == 201
+    assert recreated.json()["title"] == "Announcements"
+    assert recreated.json()["id"] != channel["id"]
+
+
+def test_hidden_managed_channel_name_can_be_reused(alice, store):
+    channel = _start_channel(alice, title="Announcements")
+    for member in store.members:
+        if member["conversation_id"] == channel["id"] and member["user_id"] == ALICE:
+            member["hidden_at"] = "2026-12-24T00:00:00+00:00"
+    recreated = alice.post("/api/v1/messenger/conversations", json={"kind": "channel", "title": "Announcements"})
+    assert recreated.status_code == 201
+    assert channel["id"] not in store.conversations
+    assert recreated.json()["id"] != channel["id"]
+
+
 def test_mute_stops_unread_badge_until_notifications_are_allowed(alice, bob):
     conv = _start_direct(alice, BOB)
     muted = bob.patch(

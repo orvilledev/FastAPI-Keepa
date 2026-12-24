@@ -1085,12 +1085,13 @@ export function TeamChatView({
   }
 
   const hideConversation = async (conversation: ChatConversation) => {
-    const label = conversationKind(conversation) === 'channel' ? 'channel' : 'chat'
-    if (
-      !window.confirm(
-        `Delete this ${label} from your list? The conversation stays for everyone else, and it will come back if someone sends a new message.`,
-      )
-    ) {
+    const isChannel = conversationKind(conversation) === 'channel'
+    const permanently = isChannel && Boolean(conversation.can_manage)
+    const label = isChannel ? 'channel' : 'chat'
+    const prompt = permanently
+      ? 'Delete this channel for everyone? Its messages will be deleted, and the name can be used again.'
+      : `Delete this ${label} from your list? The conversation stays for everyone else, and it will come back if someone sends a new message.`
+    if (!window.confirm(prompt)) {
       return
     }
     setHiding(true)
@@ -1105,7 +1106,7 @@ export function TeamChatView({
       await loadConversations()
     } catch (err) {
       justHiddenIdRef.current = null
-      setActionError(errorText(err, 'Could not delete the chat.'))
+      setActionError(errorText(err, isChannel ? 'Could not delete the channel.' : 'Could not delete the chat.'))
       void loadConversations()
     } finally {
       setHiding(false)
@@ -2108,7 +2109,7 @@ export function TeamChatView({
             onClick={() => void hideConversation(activeConversation)}
             disabled={hiding}
             className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 hover:bg-red-50 hover:text-red-700 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-red-500/10 dark:hover:text-red-400"
-            title="Delete chat"
+            title={kind === 'channel' ? 'Delete channel' : 'Delete chat'}
           >
             {ICONS.unsend}
             <span className="hidden sm:inline">{hiding ? 'Deleting…' : 'Delete'}</span>
