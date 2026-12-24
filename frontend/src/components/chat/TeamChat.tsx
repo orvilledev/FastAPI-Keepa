@@ -137,7 +137,7 @@ function errorText(err: unknown, fallback: string): string {
 
 function isSetupError(err: unknown): string | null {
   const detail = getApiErrorDetail(err) || ''
-  return getApiErrorStatus(err) === 503 && /create_messenger_chat|add_messenger_channels|add_messenger_member_preferences|add_messenger_message_pins/i.test(detail) ? detail : null
+  return getApiErrorStatus(err) === 503 && /create_messenger_chat|add_messenger_channels|add_messenger_member_preferences|add_messenger_message_pins|add_messenger_message_edits/i.test(detail) ? detail : null
 }
 
 function isLocal(message: UiMessage): boolean {
@@ -188,6 +188,8 @@ function fromRealtimeRow(row: RealtimeMessageRow): ChatMessage {
     pinned: !deleted && Boolean(row.pinned_at),
     pinned_at: deleted ? null : row.pinned_at ?? null,
     pinned_by: deleted || !row.pinned_by ? null : String(row.pinned_by),
+    edited: !deleted && Boolean(row.edited_at),
+    edited_at: deleted ? null : row.edited_at ?? null,
   }
 }
 
@@ -378,6 +380,11 @@ const ICONS = {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 4.5l4.5 4.5-2.1.7-3.2 3.2.4 4.1-2.2-2.2-4.6 4.6-1.4-1.4 4.6-4.6L8.8 11.2l4.1.4 3.2-3.2.7-2.1z" />
     </svg>
   ),
+  edit: (
+    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536M4 20h4.5L19.5 9.5a2.121 2.121 0 00-3-3L5.5 17.5 4 20z" />
+    </svg>
+  ),
   chevron: (
     <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" />
@@ -493,6 +500,9 @@ export function TeamChatView({
   const [thread, setThread] = useState<ThreadState>(EMPTY_THREAD)
   const [missingId, setMissingId] = useState<string | null>(null)
   const [realtimeOn, setRealtimeOn] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editDraft, setEditDraft] = useState('')
+  const [savingEdit, setSavingEdit] = useState(false)
   const [search, setSearch] = useState('')
   const [channelsOpen, setChannelsOpen] = useState(() => readSectionOpen(CHANNELS_SECTION_KEY))
   const [chatsOpen, setChatsOpen] = useState(() => readSectionOpen(CHATS_SECTION_KEY))
@@ -1039,11 +1049,12 @@ export function TeamChatView({
     if (!window.confirm(prompt)) return
     try {
       const updated = await messengerApi.unsendMessage(message.id)
+      if (editingId === message.id) cancelEdit()
       setThread((t) => ({
         ...t,
         messages: t.messages.map((m) =>
           m.id === updated.id
-            ? { ...m, body: '', deleted: true, attachment: null, reactions: [], pinned: false, pinned_at: null, pinned_by: null }
+            ? { ...m, body: '', deleted: true, attachment: null, reactions: [], pinned: false, pinned_at: null, pinned_by: null, edited: false, edited_at: null }
             : m,
         ),
         pins: t.pins.filter((pin) => pin.id !== updated.id),
@@ -1051,6 +1062,58 @@ export function TeamChatView({
       scheduleListRefresh()
     } catch (err) {
       setActionError(errorText(err, 'Could not unsend the message.'))
+    }
+  }
+
+  const startEdit = (message: UiMessage) => {
+    if (message.deleted || isLocal(message) || message.sender_id !== myId) return
+    setEditingId(message.id)
+    setEditDraft(message.body || '')
+    setActionError(null)
+  }
+
+  const cancelEdit = () => {
+    setEditingId(null)
+    setEditDraft('')
+    setSavingEdit(false)
+  }
+
+  const saveEdit = async (message: UiMessage) => {
+    if (editingId !== message.id || savingEdit) return
+    const text = editDraft.trim()
+    if (!text && !message.attachment) {
+      setActionError('Message cannot be empty.')
+      return
+    }
+    if (text.length > MAX_MESSAGE_LENGTH) {
+      setActionError(`Messages are limited to ${MAX_MESSAGE_LENGTH} characters.`)
+      return
+    }
+    if (text === (message.body || '').trim()) {
+      cancelEdit()
+      return
+    }
+    setSavingEdit(true)
+    try {
+      const updated = await messengerApi.editMessage(message.id, text)
+      setThread((t) => ({
+        ...t,
+        messages: t.messages.map((m) =>
+          m.id === updated.id
+            ? { ...m, body: updated.body, edited: updated.edited, edited_at: updated.edited_at }
+            : m,
+        ),
+        pins: t.pins.map((pin) =>
+          pin.id === updated.id
+            ? { ...pin, body: updated.body, edited: updated.edited, edited_at: updated.edited_at }
+            : pin,
+        ),
+      }))
+      cancelEdit()
+      scheduleListRefresh()
+    } catch (err) {
+      setSavingEdit(false)
+      setActionError(errorText(err, 'Could not edit the message.'))
     }
   }
 
@@ -1430,6 +1493,9 @@ export function TeamChatView({
     setDragActive(false)
     setComposerEmojiOpen(false)
     setReactionPickerFor(null)
+    setEditingId(null)
+    setEditDraft('')
+    setSavingEdit(false)
     setShowSettings(false)
     setSettingsError(null)
     dragDepthRef.current = 0
@@ -1492,6 +1558,8 @@ export function TeamChatView({
                           pinned: message.deleted ? false : message.pinned,
                           pinned_at: message.deleted ? null : message.pinned_at,
                           pinned_by: message.deleted ? null : message.pinned_by,
+                          edited: message.deleted ? false : message.edited,
+                          edited_at: message.deleted ? null : message.edited_at,
                         }
                       : m,
                   ),
@@ -2378,6 +2446,17 @@ export function TeamChatView({
                             {ICONS.pin}
                           </button>
                         )}
+                        {mine && !message.deleted && !isLocal(message) && editingId !== message.id && (
+                          <button
+                            type="button"
+                            onClick={() => startEdit(message)}
+                            className="mb-1 rounded-full p-1.5 text-gray-400 opacity-0 transition-opacity hover:bg-gray-100 hover:text-gray-700 focus:opacity-100 group-hover:opacity-100 dark:hover:bg-surface-hover dark:hover:text-slate-200"
+                            aria-label="Edit message"
+                            title="Edit"
+                          >
+                            {ICONS.edit}
+                          </button>
+                        )}
                         {mine && !message.deleted && !isLocal(message) && (
                           <button
                             type="button"
@@ -2443,7 +2522,47 @@ export function TeamChatView({
                                     />
                                   </div>
                                 ))}
-                              {message.body && (
+                              {editingId === message.id ? (
+                                <div className={`w-full min-w-[14rem] rounded-2xl px-3 py-2 ${mine ? 'bg-[#404040] text-white' : 'bg-gray-100 dark:bg-slate-700'}`}>
+                                  <textarea
+                                    value={editDraft}
+                                    onChange={(e) => setEditDraft(e.target.value)}
+                                    onKeyDown={(event) => {
+                                      if (event.key === 'Escape') {
+                                        event.preventDefault()
+                                        cancelEdit()
+                                      } else if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                                        event.preventDefault()
+                                        void saveEdit(message)
+                                      }
+                                    }}
+                                    rows={Math.min(8, Math.max(2, editDraft.split('\n').length))}
+                                    maxLength={MAX_MESSAGE_LENGTH + 200}
+                                    disabled={savingEdit}
+                                    aria-label="Edit message"
+                                    className="w-full resize-none bg-transparent text-[0.9375rem] leading-snug text-white outline-none placeholder:text-white/50"
+                                    autoFocus
+                                  />
+                                  <div className="mt-1 flex items-center justify-end gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={cancelEdit}
+                                      disabled={savingEdit}
+                                      className="rounded-md px-2 py-1 text-[11px] font-semibold text-white/80 hover:bg-white/10 disabled:opacity-50"
+                                    >
+                                      Cancel
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => void saveEdit(message)}
+                                      disabled={savingEdit || (!editDraft.trim() && !message.attachment)}
+                                      className="rounded-md bg-[#F97316] px-2 py-1 text-[11px] font-semibold text-white hover:bg-[#EA580C] disabled:opacity-50"
+                                    >
+                                      {savingEdit ? 'Saving…' : 'Save'}
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : message.body ? (
                                 <div
                                   className={`whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[0.9375rem] leading-snug ${corner} ${
                                     mine
@@ -2459,7 +2578,7 @@ export function TeamChatView({
                                   )}
                                   <MessageText text={message.body} />
                                 </div>
-                              )}
+                              ) : null}
                               {(message.reactions?.length ?? 0) > 0 && (
                                 <div className={`flex flex-wrap gap-1 ${mine ? 'justify-end' : 'justify-start'}`}>
                                   {message.reactions!.map((reaction) => (
@@ -2504,6 +2623,7 @@ export function TeamChatView({
                           ) : !joinsNext || showSeen ? (
                             <p className="mt-1 flex items-center gap-1 text-[11px] text-gray-400 dark:text-slate-500">
                               <span>{formatMessageTime(message.created_at)}</span>
+                              {message.edited && <span>· Edited</span>}
                               {showSeen && seenInfo && (
                                 seenInfo.readers.length === 0 ? (
                                   <span>· Sent</span>
@@ -2520,6 +2640,8 @@ export function TeamChatView({
                                 )
                               )}
                             </p>
+                          ) : message.edited ? (
+                            <p className="mt-1 text-[11px] text-gray-400 dark:text-slate-500">Edited</p>
                           ) : null}
                       </div>
                     </div>

@@ -241,6 +241,8 @@ def serialize_message(
         "pinned": (not deleted) and bool(row.get("pinned_at")),
         "pinned_at": None if deleted else row.get("pinned_at"),
         "pinned_by": None if deleted or not row.get("pinned_by") else str(row.get("pinned_by")),
+        "edited": (not deleted) and bool(row.get("edited_at")),
+        "edited_at": None if deleted else row.get("edited_at"),
     }
 
 
@@ -938,6 +940,7 @@ class MessengerService:
             "attachment_type": None,
             "pinned_at": None,
             "pinned_by": None,
+            "edited_at": None,
         }
         updated = self.repo.update_message(message_id, patch) or {**row, **patch}
         if row.get("attachment_path"):
@@ -950,6 +953,45 @@ class MessengerService:
                 {"last_message_preview": UNSENT_PREVIEW, "updated_at": utcnow().isoformat()},
             )
         return serialize_message(updated, reactions=[])
+
+    def edit_message(self, message_id: str, current_user_id: str, body: str) -> Dict[str, Any]:
+        """Let the sender change the text of a message they already sent."""
+        me = str(current_user_id)
+        text = (body or "").strip()
+        if len(text) > MAX_MESSAGE_LENGTH:
+            raise MessengerError(400, f"Messages are limited to {MAX_MESSAGE_LENGTH} characters.")
+        row = self.repo.get_message(message_id)
+        if not row:
+            raise MessengerError(404, "Message not found")
+        conversation_id = str(row.get("conversation_id"))
+        self.require_membership(conversation_id, me)
+        if str(row.get("sender_id") or "") != me:
+            raise MessengerError(403, "You can only edit your own messages.")
+        if row.get("deleted_at"):
+            raise MessengerError(400, "You cannot edit an unsent message.")
+        if not text and not row.get("attachment_path"):
+            raise MessengerError(400, "Message cannot be empty.")
+        if text == (row.get("body") or ""):
+            reaction_map = aggregate_reactions(
+                self.repo.list_reactions_for_messages([message_id]),
+                viewer_id=me,
+            )
+            return serialize_message(row, reactions=reaction_map.get(message_id, []))
+
+        patch = {"body": text, "edited_at": utcnow().isoformat()}
+        updated = self.repo.update_message(message_id, patch) or {**row, **patch}
+        latest = self.repo.list_messages(conversation_id, limit=1)
+        if latest and str(latest[0].get("id")) == str(message_id):
+            preview = _preview(text) if text else _preview(f"📎 {row.get('attachment_name') or 'file'}")
+            self.repo.update_conversation(
+                conversation_id,
+                {"last_message_preview": preview, "updated_at": utcnow().isoformat()},
+            )
+        reaction_map = aggregate_reactions(
+            self.repo.list_reactions_for_messages([message_id]),
+            viewer_id=me,
+        )
+        return serialize_message(updated, reactions=reaction_map.get(message_id, []))
 
     def set_pinned(self, message_id: str, current_user_id: str, pinned: bool) -> Dict[str, Any]:
         """Pin or unpin a message for everyone in the chat or channel."""

@@ -15,6 +15,7 @@ export interface RealtimeMessageRow {
   attachment_type?: string | null
   pinned_at?: string | null
   pinned_by?: string | null
+  edited_at?: string | null
 }
 
 /** Raw `messenger_members` row as delivered by Supabase Realtime. */

@@ -196,6 +196,7 @@ class FakeChatStore:
                     "deleted_at": None,
                     "pinned_at": None,
                     "pinned_by": None,
+                    "edited_at": None,
                 }
                 store.messages.append(saved)
                 return dict(saved)
@@ -861,6 +862,7 @@ def test_audit_skips_message_traffic_but_records_actions():
     assert describe("PATCH", f"/api/v1/messenger/conversations/{cid}/preferences").action == "team_chat.preferences"
     assert describe("PATCH", f"/api/v1/messenger/conversations/{cid}").action == "team_chat.conversation_update"
     assert describe("PUT", f"/api/v1/messenger/conversations/{cid}/members").action == "team_chat.members"
+    assert describe("PATCH", f"/api/v1/messenger/messages/{cid}").action == "team_chat.edit"
     assert describe("DELETE", f"/api/v1/messenger/messages/{cid}").action == "team_chat.unsend"
     assert describe("POST", f"/api/v1/messenger/messages/{cid}/pin").action == "team_chat.pin"
 
@@ -1122,6 +1124,33 @@ def test_mute_stops_unread_badge_until_notifications_are_allowed(alice, bob):
     assert unmuted.status_code == 200
     assert unmuted.json()["muted"] is False
     assert bob.get("/api/v1/messenger/unread-count").json()["count"] == 1
+
+
+def test_only_the_sender_can_edit_a_message(alice, bob):
+    conv = _start_direct(alice, BOB)
+    message = _send(alice, conv["id"], "helo")
+    assert bob.patch(
+        f"/api/v1/messenger/messages/{message['id']}", json={"body": "hijacked"}
+    ).status_code == 403
+
+    edited = alice.patch(f"/api/v1/messenger/messages/{message['id']}", json={"body": "  hello  "})
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["body"] == "hello"
+    assert edited.json()["edited"] is True
+    assert edited.json()["edited_at"]
+
+    listed = bob.get(f"/api/v1/messenger/conversations/{conv['id']}/messages").json()["messages"]
+    assert listed[0]["body"] == "hello" and listed[0]["edited"] is True
+    summary = bob.get("/api/v1/messenger/conversations").json()["conversations"][0]
+    assert summary["last_message"]["body"] == "hello"
+
+    assert alice.patch(
+        f"/api/v1/messenger/messages/{message['id']}", json={"body": "   "}
+    ).status_code == 400
+
+    alice.delete(f"/api/v1/messenger/messages/{message['id']}")
+    blocked = alice.patch(f"/api/v1/messenger/messages/{message['id']}", json={"body": "too late"})
+    assert blocked.status_code == 400
 
 
 def test_members_can_pin_and_unpin_chat_and_channel_messages(alice, bob):

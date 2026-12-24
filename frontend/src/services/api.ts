@@ -1995,6 +1995,8 @@ export interface ChatMessage {
   pinned?: boolean
   pinned_at?: string | null
   pinned_by?: string | null
+  edited?: boolean
+  edited_at?: string | null
 }
 
 export interface ChatUploadTicket {
@@ -2151,6 +2153,11 @@ export const messengerApi = {
 
   unsendMessage: async (messageId: string): Promise<ChatMessage> => {
     const response = await api.delete<ChatMessage>(`/api/v1/messenger/messages/${messageId}`)
+    return response.data
+  },
+
+  editMessage: async (messageId: string, body: string): Promise<ChatMessage> => {
+    const response = await api.patch<ChatMessage>(`/api/v1/messenger/messages/${messageId}`, { body })
     return response.data
   },
 

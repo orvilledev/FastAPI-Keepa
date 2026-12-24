@@ -41,6 +41,10 @@ PINS_HINT = (
     "Pinned messages are not set up yet. Run "
     "backend/database/migrations/add_messenger_message_pins.sql in the Supabase SQL Editor."
 )
+EDITS_HINT = (
+    "Message editing is not set up yet. Run "
+    "backend/database/migrations/add_messenger_message_edits.sql in the Supabase SQL Editor."
+)
 FILES_HINT = (
     "File sharing is not set up yet. Run backend/database/migrations/create_messenger_chat.sql "
     "in the Supabase SQL Editor to create the team-chat-files storage bucket."
@@ -54,6 +58,11 @@ _CONVERSATION_COLUMNS = (
 _MEMBER_COLUMNS = "conversation_id, user_id, joined_at, last_read_at, hidden_at, muted"
 _MEMBER_COLUMNS_LEGACY = "conversation_id, user_id, joined_at, last_read_at"
 _MESSAGE_COLUMNS = (
+    "id, conversation_id, sender_id, body, created_at, deleted_at, "
+    "attachment_path, attachment_name, attachment_size, attachment_type, "
+    "pinned_at, pinned_by, edited_at"
+)
+_MESSAGE_COLUMNS_PINS = (
     "id, conversation_id, sender_id, body, created_at, deleted_at, "
     "attachment_path, attachment_name, attachment_size, attachment_type, "
     "pinned_at, pinned_by"
@@ -131,12 +140,24 @@ def _is_missing_pin_column_error(exc: Exception) -> bool:
     )
 
 
+def _is_missing_edit_column_error(exc: Exception) -> bool:
+    message = _message(exc)
+    return "edited_at" in message and (
+        "does not exist" in message
+        or "schema cache" in message
+        or "could not find" in message
+        or "pgrst204" in message
+    )
+
+
 def _is_duplicate_error(exc: Exception) -> bool:
     message = _message(exc)
     return "23505" in message or "duplicate key" in message
 
 
 def _storage_error(action: str, exc: Exception) -> MessengerStorageError:
+    if _is_missing_edit_column_error(exc):
+        return MessengerStorageError(EDITS_HINT, missing_tables=True)
     if _is_missing_pin_column_error(exc):
         return MessengerStorageError(PINS_HINT, missing_tables=True)
     if _is_missing_preference_column_error(exc):
@@ -384,13 +405,21 @@ class MessengerRepository:
     # --- Messages -------------------------------------------------------------
 
     def _select_messages(self, query_factory) -> List[Dict[str, Any]]:
-        try:
-            return _rows(query_factory(_MESSAGE_COLUMNS).execute())
-        except Exception as exc:
-            if not _is_missing_pin_column_error(exc):
-                raise
-            logger.warning("Team Chat: pin columns missing; using defaults. %s", PINS_HINT)
-            return _rows(query_factory(_MESSAGE_COLUMNS_LEGACY).execute())
+        last_missing: Optional[Exception] = None
+        for columns in (_MESSAGE_COLUMNS, _MESSAGE_COLUMNS_PINS, _MESSAGE_COLUMNS_LEGACY):
+            try:
+                return _rows(query_factory(columns).execute())
+            except Exception as exc:
+                if not (_is_missing_pin_column_error(exc) or _is_missing_edit_column_error(exc)):
+                    raise
+                last_missing = exc
+                if _is_missing_edit_column_error(exc):
+                    logger.warning("Team Chat: edit column missing; using defaults. %s", EDITS_HINT)
+                if _is_missing_pin_column_error(exc):
+                    logger.warning("Team Chat: pin columns missing; using defaults. %s", PINS_HINT)
+        if last_missing is not None:
+            raise last_missing
+        return []
 
     def list_messages(
         self,
@@ -494,6 +523,12 @@ class MessengerRepository:
                     logger.warning("Team Chat: pin columns missing; updating message without them. %s", PINS_HINT)
                     return self.update_message(message_id, leftover)
                 raise MessengerStorageError(PINS_HINT, missing_tables=True) from exc
+            if _is_missing_edit_column_error(exc) and "edited_at" in patch:
+                leftover = {key: value for key, value in patch.items() if key != "edited_at"}
+                if leftover:
+                    logger.warning("Team Chat: edit column missing; updating message without it. %s", EDITS_HINT)
+                    return self.update_message(message_id, leftover)
+                raise MessengerStorageError(EDITS_HINT, missing_tables=True) from exc
             logger.error("Team Chat: failed to update message %s: %s", message_id, exc)
             raise _storage_error("update the message", exc) from exc
         rows = _rows(response)

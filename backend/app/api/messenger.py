@@ -74,6 +74,10 @@ class PinBody(BaseModel):
     pinned: bool
 
 
+class MessageEditBody(BaseModel):
+    body: str = Field(default="", max_length=MAX_MESSAGE_LENGTH + 500)
+
+
 class ConversationPreferencesBody(BaseModel):
     muted: bool
 
@@ -329,6 +333,18 @@ def update_conversation_preferences(
             current_user["id"],
             payload.muted,
         )
+
+
+@router.patch("/messages/{message_id}")
+def edit_message(
+    message_id: UUID,
+    payload: MessageEditBody,
+    current_user: dict = Depends(get_current_user),
+    db: Client = Depends(get_supabase),
+):
+    """Let the sender change the text of a message they already sent."""
+    with _errors("edit the message"):
+        return _service(db).edit_message(str(message_id), current_user["id"], payload.body)
 
 
 @router.delete("/messages/{message_id}")

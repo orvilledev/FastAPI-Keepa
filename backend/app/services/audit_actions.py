@@ -394,6 +394,8 @@ _ROUTES: Tuple[_Route, ...] = (
        "team_chat.conversation_update", "other", "Updated a Team Chat group or channel"),
     _r("PUT", r"^/api/v1/messenger/conversations/[^/]+/members$",
        "team_chat.members", "other", "Updated Team Chat channel members"),
+    _r("PATCH", r"^/api/v1/messenger/messages/[^/]+$",
+       "team_chat.edit", "other", "Edited a Team Chat message"),
     _r("DELETE", r"^/api/v1/messenger/messages/[^/]+$",
        "team_chat.unsend", "other", "Unsent a Team Chat message"),
     _r("POST", r"^/api/v1/messenger/messages/[^/]+/pin$",
