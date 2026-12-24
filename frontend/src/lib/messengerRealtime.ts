@@ -13,6 +13,8 @@ export interface RealtimeMessageRow {
   attachment_name?: string | null
   attachment_size?: number | null
   attachment_type?: string | null
+  pinned_at?: string | null
+  pinned_by?: string | null
 }
 
 /** Raw `messenger_members` row as delivered by Supabase Realtime. */

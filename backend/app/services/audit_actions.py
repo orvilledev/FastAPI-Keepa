@@ -396,6 +396,8 @@ _ROUTES: Tuple[_Route, ...] = (
        "team_chat.members", "other", "Updated Team Chat channel members"),
     _r("DELETE", r"^/api/v1/messenger/messages/[^/]+$",
        "team_chat.unsend", "other", "Unsent a Team Chat message"),
+    _r("POST", r"^/api/v1/messenger/messages/[^/]+/pin$",
+       "team_chat.pin", "other", "Pinned or unpinned a Team Chat message"),
     _r("POST", r"^/api/v1/dashboard/widgets/order$",
        "dashboard.reorder", "settings", "Rearranged dashboard widgets"),
     _r("POST", r"^/api/v1/quick-access/groups$", "quick_access.group_create", "settings", "Created a shared link category"),

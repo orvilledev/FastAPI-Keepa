@@ -86,6 +86,7 @@ function newLocalId(): string {
 interface ThreadState {
   conversationId: string | null
   messages: UiMessage[]
+  pins: ChatMessage[]
   hasMore: boolean
   loading: boolean
   loadingOlder: boolean
@@ -95,6 +96,7 @@ interface ThreadState {
 const EMPTY_THREAD: ThreadState = {
   conversationId: null,
   messages: [],
+  pins: [],
   hasMore: false,
   loading: false,
   loadingOlder: false,
@@ -110,6 +112,24 @@ const LIST_POLL_SLOW_MS = 60_000
 const TYPING_TTL_MS = 4_000
 const TYPING_SEND_EVERY_MS = 2_500
 const COMPOSER_MAX_HEIGHT = 160
+const CHANNELS_SECTION_KEY = 'team-chat-channels-open'
+const CHATS_SECTION_KEY = 'team-chat-chats-open'
+
+function readSectionOpen(key: string): boolean {
+  try {
+    return window.localStorage.getItem(key) !== '0'
+  } catch {
+    return true
+  }
+}
+
+function writeSectionOpen(key: string, open: boolean): void {
+  try {
+    window.localStorage.setItem(key, open ? '1' : '0')
+  } catch {
+    // Ignore private-mode storage failures; the toggle still works for this session.
+  }
+}
 
 function errorText(err: unknown, fallback: string): string {
   return getApiErrorDetail(err) || fallback
@@ -117,7 +137,7 @@ function errorText(err: unknown, fallback: string): string {
 
 function isSetupError(err: unknown): string | null {
   const detail = getApiErrorDetail(err) || ''
-  return getApiErrorStatus(err) === 503 && /create_messenger_chat|add_messenger_channels|add_messenger_member_preferences/i.test(detail) ? detail : null
+  return getApiErrorStatus(err) === 503 && /create_messenger_chat|add_messenger_channels|add_messenger_member_preferences|add_messenger_message_pins/i.test(detail) ? detail : null
 }
 
 function isLocal(message: UiMessage): boolean {
@@ -165,7 +185,24 @@ function fromRealtimeRow(row: RealtimeMessageRow): ChatMessage {
           }
         : null,
     reactions: [],
+    pinned: !deleted && Boolean(row.pinned_at),
+    pinned_at: deleted ? null : row.pinned_at ?? null,
+    pinned_by: deleted || !row.pinned_by ? null : String(row.pinned_by),
   }
+}
+
+function pinPreview(message: ChatMessage): string {
+  if (message.deleted) return 'Message unsent'
+  const text = (message.body || '').trim()
+  if (text) return text
+  if (message.attachment?.name) return message.attachment.name
+  return 'Pinned message'
+}
+
+function withPinnedMessage(pins: ChatMessage[], message: ChatMessage): ChatMessage[] {
+  const next = pins.filter((pin) => pin.id !== message.id)
+  if (message.pinned && !message.deleted) next.unshift(message)
+  return next
 }
 
 function applyReactionRow(
@@ -336,6 +373,16 @@ const ICONS = {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
     </svg>
   ),
+  pin: (
+    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 4.5l4.5 4.5-2.1.7-3.2 3.2.4 4.1-2.2-2.2-4.6 4.6-1.4-1.4 4.6-4.6L8.8 11.2l4.1.4 3.2-3.2.7-2.1z" />
+    </svg>
+  ),
+  chevron: (
+    <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" />
+    </svg>
+  ),
   upload: (
     <svg className="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
@@ -447,6 +494,8 @@ export function TeamChatView({
   const [missingId, setMissingId] = useState<string | null>(null)
   const [realtimeOn, setRealtimeOn] = useState(false)
   const [search, setSearch] = useState('')
+  const [channelsOpen, setChannelsOpen] = useState(() => readSectionOpen(CHANNELS_SECTION_KEY))
+  const [chatsOpen, setChatsOpen] = useState(() => readSectionOpen(CHATS_SECTION_KEY))
   const [showNewChat, setShowNewChat] = useState(false)
   const [newChatMode, setNewChatMode] = useState<'chat' | 'channel'>('chat')
   const [creating, setCreating] = useState(false)
@@ -703,6 +752,7 @@ export function TeamChatView({
         setThread({
           conversationId,
           messages: sortMessages(page.messages),
+          pins: page.pins,
           hasMore: page.has_more,
           loading: false,
           loadingOlder: false,
@@ -751,9 +801,10 @@ export function TeamChatView({
       const known = new Map(threadRef.current.messages.map((m) => [m.id, m]))
       const changed = incoming.some((m) => {
         const before = known.get(m.id)
-        return !before || before.deleted !== m.deleted
+        return !before || before.deleted !== m.deleted || Boolean(before.pinned) !== Boolean(m.pinned)
       })
       if (changed) applyIncoming(conversationId, incoming)
+      setThread((t) => (t.conversationId === conversationId ? { ...t, pins: page.pins } : t))
     } catch {
       // The next poll or a Realtime event will catch up.
     }
@@ -992,9 +1043,10 @@ export function TeamChatView({
         ...t,
         messages: t.messages.map((m) =>
           m.id === updated.id
-            ? { ...m, body: '', deleted: true, attachment: null, reactions: [] }
+            ? { ...m, body: '', deleted: true, attachment: null, reactions: [], pinned: false, pinned_at: null, pinned_by: null }
             : m,
         ),
+        pins: t.pins.filter((pin) => pin.id !== updated.id),
       }))
       scheduleListRefresh()
     } catch (err) {
@@ -1046,6 +1098,30 @@ export function TeamChatView({
       }))
       setActionError(errorText(err, 'Could not update the reaction.'))
     }
+  }
+
+  const togglePin = async (message: UiMessage) => {
+    if (message.deleted || isLocal(message)) return
+    const nextPinned = !message.pinned
+    try {
+      const updated = await messengerApi.setMessagePinned(message.id, nextPinned)
+      setThread((t) => ({
+        ...t,
+        messages: t.messages.map((m) =>
+          m.id === updated.id
+            ? { ...m, pinned: updated.pinned, pinned_at: updated.pinned_at, pinned_by: updated.pinned_by }
+            : m,
+        ),
+        pins: withPinnedMessage(t.pins, updated),
+      }))
+    } catch (err) {
+      setActionError(errorText(err, nextPinned ? 'Could not pin the message.' : 'Could not unpin the message.'))
+    }
+  }
+
+  const jumpToPinned = (messageId: string) => {
+    const el = document.getElementById(`chat-message-${messageId}`)
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
 
   const insertComposerEmoji = (emoji: string) => {
@@ -1413,9 +1489,15 @@ export function TeamChatView({
                           deleted: message.deleted,
                           attachment: message.attachment,
                           reactions: message.deleted ? [] : m.reactions,
+                          pinned: message.deleted ? false : message.pinned,
+                          pinned_at: message.deleted ? null : message.pinned_at,
+                          pinned_by: message.deleted ? null : message.pinned_by,
                         }
                       : m,
                   ),
+                  pins: message.deleted
+                    ? t.pins.filter((pin) => pin.id !== message.id)
+                    : withPinnedMessage(t.pins, message),
                 }
               : t,
           )
@@ -1685,17 +1767,6 @@ export function TeamChatView({
     const others = otherMembers(conversation, myId)
     const unread = conversation.unread_count > 0
     const isActive = conversation.id === activeId
-    const last = conversation.last_message
-    let preview = 'No messages yet'
-    if (last) {
-      const who =
-        last.sender_id === myId
-          ? 'You: '
-          : conversation.is_group && last.sender_id
-            ? `${(conversation.members.find((m) => m.id === last.sender_id)?.name || 'Someone').split(/\s+/)[0]}: `
-            : ''
-      preview = `${who}${last.body}`
-    }
     const menuOpen = rowMenuId === conversation.id
     return (
       <li key={conversation.id} className="relative">
@@ -1734,27 +1805,20 @@ export function TeamChatView({
                   </span>
                 )}
               </span>
-              <span
-                className={`shrink-0 text-[11px] ${
-                  unread ? 'font-semibold text-[#F97316]' : 'text-gray-400 dark:text-slate-500'
-                }`}
-              >
-                {formatListTime(conversation.last_message_at || conversation.created_at)}
-              </span>
-            </span>
-            <span className="mt-0.5 flex items-center justify-between gap-2">
-              <span
-                className={`truncate text-xs ${
-                  unread ? 'font-semibold text-gray-800 dark:text-slate-200' : 'text-gray-500 dark:text-slate-400'
-                }`}
-              >
-                {preview}
-              </span>
-              {unread && (
-                <span className="inline-flex h-5 min-w-[1.25rem] shrink-0 items-center justify-center rounded-full bg-[#F97316] px-1.5 text-[11px] font-bold text-white">
-                  {conversation.unread_count > 99 ? '99+' : conversation.unread_count}
+              <span className="flex shrink-0 items-center gap-1.5">
+                <span
+                  className={`text-[11px] ${
+                    unread ? 'font-semibold text-[#F97316]' : 'text-gray-400 dark:text-slate-500'
+                  }`}
+                >
+                  {formatListTime(conversation.last_message_at || conversation.created_at)}
                 </span>
-              )}
+                {unread && (
+                  <span className="inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-[#F97316] px-1.5 text-[11px] font-bold text-white">
+                    {conversation.unread_count > 99 ? '99+' : conversation.unread_count}
+                  </span>
+                )}
+              </span>
             </span>
           </span>
         </button>
@@ -1855,9 +1919,8 @@ export function TeamChatView({
             {[0, 1, 2, 3, 4].map((i) => (
               <li key={i} className="flex animate-pulse items-center gap-3 rounded-xl px-2 py-2.5">
                 <span className="h-10 w-10 rounded-full bg-gray-200 dark:bg-slate-700" />
-                <span className="flex-1 space-y-2">
+                <span className="flex-1">
                   <span className="block h-3 w-1/2 rounded bg-gray-200 dark:bg-slate-700" />
-                  <span className="block h-2.5 w-3/4 rounded bg-gray-100 dark:bg-slate-700/70" />
                 </span>
               </li>
             ))}
@@ -1879,20 +1942,52 @@ export function TeamChatView({
               <div className="space-y-3">
                 {filteredChannels.length > 0 && (
                   <div>
-                    <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400 dark:text-slate-500">
-                      Channels
-                    </p>
-                    <ul className="space-y-0.5">{filteredChannels.map(renderConversationRow)}</ul>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChannelsOpen((open) => {
+                          const next = !open
+                          writeSectionOpen(CHANNELS_SECTION_KEY, next)
+                          return next
+                        })
+                      }}
+                      className="mb-1 flex w-full items-center gap-1 rounded-lg px-3 py-1 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-400 hover:bg-gray-50 hover:text-gray-600 dark:text-slate-500 dark:hover:bg-surface-hover dark:hover:text-slate-300"
+                      aria-expanded={channelsOpen || Boolean(searchTerm)}
+                    >
+                      <span className={`transition-transform ${channelsOpen || searchTerm ? '' : '-rotate-90'}`}>{ICONS.chevron}</span>
+                      <span className="flex-1">Channels</span>
+                      {!channelsOpen && !searchTerm && filteredChannels.some((c) => c.unread_count > 0) && (
+                        <span className="h-2 w-2 rounded-full bg-[#F97316]" aria-label="Unread channel messages" />
+                      )}
+                    </button>
+                    {(channelsOpen || Boolean(searchTerm)) && (
+                      <ul className="space-y-0.5">{filteredChannels.map(renderConversationRow)}</ul>
+                    )}
                   </div>
                 )}
                 {filteredChats.length > 0 && (
                   <div>
-                    {filteredChannels.length > 0 && (
-                      <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400 dark:text-slate-500">
-                        Chats
-                      </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChatsOpen((open) => {
+                          const next = !open
+                          writeSectionOpen(CHATS_SECTION_KEY, next)
+                          return next
+                        })
+                      }}
+                      className="mb-1 flex w-full items-center gap-1 rounded-lg px-3 py-1 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-400 hover:bg-gray-50 hover:text-gray-600 dark:text-slate-500 dark:hover:bg-surface-hover dark:hover:text-slate-300"
+                      aria-expanded={chatsOpen || Boolean(searchTerm)}
+                    >
+                      <span className={`transition-transform ${chatsOpen || searchTerm ? '' : '-rotate-90'}`}>{ICONS.chevron}</span>
+                      <span className="flex-1">Chats</span>
+                      {!chatsOpen && !searchTerm && filteredChats.some((c) => c.unread_count > 0) && (
+                        <span className="h-2 w-2 rounded-full bg-[#F97316]" aria-label="Unread chat messages" />
+                      )}
+                    </button>
+                    {(chatsOpen || Boolean(searchTerm)) && (
+                      <ul className="space-y-0.5">{filteredChats.map(renderConversationRow)}</ul>
                     )}
-                    <ul className="space-y-0.5">{filteredChats.map(renderConversationRow)}</ul>
                   </div>
                 )}
               </div>
@@ -2128,6 +2223,49 @@ export function TeamChatView({
           )}
         </header>
 
+        {thread.pins.length > 0 && (
+          <div className="border-b border-gray-200 bg-[#81B81D]/10 px-3 py-2 dark:border-border dark:bg-[#81B81D]/15 sm:px-4">
+            <div className="flex items-start gap-2">
+              <span className="mt-0.5 text-[#5f8a12] dark:text-[#b6e05a]">{ICONS.pin}</span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5f8a12] dark:text-[#b6e05a]">
+                  {thread.pins.length === 1 ? 'Pinned message' : `${thread.pins.length} pinned messages`}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => jumpToPinned(thread.pins[0].id)}
+                  className="mt-0.5 block w-full truncate text-left text-sm text-gray-800 hover:underline dark:text-slate-100"
+                  title={pinPreview(thread.pins[0])}
+                >
+                  {pinPreview(thread.pins[0])}
+                </button>
+                {thread.pins.length > 1 && (
+                  <div className="mt-1 flex flex-col gap-0.5">
+                    {thread.pins.slice(1).map((pin) => (
+                      <button
+                        key={pin.id}
+                        type="button"
+                        onClick={() => jumpToPinned(pin.id)}
+                        className="truncate text-left text-xs text-gray-600 hover:underline dark:text-slate-300"
+                        title={pinPreview(pin)}
+                      >
+                        {pinPreview(pin)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => void togglePin({ ...thread.pins[0], pending: false })}
+                className="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-gray-600 hover:bg-white/70 dark:text-slate-300 dark:hover:bg-surface-hover"
+              >
+                Unpin
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="relative min-h-0 flex-1">
           <div
             ref={scrollRef}
@@ -2206,7 +2344,7 @@ export function TeamChatView({
                   const showSeen = seenInfo?.messageId === message.id
 
                   return (
-                    <div key={message.id}>
+                    <div key={message.id} id={`chat-message-${message.id}`}>
                       {newDay && (
                         <div className="my-4 flex items-center gap-3" role="separator">
                           <span className="h-px flex-1 bg-gray-200 dark:bg-slate-700" />
@@ -2224,6 +2362,21 @@ export function TeamChatView({
                           <span className="w-8 shrink-0">
                             {!joinsNext && <ChatAvatar id={message.sender_id || 'unknown'} name={senderName} size="sm" />}
                           </span>
+                        )}
+                        {!message.deleted && !isLocal(message) && (
+                          <button
+                            type="button"
+                            onClick={() => void togglePin(message)}
+                            className={`mb-1 rounded-full p-1.5 opacity-0 transition-opacity hover:bg-gray-100 focus:opacity-100 group-hover:opacity-100 dark:hover:bg-surface-hover ${
+                              message.pinned
+                                ? 'text-[#5f8a12] opacity-100 dark:text-[#b6e05a]'
+                                : 'text-gray-400 hover:text-gray-700 dark:hover:text-slate-200'
+                            } ${mine ? 'order-first' : ''}`}
+                            aria-label={message.pinned ? 'Unpin message' : 'Pin message'}
+                            title={message.pinned ? 'Unpin' : 'Pin'}
+                          >
+                            {ICONS.pin}
+                          </button>
                         )}
                         {mine && !message.deleted && !isLocal(message) && (
                           <button
@@ -2296,9 +2449,14 @@ export function TeamChatView({
                                     mine
                                       ? `bg-[#404040] text-white ${message.pending ? 'opacity-70' : ''} ${message.failed ? 'opacity-60 ring-2 ring-red-400' : ''}`
                                       : 'bg-gray-100 text-gray-900 dark:bg-slate-700 dark:text-slate-100'
-                                  }`}
+                                  } ${message.pinned ? 'ring-1 ring-[#81B81D]/70' : ''}`}
                                   title={formatFullTimestamp(message.created_at)}
                                 >
+                                  {message.pinned && (
+                                    <p className={`mb-1 text-[10px] font-semibold uppercase tracking-wide ${mine ? 'text-[#d7f0a2]' : 'text-[#5f8a12] dark:text-[#b6e05a]'}`}>
+                                      Pinned
+                                    </p>
+                                  )}
                                   <MessageText text={message.body} />
                                 </div>
                               )}

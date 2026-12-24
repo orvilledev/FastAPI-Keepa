@@ -37,6 +37,10 @@ REACTIONS_HINT = (
     "Message reactions are not set up yet. Run "
     "backend/database/migrations/add_messenger_message_reactions.sql in the Supabase SQL Editor."
 )
+PINS_HINT = (
+    "Pinned messages are not set up yet. Run "
+    "backend/database/migrations/add_messenger_message_pins.sql in the Supabase SQL Editor."
+)
 FILES_HINT = (
     "File sharing is not set up yet. Run backend/database/migrations/create_messenger_chat.sql "
     "in the Supabase SQL Editor to create the team-chat-files storage bucket."
@@ -50,6 +54,11 @@ _CONVERSATION_COLUMNS = (
 _MEMBER_COLUMNS = "conversation_id, user_id, joined_at, last_read_at, hidden_at, muted"
 _MEMBER_COLUMNS_LEGACY = "conversation_id, user_id, joined_at, last_read_at"
 _MESSAGE_COLUMNS = (
+    "id, conversation_id, sender_id, body, created_at, deleted_at, "
+    "attachment_path, attachment_name, attachment_size, attachment_type, "
+    "pinned_at, pinned_by"
+)
+_MESSAGE_COLUMNS_LEGACY = (
     "id, conversation_id, sender_id, body, created_at, deleted_at, "
     "attachment_path, attachment_name, attachment_size, attachment_type"
 )
@@ -112,12 +121,24 @@ def _is_missing_preference_column_error(exc: Exception) -> bool:
     )
 
 
+def _is_missing_pin_column_error(exc: Exception) -> bool:
+    message = _message(exc)
+    return any(column in message for column in ("pinned_at", "pinned_by")) and (
+        "does not exist" in message
+        or "schema cache" in message
+        or "could not find" in message
+        or "pgrst204" in message
+    )
+
+
 def _is_duplicate_error(exc: Exception) -> bool:
     message = _message(exc)
     return "23505" in message or "duplicate key" in message
 
 
 def _storage_error(action: str, exc: Exception) -> MessengerStorageError:
+    if _is_missing_pin_column_error(exc):
+        return MessengerStorageError(PINS_HINT, missing_tables=True)
     if _is_missing_preference_column_error(exc):
         return MessengerStorageError(PREFERENCES_HINT, missing_tables=True)
     if _is_missing_channel_column_error(exc):
@@ -362,6 +383,15 @@ class MessengerRepository:
 
     # --- Messages -------------------------------------------------------------
 
+    def _select_messages(self, query_factory) -> List[Dict[str, Any]]:
+        try:
+            return _rows(query_factory(_MESSAGE_COLUMNS).execute())
+        except Exception as exc:
+            if not _is_missing_pin_column_error(exc):
+                raise
+            logger.warning("Team Chat: pin columns missing; using defaults. %s", PINS_HINT)
+            return _rows(query_factory(_MESSAGE_COLUMNS_LEGACY).execute())
+
     def list_messages(
         self,
         conversation_id: str,
@@ -372,24 +402,43 @@ class MessengerRepository:
     ) -> List[Dict[str, Any]]:
         """Newest first, or oldest first when ``after_iso`` is given."""
         try:
-            query = (
-                self.db.table(MESSAGES)
-                .select(_MESSAGE_COLUMNS)
-                .eq("conversation_id", conversation_id)
-            )
-            if before_iso:
-                query = query.lt("created_at", before_iso)
-            if after_iso:
-                query = query.gt("created_at", after_iso)
-            response = (
-                query.order("created_at", desc=not after_iso)
-                .limit(limit)
-                .execute()
-            )
+            def build(columns: str):
+                query = (
+                    self.db.table(MESSAGES)
+                    .select(columns)
+                    .eq("conversation_id", conversation_id)
+                )
+                if before_iso:
+                    query = query.lt("created_at", before_iso)
+                if after_iso:
+                    query = query.gt("created_at", after_iso)
+                return query.order("created_at", desc=not after_iso).limit(limit)
+
+            return self._select_messages(build)
         except Exception as exc:
             logger.error("Team Chat: failed to list messages: %s", exc)
             raise _storage_error("load messages", exc) from exc
-        return _rows(response)
+
+    def list_pinned_messages(self, conversation_id: str) -> List[Dict[str, Any]]:
+        """Pinned messages newest pin first. Empty if pin columns are not migrated yet."""
+        try:
+            def build(columns: str):
+                return (
+                    self.db.table(MESSAGES)
+                    .select(columns)
+                    .eq("conversation_id", conversation_id)
+                    .not_.is_("pinned_at", "null")
+                    .is_("deleted_at", "null")
+                    .order("pinned_at", desc=True)
+                )
+
+            return self._select_messages(build)
+        except Exception as exc:
+            if _is_missing_pin_column_error(exc):
+                logger.warning("Team Chat: pin columns missing; returning no pins. %s", PINS_HINT)
+                return []
+            logger.error("Team Chat: failed to list pinned messages: %s", exc)
+            raise _storage_error("load pinned messages", exc) from exc
 
     def insert_message(self, row: Dict[str, Any]) -> Dict[str, Any]:
         try:
@@ -406,17 +455,17 @@ class MessengerRepository:
 
     def get_message(self, message_id: str) -> Optional[Dict[str, Any]]:
         try:
-            response = (
-                self.db.table(MESSAGES)
-                .select(_MESSAGE_COLUMNS)
-                .eq("id", message_id)
-                .limit(1)
-                .execute()
+            rows = self._select_messages(
+                lambda columns: (
+                    self.db.table(MESSAGES)
+                    .select(columns)
+                    .eq("id", message_id)
+                    .limit(1)
+                )
             )
         except Exception as exc:
             logger.error("Team Chat: failed to load message %s: %s", message_id, exc)
             raise _storage_error("load the message", exc) from exc
-        rows = _rows(response)
         return rows[0] if rows else None
 
     def message_with_attachment(self, path: str) -> Optional[Dict[str, Any]]:
@@ -438,6 +487,13 @@ class MessengerRepository:
         try:
             response = self.db.table(MESSAGES).update(patch).eq("id", message_id).execute()
         except Exception as exc:
+            pin_keys = {"pinned_at", "pinned_by"}
+            if _is_missing_pin_column_error(exc) and pin_keys.intersection(patch):
+                leftover = {key: value for key, value in patch.items() if key not in pin_keys}
+                if leftover:
+                    logger.warning("Team Chat: pin columns missing; updating message without them. %s", PINS_HINT)
+                    return self.update_message(message_id, leftover)
+                raise MessengerStorageError(PINS_HINT, missing_tables=True) from exc
             logger.error("Team Chat: failed to update message %s: %s", message_id, exc)
             raise _storage_error("update the message", exc) from exc
         rows = _rows(response)

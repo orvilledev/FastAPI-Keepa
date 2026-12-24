@@ -70,6 +70,10 @@ class ReactionBody(BaseModel):
     emoji: str = Field(..., min_length=1, max_length=16)
 
 
+class PinBody(BaseModel):
+    pinned: bool
+
+
 class ConversationPreferencesBody(BaseModel):
     muted: bool
 
@@ -335,6 +339,18 @@ def unsend_message(
 ):
     with _errors("unsend the message"):
         return _service(db).unsend_message(str(message_id), current_user["id"])
+
+
+@router.post("/messages/{message_id}/pin")
+def pin_message(
+    message_id: UUID,
+    payload: PinBody,
+    current_user: dict = Depends(get_current_user),
+    db: Client = Depends(get_supabase),
+):
+    """Pin or unpin a message for everyone in the chat or channel."""
+    with _errors("pin the message"):
+        return _service(db).set_pinned(str(message_id), current_user["id"], payload.pinned)
 
 
 @router.post("/messages/{message_id}/reactions")

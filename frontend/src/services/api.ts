@@ -1992,6 +1992,9 @@ export interface ChatMessage {
   deleted: boolean
   attachment?: ChatAttachment | null
   reactions?: ChatReaction[]
+  pinned?: boolean
+  pinned_at?: string | null
+  pinned_by?: string | null
 }
 
 export interface ChatUploadTicket {
@@ -2067,12 +2070,16 @@ export const messengerApi = {
   listMessages: async (
     conversationId: string,
     params: { limit?: number; before?: string; after?: string } = {},
-  ): Promise<{ messages: ChatMessage[]; has_more: boolean }> => {
-    const response = await api.get<{ messages: ChatMessage[]; has_more: boolean }>(
+  ): Promise<{ messages: ChatMessage[]; has_more: boolean; pins: ChatMessage[] }> => {
+    const response = await api.get<{ messages: ChatMessage[]; has_more: boolean; pins?: ChatMessage[] }>(
       `/api/v1/messenger/conversations/${conversationId}/messages`,
       { params },
     )
-    return { messages: response.data.messages ?? [], has_more: Boolean(response.data.has_more) }
+    return {
+      messages: response.data.messages ?? [],
+      has_more: Boolean(response.data.has_more),
+      pins: response.data.pins ?? [],
+    }
   },
 
   sendMessage: async (
@@ -2144,6 +2151,11 @@ export const messengerApi = {
 
   unsendMessage: async (messageId: string): Promise<ChatMessage> => {
     const response = await api.delete<ChatMessage>(`/api/v1/messenger/messages/${messageId}`)
+    return response.data
+  },
+
+  setMessagePinned: async (messageId: string, pinned: boolean): Promise<ChatMessage> => {
+    const response = await api.post<ChatMessage>(`/api/v1/messenger/messages/${messageId}/pin`, { pinned })
     return response.data
   },
 

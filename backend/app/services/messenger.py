@@ -20,6 +20,7 @@ from app.repositories.user_presence_repository import ONLINE_GRACE_SECONDS, disp
 MAX_MESSAGE_LENGTH = 4000
 MAX_TITLE_LENGTH = 80
 MAX_GROUP_MEMBERS = 50
+MAX_PINNED_MESSAGES = 20
 PREVIEW_LENGTH = 140
 UNSENT_PREVIEW = "Message unsent"
 # Keep in sync with the team-chat-files bucket limit in create_messenger_chat.sql.
@@ -237,6 +238,9 @@ def serialize_message(
         "deleted": deleted,
         "attachment": attachment,
         "reactions": [] if deleted else list(reactions or []),
+        "pinned": (not deleted) and bool(row.get("pinned_at")),
+        "pinned_at": None if deleted else row.get("pinned_at"),
+        "pinned_by": None if deleted or not row.get("pinned_by") else str(row.get("pinned_by")),
     }
 
 
@@ -843,6 +847,9 @@ class MessengerService:
             self.repo.list_reactions_for_messages([str(row.get("id")) for row in rows]),
             viewer_id=str(current_user_id),
         )
+        pins = []
+        if not before and not after:
+            pins = self._serialize_pins(conversation_id, str(current_user_id))
         return {
             "messages": [
                 serialize_message(
@@ -852,7 +859,23 @@ class MessengerService:
                 for row in rows
             ],
             "has_more": has_more,
+            "pins": pins,
         }
+
+    def _serialize_pins(self, conversation_id: str, viewer_id: str) -> List[Dict[str, Any]]:
+        rows = [
+            row
+            for row in self.repo.list_pinned_messages(conversation_id)
+            if not row.get("deleted_at") and row.get("pinned_at")
+        ]
+        reaction_map = aggregate_reactions(
+            self.repo.list_reactions_for_messages([str(row.get("id")) for row in rows]),
+            viewer_id=viewer_id,
+        )
+        return [
+            serialize_message(row, reactions=reaction_map.get(str(row.get("id")), []))
+            for row in rows
+        ]
 
     def send_message(
         self,
@@ -913,6 +936,8 @@ class MessengerService:
             "attachment_name": None,
             "attachment_size": None,
             "attachment_type": None,
+            "pinned_at": None,
+            "pinned_by": None,
         }
         updated = self.repo.update_message(message_id, patch) or {**row, **patch}
         if row.get("attachment_path"):
@@ -925,6 +950,41 @@ class MessengerService:
                 {"last_message_preview": UNSENT_PREVIEW, "updated_at": utcnow().isoformat()},
             )
         return serialize_message(updated, reactions=[])
+
+    def set_pinned(self, message_id: str, current_user_id: str, pinned: bool) -> Dict[str, Any]:
+        """Pin or unpin a message for everyone in the chat or channel."""
+        me = str(current_user_id)
+        row = self.repo.get_message(message_id)
+        if not row:
+            raise MessengerError(404, "Message not found")
+        conversation_id = str(row.get("conversation_id"))
+        self.require_membership(conversation_id, me)
+        if row.get("deleted_at"):
+            raise MessengerError(400, "You cannot pin an unsent message.")
+        already = bool(row.get("pinned_at"))
+        if already == bool(pinned):
+            reaction_map = aggregate_reactions(
+                self.repo.list_reactions_for_messages([message_id]),
+                viewer_id=me,
+            )
+            return serialize_message(row, reactions=reaction_map.get(message_id, []))
+        if pinned:
+            current_pins = [
+                item
+                for item in self.repo.list_pinned_messages(conversation_id)
+                if item.get("pinned_at") and not item.get("deleted_at")
+            ]
+            if len(current_pins) >= MAX_PINNED_MESSAGES:
+                raise MessengerError(400, f"A chat can have at most {MAX_PINNED_MESSAGES} pinned messages.")
+            patch = {"pinned_at": utcnow().isoformat(), "pinned_by": me}
+        else:
+            patch = {"pinned_at": None, "pinned_by": None}
+        updated = self.repo.update_message(message_id, patch) or {**row, **patch}
+        reaction_map = aggregate_reactions(
+            self.repo.list_reactions_for_messages([message_id]),
+            viewer_id=me,
+        )
+        return serialize_message(updated, reactions=reaction_map.get(message_id, []))
 
     def toggle_reaction(
         self,

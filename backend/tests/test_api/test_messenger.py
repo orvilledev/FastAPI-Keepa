@@ -167,6 +167,15 @@ class FakeChatStore:
                     if m["conversation_id"] == cid:
                         m["hidden_at"] = None
 
+            def list_pinned_messages(self, cid):
+                rows = [
+                    m
+                    for m in store.messages
+                    if m["conversation_id"] == cid and m.get("pinned_at") and not m.get("deleted_at")
+                ]
+                rows.sort(key=lambda m: m.get("pinned_at") or "", reverse=True)
+                return [dict(m) for m in rows]
+
             def list_messages(self, cid, *, limit, before_iso=None, after_iso=None):
                 rows = [m for m in store.messages if m["conversation_id"] == cid]
                 if before_iso:
@@ -180,7 +189,14 @@ class FakeChatStore:
                 path = row.get("attachment_path")
                 if path and any(m.get("attachment_path") == path for m in store.messages):
                     raise DuplicateAttachment("duplicate key")
-                saved = {**row, "id": str(uuid.uuid4()), "created_at": store._tick(), "deleted_at": None}
+                saved = {
+                    **row,
+                    "id": str(uuid.uuid4()),
+                    "created_at": store._tick(),
+                    "deleted_at": None,
+                    "pinned_at": None,
+                    "pinned_by": None,
+                }
                 store.messages.append(saved)
                 return dict(saved)
 
@@ -846,6 +862,7 @@ def test_audit_skips_message_traffic_but_records_actions():
     assert describe("PATCH", f"/api/v1/messenger/conversations/{cid}").action == "team_chat.conversation_update"
     assert describe("PUT", f"/api/v1/messenger/conversations/{cid}/members").action == "team_chat.members"
     assert describe("DELETE", f"/api/v1/messenger/messages/{cid}").action == "team_chat.unsend"
+    assert describe("POST", f"/api/v1/messenger/messages/{cid}/pin").action == "team_chat.pin"
 
 
 # ---------------------------------------------------------------------------
@@ -1105,3 +1122,40 @@ def test_mute_stops_unread_badge_until_notifications_are_allowed(alice, bob):
     assert unmuted.status_code == 200
     assert unmuted.json()["muted"] is False
     assert bob.get("/api/v1/messenger/unread-count").json()["count"] == 1
+
+
+def test_members_can_pin_and_unpin_chat_and_channel_messages(alice, bob):
+    conv = _start_direct(alice, BOB)
+    message = _send(alice, conv["id"], "Keep this handy")
+    pinned = alice.post(f"/api/v1/messenger/messages/{message['id']}/pin", json={"pinned": True})
+    assert pinned.status_code == 200, pinned.text
+    assert pinned.json()["pinned"] is True
+    assert pinned.json()["pinned_by"] == ALICE
+
+    bob_page = bob.get(f"/api/v1/messenger/conversations/{conv['id']}/messages").json()
+    assert bob_page["messages"][0]["pinned"] is True
+    assert [row["id"] for row in bob_page["pins"]] == [message["id"]]
+
+    unpinned = bob.post(f"/api/v1/messenger/messages/{message['id']}/pin", json={"pinned": False})
+    assert unpinned.status_code == 200
+    assert unpinned.json()["pinned"] is False
+    assert bob.get(f"/api/v1/messenger/conversations/{conv['id']}/messages").json()["pins"] == []
+
+    channel = _start_channel(alice, title="Technical Issues", member_ids=[BOB])
+    welcome = _send(alice, channel["id"], "Welcome to Technical Issues")
+    channel_pin = bob.post(f"/api/v1/messenger/messages/{welcome['id']}/pin", json={"pinned": True})
+    assert channel_pin.status_code == 200
+    assert channel_pin.json()["pinned"] is True
+    pins = alice.get(f"/api/v1/messenger/conversations/{channel['id']}/messages").json()["pins"]
+    assert pins[0]["body"] == "Welcome to Technical Issues"
+
+    outsider = _client_for(CARA, "cara@example.com")
+    # Cara is not a member of this direct chat.
+    assert outsider.post(
+        f"/api/v1/messenger/messages/{message['id']}/pin", json={"pinned": True}
+    ).status_code == 404
+
+    alice.delete(f"/api/v1/messenger/messages/{welcome['id']}")
+    assert alice.get(f"/api/v1/messenger/conversations/{channel['id']}/messages").json()["pins"] == []
+    blocked = bob.post(f"/api/v1/messenger/messages/{welcome['id']}/pin", json={"pinned": True})
+    assert blocked.status_code == 400
