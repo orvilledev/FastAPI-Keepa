@@ -2127,7 +2127,7 @@ export default function FbaShipmentLibrary() {
           )}
         </div>
 
-        <div className="mt-4 min-w-0">
+        <div className="mt-4 min-w-0 overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-gray-200 bg-gray-50/80 text-base font-semibold uppercase tracking-wider text-gray-600">
               <tr>
@@ -2148,7 +2148,7 @@ export default function FbaShipmentLibrary() {
                 </th>
                 <th className="w-44 px-3 py-3">Shipment</th>
                 <th className="w-28 min-w-[7rem] px-3 py-3">Name</th>
-                <th className="w-44 px-3 py-3">Status</th>
+                <th className="min-w-[14.5rem] px-3 py-3">Status</th>
                 <th className="w-40 px-3 py-3">Folder</th>
                 <th className="w-14 px-3 py-3 text-right">SKUs</th>
                 <th className="w-20 px-3 py-3 text-right">Shipped</th>
@@ -2238,13 +2238,13 @@ export default function FbaShipmentLibrary() {
                     >
                       {upload.shipment_name || '—'}
                     </td>
-                    <td className="px-3 py-3">
+                    <td className="min-w-[14.5rem] px-3 py-3">
                       <select
                         aria-label={`Status for ${upload.shipment_id}`}
                         value={progress}
                         disabled={!upload.owned_by_me || Boolean(upload.trashed_at) || savingStatusId === upload.id}
                         title={upload.owned_by_me ? progress : `${progress} (only the owner can change it)`}
-                        className={`w-full min-w-0 max-w-full truncate rounded-lg border px-2 py-1.5 text-xs font-semibold shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[#5b6b3c] disabled:cursor-not-allowed disabled:opacity-80 ${progressStatusClass(progress)}`}
+                        className={`w-full min-w-[13.25rem] whitespace-nowrap rounded-lg border px-2 py-1.5 text-xs font-semibold shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[#5b6b3c] disabled:cursor-not-allowed disabled:opacity-80 [&>option]:bg-white [&>option]:text-gray-900 ${progressStatusClass(progress)}`}
                         onChange={(event) => {
                           const next = event.target.value as FbaShipmentProgressStatus
                           if (next === progress) return
@@ -2252,7 +2252,7 @@ export default function FbaShipmentLibrary() {
                         }}
                       >
                         {FBA_SHIPMENT_PROGRESS_STATUSES.map((status) => (
-                          <option key={status} value={status}>
+                          <option key={status} value={status} className="bg-white text-gray-900">
                             {status}
                           </option>
                         ))}
