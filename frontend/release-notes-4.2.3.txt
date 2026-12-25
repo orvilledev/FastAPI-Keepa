@@ -1,0 +1,13 @@
+MSW Overwatch 4.2.3 — desktop and web release
+
+Patch release since 4.2.2. Installers and auto-update use GitHub Releases. The desktop app checks for updates on its own (startup, every 4 hours, and after sleep) and installs a downloaded update the next time you quit. You can still use **Check for Updates** / **Install now** to apply immediately.
+
+## What's new
+- Team Chat: upload a custom photo for channels, groups, and direct chats
+- Team Chat: pin messages, and collapse the chat list to names only
+- Team Chat: senders can edit their own messages
+- Team Chat: message alerts stay in the app and no longer raise Windows system notifications
+- Daily trivia: Stephanie and Sunshine receive BTS trivia only; everyone else keeps the current trivia
+
+## Upgrade from 4.2.2
+Windows desktop: open MSW Overwatch and wait a few seconds — it should find 4.2.3, download it, then prompt to install now or later. Web/PWA users get 4.2.3 on the next deploy/refresh.
