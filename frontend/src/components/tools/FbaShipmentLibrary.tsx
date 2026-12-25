@@ -2128,10 +2128,10 @@ export default function FbaShipmentLibrary() {
         </div>
 
         <div className="mt-4 min-w-0 overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="w-full min-w-[68rem] table-fixed text-left text-sm">
             <thead className="border-b border-gray-200 bg-gray-50/80 text-base font-semibold uppercase tracking-wider text-gray-600">
               <tr>
-                <th className="w-8 rounded-tl-lg px-3 py-3">
+                <th className="w-9 rounded-tl-lg px-2 py-3">
                   <input
                     type="checkbox"
                     aria-label="Select shipments on this page"
@@ -2146,14 +2146,14 @@ export default function FbaShipmentLibrary() {
                     }}
                   />
                 </th>
-                <th className="w-44 px-3 py-3">Shipment</th>
-                <th className="w-28 min-w-[7rem] px-3 py-3">Name</th>
-                <th className="min-w-[14.5rem] px-3 py-3">Status</th>
-                <th className="w-40 px-3 py-3">Folder</th>
-                <th className="w-14 px-3 py-3 text-right">SKUs</th>
-                <th className="w-20 px-3 py-3 text-right">Shipped</th>
-                <th className="w-40 px-3 py-3">Uploaded</th>
-                <th className="w-[232px] rounded-tr-lg px-3 py-3 text-right">Actions</th>
+                <th className="w-[8.75rem] px-2 py-3">Shipment</th>
+                <th className="w-[8.5rem] px-2 py-3">Name</th>
+                <th className="w-[13.25rem] px-2 py-3">Status</th>
+                <th className="w-[7.75rem] px-2 py-3">Folder</th>
+                <th className="w-14 px-2 py-3 text-right">SKUs</th>
+                <th className="w-20 px-2 py-3 text-right">Shipped</th>
+                <th className="w-[8.25rem] px-2 py-3">Uploaded</th>
+                <th className="w-[14.5rem] rounded-tr-lg px-2 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -2192,7 +2192,7 @@ export default function FbaShipmentLibrary() {
                       rowOn ? 'bg-[#5b6b3c]' : 'hover:bg-gray-50/70'
                     }`}
                   >
-                    <td className="px-3 py-3">
+                    <td className="px-2 py-3">
                       <input
                         type="checkbox"
                         aria-label={`Select ${upload.shipment_id}`}
@@ -2206,8 +2206,8 @@ export default function FbaShipmentLibrary() {
                         }}
                       />
                     </td>
-                    <td className="px-3 py-3">
-                      <div className={`font-semibold ${rowOn ? 'text-white' : 'text-gray-900'}`}>{upload.shipment_id}</div>
+                    <td className="px-2 py-3">
+                      <div className={`truncate font-semibold ${rowOn ? 'text-white' : 'text-gray-900'}`} title={upload.shipment_id}>{upload.shipment_id}</div>
                       <div className="mt-1">
                         {upload.trashed_at ? (
                           <span className="rounded-full bg-gray-200 px-2 py-0.5 text-[11px] font-medium text-gray-700">
@@ -2233,18 +2233,18 @@ export default function FbaShipmentLibrary() {
                       </div>
                     </td>
                     <td
-                      className={`w-28 min-w-[7rem] whitespace-nowrap px-3 py-3 ${rowOn ? 'text-white' : 'text-gray-700'}`}
+                      className={`px-2 py-3 ${rowOn ? 'text-white' : 'text-gray-700'}`}
                       title={upload.shipment_name || undefined}
                     >
-                      {upload.shipment_name || '—'}
+                      <div className="break-words">{upload.shipment_name || '—'}</div>
                     </td>
-                    <td className="min-w-[14.5rem] px-3 py-3">
+                    <td className="px-2 py-3">
                       <select
                         aria-label={`Status for ${upload.shipment_id}`}
                         value={progress}
                         disabled={!upload.owned_by_me || Boolean(upload.trashed_at) || savingStatusId === upload.id}
                         title={upload.owned_by_me ? progress : `${progress} (only the owner can change it)`}
-                        className={`w-full min-w-[13.25rem] whitespace-nowrap rounded-lg border px-2 py-1.5 text-xs font-semibold shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[#5b6b3c] disabled:cursor-not-allowed disabled:opacity-80 [&>option]:bg-white [&>option]:text-gray-900 ${progressStatusClass(progress)}`}
+                        className={`w-full min-w-0 whitespace-nowrap rounded-lg border px-2 py-1.5 text-xs font-semibold shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[#5b6b3c] disabled:cursor-not-allowed disabled:opacity-80 [&>option]:bg-white [&>option]:text-gray-900 ${progressStatusClass(progress)}`}
                         onChange={(event) => {
                           const next = event.target.value as FbaShipmentProgressStatus
                           if (next === progress) return
@@ -2258,7 +2258,7 @@ export default function FbaShipmentLibrary() {
                         ))}
                       </select>
                     </td>
-                    <td className="px-3 py-3">
+                    <td className="px-2 py-3">
                       <select
                         aria-label={`Folder for ${upload.shipment_id}`}
                         value={upload.folder_id || ''}
@@ -2280,16 +2280,16 @@ export default function FbaShipmentLibrary() {
                         ))}
                       </select>
                     </td>
-                    <td className={`px-3 py-3 text-right tabular-nums ${rowOn ? 'text-white' : 'text-gray-800'}`}>
+                    <td className={`px-2 py-3 text-right tabular-nums ${rowOn ? 'text-white' : 'text-gray-800'}`}>
                       {upload.line_count}
                     </td>
                     <td
-                      className={`px-3 py-3 text-right font-medium tabular-nums ${rowOn ? 'text-white' : 'text-gray-900'}`}
+                      className={`px-2 py-3 text-right font-medium tabular-nums ${rowOn ? 'text-white' : 'text-gray-900'}`}
                     >
                       {upload.total_shipped.toLocaleString()}
                     </td>
                     <td
-                      className="max-w-0 px-3 py-3"
+                      className="px-2 py-3"
                       title={upload.created_by_name || upload.created_by_email || undefined}
                     >
                       <div className={`truncate text-sm ${rowOn ? 'text-white' : 'text-gray-800'}`}>
@@ -2299,7 +2299,7 @@ export default function FbaShipmentLibrary() {
                         {formatWhen(upload.created_at)}
                       </div>
                     </td>
-                    <td className="px-3 py-3">
+                    <td className="px-2 py-3">
                       <div className="flex flex-col items-end gap-1.5">
                         <div className="flex items-center gap-1.5">
                           {listView !== 'trash' && (
