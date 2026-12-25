@@ -41,7 +41,6 @@ CLIENT_ACTIONS: Dict[str, tuple[str, str]] = {
     "manifest.template_download": ("download", "Downloaded the Manifest Generator template"),
     "master_sheet_trimmer.load": ("tool", "Loaded a workbook into Master Sheet Trimmer"),
     "master_sheet_trimmer.download": ("download", "Downloaded a trimmed Master Sheet workbook"),
-    "excel_performance_analyzer.analyze": ("tool", "Analyzed a workbook in Excel Performance Analyzer"),
 }
 
 _MAX_METADATA_KEYS = 12

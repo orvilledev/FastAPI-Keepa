@@ -29,7 +29,6 @@ export type ClientAuditAction =
   | 'manifest.template_download'
   | 'master_sheet_trimmer.load'
   | 'master_sheet_trimmer.download'
-  | 'excel_performance_analyzer.analyze'
 
 export async function recordWebAuditEvent(
   action: ClientAuditAction,

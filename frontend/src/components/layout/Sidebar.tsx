@@ -31,7 +31,6 @@ import { canAccessDimensioner } from '../../lib/dimensionerAccess'
 import { canAccessNsTool } from '../../lib/nsToolAccess'
 import { canAccessUggPivot } from '../../lib/uggPivotAccess'
 import { canAccessMasterSheetTrimmer } from '../../lib/masterSheetTrimmerAccess'
-import { canAccessExcelPerformanceAnalyzer } from '../../lib/excelPerformanceAnalyzerAccess'
 import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
 import { canAccessToolHealth } from '../../lib/toolHealthAccess'
 import { isLabelCenterAvailable } from '../../lib/privatePath'
@@ -215,13 +214,6 @@ const Icons = {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 15l3 3 4-4" />
     </svg>
   ),
-  excelPerformanceAnalyzer: (
-    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 5h16v14H4z" />
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 15v-3M12 15V9M16 15v-5" />
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8h16" />
-    </svg>
-  ),
   binCounter: (
     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7h16M4 12h10M4 17h7M15 14l2 2 4-4" />
@@ -326,7 +318,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
   const canUseNsTool = canAccessNsTool(accountEmail, isSuperadmin)
   const canUseUggPivot = canAccessUggPivot(accountEmail, isSuperadmin)
   const canUseMasterSheetTrimmer = canAccessMasterSheetTrimmer(accountEmail, isSuperadmin)
-  const canUseExcelPerformanceAnalyzer = canAccessExcelPerformanceAnalyzer(accountEmail, isSuperadmin)
   const canUseTeamChat = canAccessTeamChat(accountEmail, isSuperadmin)
   const chatUnread = useChatUnreadCount(Boolean(authUser) && canUseTeamChat)
   const teamChatFloat = useOptionalTeamChatFloat()
@@ -444,7 +435,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
       '/ns-tool': Icons.nsTool,
       '/ugg-pivot': Icons.uggPivot,
       '/master-sheet-trimmer': Icons.masterSheetTrimmer,
-      '/excel-performance-analyzer': Icons.excelPerformanceAnalyzer,
       '/shipment-manager': Icons.shipmentManager,
       '/about': Icons.info,
       '/faq': Icons.wrench,
@@ -1273,7 +1263,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
           )}
         </div>
 
-        {(canUseBcTools || canUseShipmentManager || canUseNsTool || canUseUggPivot || canUseStampCartonNumbers || canUseMasterSheetTrimmer || canUseExcelPerformanceAnalyzer) && (
+        {(canUseBcTools || canUseShipmentManager || canUseNsTool || canUseUggPivot || canUseStampCartonNumbers || canUseMasterSheetTrimmer) && (
           <>
             <div className="my-3 border-t border-gray-300/80" role="separator" aria-hidden="true" />
 
@@ -1316,14 +1306,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
                   label="Master Sheet Trimmer"
                   icon={Icons.masterSheetTrimmer}
                   id="master-sheet-trimmer"
-                />
-              )}
-              {canUseExcelPerformanceAnalyzer && (
-                <ToolLink
-                  to="/excel-performance-analyzer"
-                  label="Excel Performance Analyzer"
-                  icon={Icons.excelPerformanceAnalyzer}
-                  id="excel-performance-analyzer"
                 />
               )}
               {canUseShipmentManager && (

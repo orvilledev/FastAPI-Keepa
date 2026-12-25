@@ -330,17 +330,6 @@ TOOL_CATALOG: Tuple[Dict[str, Any], ...] = (
         "depends_on": ("api",),
     },
     {
-        "id": "excel-performance-analyzer",
-        "name": "Excel Performance Analyzer",
-        "section": "BC Tools",
-        "icon": "excelPerformanceAnalyzer",
-        "routes": ("/excel-performance-analyzer",),
-        "actions": ("excel_performance_analyzer.",),
-        "api_prefixes": (),
-        "client_side": True,
-        "depends_on": ("api",),
-    },
-    {
         "id": "shipment-manager",
         "name": "Shipment Manager",
         "section": "BC Tools",
