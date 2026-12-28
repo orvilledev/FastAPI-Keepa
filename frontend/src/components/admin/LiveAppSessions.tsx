@@ -10,6 +10,8 @@ type PresenceSession = {
   display_name: string | null
   client_type: string
   ip_address: string | null
+  location: string | null
+  location_isp: string | null
   path: string | null
   status: string
   last_heartbeat_at: string
@@ -107,7 +109,7 @@ export default function LiveAppSessions() {
           <h1 className="text-2xl font-bold text-gray-900 dark:text-slate-100">Live app sessions</h1>
           <p className="mt-1 text-sm text-gray-600 dark:text-content-muted">
             Combined web + Electron openings. Shared accounts (e.g. warehouse stations) count as
-            separate sessions.
+            separate sessions. Location is approximate from the IP address.
           </p>
         </div>
         <button
@@ -151,6 +153,7 @@ export default function LiveAppSessions() {
                 <th className="px-3 py-2 text-left font-semibold text-gray-700 dark:text-content-secondary">Status</th>
                 <th className="px-3 py-2 text-left font-semibold text-gray-700 dark:text-content-secondary">Client</th>
                 <th className="px-3 py-2 text-left font-semibold text-gray-700 dark:text-content-secondary">IP address</th>
+                <th className="px-3 py-2 text-left font-semibold text-gray-700 dark:text-content-secondary">Location</th>
                 <th className="px-3 py-2 text-left font-semibold text-gray-700 dark:text-content-secondary">Path</th>
                 <th className="px-3 py-2 text-left font-semibold text-gray-700 dark:text-content-secondary">Last seen</th>
               </tr>
@@ -158,7 +161,7 @@ export default function LiveAppSessions() {
             <tbody className="divide-y divide-gray-100 bg-white dark:divide-border dark:bg-surface">
               {(presence?.sessions?.length ?? 0) === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-3 py-6 text-center text-gray-500">
+                  <td colSpan={7} className="px-3 py-6 text-center text-gray-500">
                     {presenceLoading
                       ? 'Loading live sessions…'
                       : 'No open sessions right now (users appear after the app sends a heartbeat).'}
@@ -190,6 +193,19 @@ export default function LiveAppSessions() {
                     <td className="px-3 py-2 font-mono text-xs text-gray-800 dark:text-content-secondary">
                       {s.ip_address || '—'}
                     </td>
+                    <td
+                      className="px-3 py-2 text-xs text-gray-700 dark:text-content-secondary max-w-[16rem]"
+                      title={
+                        s.location
+                          ? `${s.location}${s.location_isp ? ` · ${s.location_isp}` : ''} (approximate from IP)`
+                          : ''
+                      }
+                    >
+                      <div className="truncate">{s.location || '—'}</div>
+                      {s.location_isp && (
+                        <div className="truncate text-gray-500">{s.location_isp}</div>
+                      )}
+                    </td>
                     <td className="px-3 py-2 text-xs text-gray-600 max-w-[10rem] truncate" title={s.path || ''}>
                       {s.path || '—'}
                     </td>
@@ -207,7 +223,8 @@ export default function LiveAppSessions() {
         {presence?.as_of && (
           <p className="text-xs text-gray-500">
             Updated {formatAgo(presence.as_of)} · auto-refreshes every 20s · Active = interaction in
-            last ~2 min; Idle = app still open without recent interaction
+            last ~2 min; Idle = app still open without recent interaction · Location is city/region
+            from IP, not a street address
           </p>
         )}
       </div>

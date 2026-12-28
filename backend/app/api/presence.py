@@ -11,6 +11,7 @@ from supabase import Client
 from app.database import get_supabase
 from app.dependencies import get_current_user, get_session_audit_user
 from app.repositories.user_presence_repository import UserPresenceRepository
+from app.services.ip_geolocation import enrich_sessions_with_location
 from app.utils.error_handler import handle_api_errors
 
 logger = logging.getLogger(__name__)
@@ -122,5 +123,7 @@ def list_presence_sessions(
     current_user: dict = Depends(get_session_audit_user),
     db: Client = Depends(get_supabase),
 ):
-    """Live web + Electron sessions with email and IP (superadmin, Stephanie, Sunshine)."""
-    return UserPresenceRepository(db).list_live_sessions()
+    """Live web + Electron sessions with email, IP, and approximate location."""
+    snapshot = UserPresenceRepository(db).list_live_sessions()
+    enrich_sessions_with_location(snapshot.get("sessions") or [])
+    return snapshot

@@ -605,6 +605,11 @@ export const authApi = {
         display_name: string | null
         client_type: 'web' | 'electron' | string
         ip_address: string | null
+        location: string | null
+        location_city: string | null
+        location_region: string | null
+        location_country: string | null
+        location_isp: string | null
         path: string | null
         status: 'active' | 'idle' | string
         last_heartbeat_at: string

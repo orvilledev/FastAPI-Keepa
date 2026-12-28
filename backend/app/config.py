@@ -244,6 +244,11 @@ class Settings(BaseSettings):
         "sunshine@metroshoewarehouse.com"
     )
 
+    # Approximate city/region/ISP lookup for Live App Sessions IPs.
+    # Set IP_GEOLOCATION_ENABLED=false to skip outbound lookups.
+    ip_geolocation_enabled: bool = True
+    ip_geolocation_timeout_seconds: float = 2.5
+
     # Comma-separated emails blocked from Bin Counter.
     # Everyone else who is signed in can use it. Empty falls back to defaults.
     bin_counter_blocked_emails: str = (
