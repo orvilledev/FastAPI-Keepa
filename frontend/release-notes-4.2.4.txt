@@ -1,0 +1,12 @@
+MSW Overwatch 4.2.4 — desktop and web release
+
+Patch release since 4.2.3. Installers and auto-update use GitHub Releases. The desktop app checks for updates on its own (startup, every 4 hours, and after sleep) and installs a downloaded update the next time you quit. You can still use **Check for Updates** / **Install now** to apply immediately.
+
+## What's new
+- Live App Sessions: show approximate city/region/country and ISP next to each IP address
+- FBA shipments: keep table columns visible without horizontal scrolling
+- FBA shipments: show full status names in the list dropdown
+- Removed Excel Performance Analyzer from the app
+
+## Upgrade from 4.2.3
+Windows desktop: open MSW Overwatch and wait a few seconds — it should find 4.2.4, download it, then prompt to install now or later. Web/PWA users get 4.2.4 on the next deploy/refresh.
