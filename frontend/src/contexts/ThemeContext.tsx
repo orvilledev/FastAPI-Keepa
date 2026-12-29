@@ -19,7 +19,7 @@ export interface ThemeOption {
 
 export const THEME_OPTIONS: ThemeOption[] = [
   { value: 'light', label: 'MSW', description: 'Default light theme', swatch: '#81B81D' },
-  { value: 'dark', label: 'Dark Mode', description: 'Dark slate theme', swatch: '#0f172a' },
+  { value: 'dark', label: 'Dark Mode', description: 'Midnight charcoal with lime accents', swatch: '#0b0d10' },
   { value: 'stealth', label: 'Stealth', description: 'White UI with red action buttons', swatch: '#9d0208' },
   { value: 'monochrome', label: 'Monochrome', description: 'Black & white', swatch: '#111111' },
   { value: 'dopamine', label: 'Dopamine', description: 'Pink, blue, and green accents', swatch: '#FFA5C8' },
@@ -36,7 +36,7 @@ function isThemeAvailable(theme: Theme): boolean {
 /** Meta theme-color per theme so the mobile browser chrome matches the app. */
 const META_THEME_COLOR: Record<Theme, string> = {
   light: '#404040',
-  dark: '#0f172a',
+  dark: '#0b0d10',
   stealth: '#ffffff',
   monochrome: '#ffffff',
   dopamine: '#FFA5C8',

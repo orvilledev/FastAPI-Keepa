@@ -20,19 +20,28 @@
   --color-page-to: 238 242 255;
 }
 
-.dark {
-  --color-surface: 30 41 59;
-  --color-surface-elevated: 51 65 85;
-  --color-surface-muted: 15 23 42;
-  --color-surface-hover: 71 85 105;
-  --color-text-primary: 241 245 249;
-  --color-text-secondary: 203 213 225;
-  --color-text-muted: 148 163 184;
-  --color-border: 51 65 85;
-  --color-border-strong: 71 85 105;
-  --color-page-from: 15 23 42;
-  --color-page-via: 15 23 42;
-  --color-page-to: 30 27 75;
+/* ==================================================================== *
+ * DARK MODE — midnight charcoal with a faint brand-lime ambient. Clear
+ * surface ladder (page < muted < surface < elevated) so cards, inputs,
+ * and popovers no longer flatten into the old slate/indigo wash.
+ * Only applied when the Dark Mode theme is active (.dark class).
+ * ==================================================================== */
+.dark,
+:root[data-theme='dark'] {
+  --color-surface: 22 26 33;
+  --color-surface-elevated: 30 36 46;
+  --color-surface-muted: 17 21 27;
+  --color-surface-hover: 42 49 64;
+  --color-text-primary: 242 244 247;
+  --color-text-secondary: 196 202 212;
+  --color-text-muted: 143 152 168;
+  --color-border: 44 52 66;
+  --color-border-strong: 62 72 88;
+  --color-page-from: 11 13 16;
+  --color-page-via: 16 20 26;
+  --color-page-to: 18 26 16;
+  --color-dark-accent: 129 184 29;
+  --color-dark-accent-bright: 184 224 74;
 }
 
 /* ==================================================================== *
@@ -351,7 +360,7 @@
   }
 
   .dark button.sidebar-link.sidebar-link-inactive {
-    @apply text-slate-200;
+    color: rgb(var(--color-text-primary));
   }
   
   /* Hover state - always white text on dark background */
@@ -394,7 +403,7 @@
   }
 
   .dark .ml-4.mt-1:not(.dark-submenu):not(.dark-dropdown) > .sidebar-link-inactive {
-    color: rgb(203 213 225) !important;
+    color: rgb(var(--color-text-secondary)) !important;
   }
 
   .ml-4.mt-1:not(.dark-submenu):not(.dark-dropdown) > .sidebar-link-inactive span {
@@ -402,7 +411,7 @@
   }
 
   .dark .ml-4.mt-1:not(.dark-submenu):not(.dark-dropdown) > .sidebar-link-inactive span {
-    color: rgb(203 213 225) !important;
+    color: rgb(var(--color-text-secondary)) !important;
   }
 
   /* 2nd level menu items hover in dark container - ORANGE text */
@@ -442,7 +451,7 @@
   }
 
   .dark .dark-dropdown .sidebar-link.keepa-open {
-    color: rgb(241 245 249) !important;
+    color: rgb(var(--color-text-primary)) !important;
   }
 
   .dark-dropdown .sidebar-link.keepa-open span {
@@ -450,7 +459,7 @@
   }
 
   .dark .dark-dropdown .sidebar-link.keepa-open span {
-    color: rgb(241 245 249) !important;
+    color: rgb(var(--color-text-primary)) !important;
   }
 
   /* Dashboard link hover when Keepa menu is open - still ORANGE */
@@ -944,7 +953,24 @@ code {
 .dark textarea {
   background-color: rgb(var(--color-surface-muted));
   color: rgb(var(--color-text-primary));
-  border-color: rgb(var(--color-border-strong));
+  border-color: rgb(var(--color-border-strong)) !important;
+}
+
+.dark input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):focus,
+.dark select:focus,
+.dark textarea:focus {
+  border-color: rgb(var(--color-dark-accent) / 0.7) !important;
+  box-shadow: 0 0 0 3px rgb(var(--color-dark-accent) / 0.22);
+  outline: none;
+}
+
+.dark input:-webkit-autofill,
+.dark input:-webkit-autofill:hover,
+.dark input:-webkit-autofill:focus {
+  -webkit-text-fill-color: rgb(var(--color-text-primary));
+  caret-color: rgb(var(--color-text-primary));
+  box-shadow: 0 0 0 1000px rgb(var(--color-surface-muted)) inset;
+  transition: background-color 99999s ease-out;
 }
 
 .dark input::placeholder,
@@ -1035,12 +1061,12 @@ code {
 /* Brand / charcoal text must read on dark surfaces */
 .dark .text-\[\#404040\],
 .dark .text-\[\#3B3B3B\] {
-  color: rgb(226 232 240) !important;
+  color: rgb(var(--color-text-primary)) !important;
 }
 
 .dark .hover\:text-\[\#404040\]:hover,
 .dark .hover\:text-\[\#3B3B3B\]:hover {
-  color: rgb(241 245 249) !important;
+  color: rgb(255 255 255) !important;
 }
 
 .dark .text-\[\#81B81D\] {
@@ -1091,7 +1117,7 @@ code {
 }
 
 .dark .bg-gray-300 {
-  background-color: rgb(71 85 105) !important;
+  background-color: rgb(var(--color-surface-hover)) !important;
 }
 
 .dark .bg-green-50 {
@@ -1340,7 +1366,7 @@ code {
 }
 
 .dark .bg-slate-600\/40 {
-  background-color: rgb(71 85 105 / 0.4) !important;
+  background-color: rgb(var(--color-surface-hover) / 0.45) !important;
 }
 
 .dark .hover\:bg-surface-hover\/50:hover {
@@ -1495,8 +1521,18 @@ code {
 /* ==================================================================== *
  * THEME PAGE BACKGROUNDS
  * Stealth and Monochrome use flat neutral backgrounds; MSW keeps its
- * soft gradient. Presentation only — no layout or behaviour changes.
+ * soft gradient. Dark Mode uses midnight charcoal with a faint lime
+ * wash. Presentation only — no layout or behaviour changes.
  * ==================================================================== */
+[data-theme='dark'] body,
+[data-theme='dark'] .app-page-bg,
+[data-theme='dark'] .app-shell-bg {
+  background:
+    radial-gradient(1200px 640px at 88% -8%, rgb(129 184 29 / 0.1), transparent 58%),
+    radial-gradient(900px 520px at -6% 108%, rgb(129 184 29 / 0.06), transparent 52%),
+    linear-gradient(to bottom right, #0b0d10 0%, #10141a 55%, #0d1210 100%);
+}
+
 [data-theme='stealth'] body,
 [data-theme='stealth'] .app-page-bg,
 [data-theme='stealth'] .app-shell-bg {
@@ -2869,5 +2905,209 @@ code {
 [data-theme='aqua-splash'] .vendor-hub-card:hover .text-gray-600,
 [data-theme='aqua-splash'] .vendor-hub-card:hover .text-gray-500 {
   color: #ffffff !important;
+}
+
+/* ==================================================================== *
+ * DARK MODE POLISH — presentation only. Gated on [data-theme='dark']
+ * so Light / Stealth / Monochrome / Dopamine / Thunder / Aqua Splash
+ * are unchanged. No layout, routing, or tool behaviour changes.
+ * ==================================================================== */
+
+[data-theme='dark'] {
+  scrollbar-color: rgb(var(--color-border-strong)) rgb(var(--color-surface-muted));
+}
+
+[data-theme='dark'] ::selection {
+  background: rgb(var(--color-dark-accent) / 0.38);
+  color: rgb(var(--color-text-primary));
+}
+
+[data-theme='dark'] ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+[data-theme='dark'] ::-webkit-scrollbar-track {
+  background: rgb(var(--color-surface-muted));
+}
+
+[data-theme='dark'] ::-webkit-scrollbar-thumb {
+  background: rgb(var(--color-border-strong));
+  border-radius: 8px;
+  border: 2px solid rgb(var(--color-surface-muted));
+}
+
+[data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--color-text-muted));
+}
+
+[data-theme='dark'] .card,
+[data-theme='dark'] .stat-card,
+[data-theme='dark'] .vendor-hub-card {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.045),
+    0 10px 28px rgb(0 0 0 / 0.38);
+  border-color: rgb(255 255 255 / 0.08);
+}
+
+[data-theme='dark'] .card-hover:hover,
+[data-theme='dark'] .stat-card:hover {
+  border-color: rgb(var(--color-dark-accent) / 0.28);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 14px 32px rgb(0 0 0 / 0.45);
+}
+
+[data-theme='dark'] .shadow-sm,
+[data-theme='dark'] .shadow-md,
+[data-theme='dark'] .shadow-lg,
+[data-theme='dark'] .shadow-xl {
+  --tw-shadow-color: rgb(0 0 0 / 0.48);
+}
+
+/* Lifted charcoal chrome so primary actions stay visible on midnight */
+[data-theme='dark'] .btn-primary {
+  background-color: #323a4a;
+  border: 1px solid rgb(var(--color-dark-accent) / 0.5);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.07) inset, 0 8px 18px rgb(0 0 0 / 0.35);
+}
+
+[data-theme='dark'] .btn-primary:hover {
+  background-color: #3c4658;
+  border-color: rgb(var(--color-dark-accent) / 0.7);
+}
+
+[data-theme='dark'] .btn-secondary {
+  background-color: rgb(var(--color-surface-elevated));
+  border-color: rgb(255 255 255 / 0.1);
+}
+
+[data-theme='dark'] .btn-secondary:hover {
+  background-color: rgb(var(--color-surface-hover));
+  border-color: rgb(var(--color-dark-accent) / 0.35);
+}
+
+/* Active sidebar: lime rail instead of a muddy #404040 slab */
+[data-theme='dark'] .sidebar-link-active,
+[data-theme='dark'] button.sidebar-link.sidebar-link-active {
+  background-color: rgb(var(--color-surface-hover)) !important;
+  box-shadow: inset 3px 0 0 rgb(var(--color-dark-accent)), 0 6px 16px rgb(0 0 0 / 0.28) !important;
+}
+
+[data-theme='dark'] .sidebar-link:hover,
+[data-theme='dark'] .sidebar-link-inactive:hover,
+[data-theme='dark'] .sidebar-link-active:hover {
+  background-color: rgb(var(--color-surface-hover)) !important;
+  box-shadow: inset 3px 0 0 rgb(var(--color-dark-accent) / 0.85), 0 6px 16px rgb(0 0 0 / 0.28) !important;
+}
+
+[data-theme='dark'] .sidebar-section-label {
+  color: rgb(var(--color-text-muted));
+  letter-spacing: 0.08em;
+}
+
+[data-theme='dark'] .vendor-hub-card:hover {
+  background: rgb(var(--color-surface-hover)) !important;
+  border-color: rgb(var(--color-dark-accent) / 0.35) !important;
+}
+
+/* Brand charcoal slabs (#404040) sit too light on midnight; use elevated surface */
+[data-theme='dark'] .bg-\[\#404040\]:not(.vendor-hub-card-icon),
+[data-theme='dark'] .bg-\[\#404040\]\/90,
+[data-theme='dark'] .bg-\[\#3B3B3B\] {
+  background-color: rgb(var(--color-surface-elevated)) !important;
+}
+
+[data-theme='dark'] .hover\:bg-\[\#4a4a4a\]:hover,
+[data-theme='dark'] .hover\:bg-\[\#3B3B3B\]:hover {
+  background-color: rgb(var(--color-surface-hover)) !important;
+}
+
+/* Indigo leftover from light-mode forms → brand lime */
+[data-theme='dark'] .focus\:ring-indigo-500:focus {
+  --tw-ring-color: rgb(var(--color-dark-accent) / 0.45) !important;
+}
+
+[data-theme='dark'] .focus\:border-indigo-500:focus {
+  border-color: rgb(var(--color-dark-accent) / 0.7) !important;
+}
+
+[data-theme='dark'] .bg-indigo-50 {
+  background-color: rgb(var(--color-dark-accent) / 0.12) !important;
+}
+
+[data-theme='dark'] .text-indigo-600,
+[data-theme='dark'] .text-indigo-700 {
+  color: rgb(var(--color-dark-accent-bright)) !important;
+}
+
+/* Hardcoded Tailwind slate utilities used with dark: → theme tokens */
+[data-theme='dark'] .dark\:bg-slate-900,
+[data-theme='dark'] .bg-slate-900 {
+  background-color: rgb(var(--color-surface-muted)) !important;
+}
+
+[data-theme='dark'] .dark\:bg-slate-800,
+[data-theme='dark'] .bg-slate-800 {
+  background-color: rgb(var(--color-surface)) !important;
+}
+
+[data-theme='dark'] .dark\:bg-slate-700,
+[data-theme='dark'] .bg-slate-700 {
+  background-color: rgb(var(--color-surface-elevated)) !important;
+}
+
+[data-theme='dark'] .dark\:bg-slate-900\/95 {
+  background-color: rgb(var(--color-surface-muted) / 0.95) !important;
+}
+
+[data-theme='dark'] .dark\:text-slate-50,
+[data-theme='dark'] .dark\:text-slate-100,
+[data-theme='dark'] .text-slate-100,
+[data-theme='dark'] .text-slate-50 {
+  color: rgb(var(--color-text-primary)) !important;
+}
+
+[data-theme='dark'] .dark\:text-slate-200,
+[data-theme='dark'] .dark\:text-slate-300,
+[data-theme='dark'] .text-slate-200,
+[data-theme='dark'] .text-slate-300 {
+  color: rgb(var(--color-text-secondary)) !important;
+}
+
+[data-theme='dark'] .dark\:text-slate-400,
+[data-theme='dark'] .dark\:text-slate-500,
+[data-theme='dark'] .text-slate-400,
+[data-theme='dark'] .text-slate-500 {
+  color: rgb(var(--color-text-muted)) !important;
+}
+
+[data-theme='dark'] .dark\:border-slate-600,
+[data-theme='dark'] .dark\:border-slate-700,
+[data-theme='dark'] .border-slate-600,
+[data-theme='dark'] .border-slate-700 {
+  border-color: rgb(var(--color-border-strong) / 0.9) !important;
+}
+
+[data-theme='dark'] .dark\:placeholder\:text-slate-500::placeholder {
+  color: rgb(var(--color-text-muted)) !important;
+}
+
+/* Tables: quieter header so dense data sits on the canvas */
+[data-theme='dark'] thead {
+  background-color: rgb(var(--color-surface-muted) / 0.85);
+}
+
+/* Nested menus on dark chrome: keep lime hover, slightly brighter fill */
+[data-theme='dark'] .dark-submenu .sidebar-link:hover,
+[data-theme='dark'] .dark-dropdown .sidebar-link-inactive:hover {
+  background: rgb(var(--color-dark-accent) / 0.12) !important;
+}
+
+[data-theme='dark'] .dark-submenu .sidebar-link:hover,
+[data-theme='dark'] .dark-submenu .sidebar-link:hover span,
+[data-theme='dark'] .dark-dropdown .sidebar-link:hover span,
+[data-theme='dark'] .flyout-menu .sidebar-link:hover span {
+  color: rgb(var(--color-dark-accent-bright)) !important;
 }
 
