@@ -355,10 +355,10 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
     q: 'How do I switch between light and dark mode?',
     a: (
       <>
-        Click the <strong>theme toggle</strong> in the top bar — a <strong>moon</strong> icon in light mode and a{' '}
-        <strong>sun</strong> icon in dark mode. The same control appears on the landing and login pages before sign-in.
-        Your choice is saved on this device and applies across every page. On first visit, the app follows your
-        computer&apos;s light/dark system setting until you pick a theme.
+        Click the <strong>palette</strong> button in the top bar and choose a theme, including{' '}
+        <strong>Aqua Splash 2027</strong>. The same control appears on the landing and login pages before sign-in. Your
+        choice is saved on this device and applies across every page. On first visit, the app follows your computer&apos;s
+        light/dark system setting until you pick a theme.
       </>
     ),
   },

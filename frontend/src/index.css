@@ -131,6 +131,27 @@
   --color-thunder-yellow: 253 187 48;
 }
 
+/* ==================================================================== *
+ * AQUA SPLASH 2027 — Pantone Color of the Year 2027, PANTONE 14-4812
+ * Aqua Splash (#85CED1). Aqua is light, so it is used for washes, tiles,
+ * borders, and accents on deep teal. Deep teal #0B4F56 carries white text
+ * (about 9:1). Body copy is deep teal on white and pale aqua surfaces.
+ * ==================================================================== */
+:root[data-theme='aqua-splash'] {
+  --color-surface: 255 255 255;
+  --color-surface-elevated: 255 255 255;
+  --color-surface-muted: 232 246 247;
+  --color-surface-hover: 215 241 243;
+  --color-text-primary: 11 79 86;
+  --color-text-secondary: 30 74 80;
+  --color-text-muted: 61 101 107;
+  --color-border: 183 224 227;
+  --color-border-strong: 91 184 189;
+  --color-page-from: 244 251 252;
+  --color-page-via: 215 241 243;
+  --color-page-to: 183 228 231;
+}
+
 @layer base {
   html {
     font-size: 16px;
@@ -1500,6 +1521,12 @@ code {
   background: linear-gradient(to bottom right, #f7fbfe 0%, #e6f3fb 42%, #fde8e2 100%);
 }
 
+[data-theme='aqua-splash'] body,
+[data-theme='aqua-splash'] .app-page-bg,
+[data-theme='aqua-splash'] .app-shell-bg {
+  background: linear-gradient(to bottom right, #f4fbfc 0%, #d7f1f3 48%, #b7e4e7 100%);
+}
+
 /* ==================================================================== *
  * MONOCHROME + STEALTH ACCENTS — neutralize brand green/orange and the
  * purple download button to grayscale. Stealth keeps deep red on
@@ -2533,6 +2560,314 @@ code {
 [data-theme='thunder'] .sidebar-link-active .text-gray-900,
 [data-theme='thunder'] .sidebar-link:hover .text-gray-900,
 [data-theme='thunder'] .btn-primary .text-gray-900 {
+  color: #ffffff !important;
+}
+
+/* ==================================================================== *
+ * AQUA SPLASH 2027 — deep teal #0B4F56 chrome with white copy; Aqua
+ * Splash #85CED1 for tiles, borders, focus, and accents on teal.
+ * White on #0B4F56 ~9.3:1. Deep teal on #85CED1 ~5.2:1. White on aqua fails.
+ * ==================================================================== */
+
+/* Soft helper panels */
+[data-theme='aqua-splash'] .bg-\[\#81B81D\]\/10,
+[data-theme='aqua-splash'] .bg-green-50 {
+  background-color: #e8f6f7 !important;
+}
+
+[data-theme='aqua-splash'] .border-\[\#81B81D\]\/30,
+[data-theme='aqua-splash'] .border-\[\#81B81D\]\/40,
+[data-theme='aqua-splash'] .border-\[\#81B81D\]\/55,
+[data-theme='aqua-splash'] .border-green-200 {
+  border-color: #85ced1 !important;
+}
+
+[data-theme='aqua-splash'] .bg-green-50 .text-green-800,
+[data-theme='aqua-splash'] .bg-green-50 .text-green-900,
+[data-theme='aqua-splash'] .bg-\[\#81B81D\]\/10 .text-\[\#111827\] {
+  color: #0b4f56 !important;
+}
+
+/* Hub icon tiles: aqua fill, deep teal glyph. Hover flips to deep teal. */
+[data-theme='aqua-splash'] .vendor-hub-card-icon {
+  background-color: #85ced1 !important;
+  color: #0b4f56 !important;
+}
+
+[data-theme='aqua-splash'] .vendor-hub-card:hover {
+  background: #0b4f56 !important;
+  color: #ffffff !important;
+}
+
+[data-theme='aqua-splash'] .vendor-hub-card:hover .vendor-hub-card-title,
+[data-theme='aqua-splash'] .vendor-hub-card:hover .vendor-hub-card-subtitle {
+  color: #ffffff !important;
+}
+
+[data-theme='aqua-splash'] .vendor-hub-card:hover .vendor-hub-card-icon {
+  background-color: #85ced1 !important;
+  color: #0b4f56 !important;
+}
+
+/* Deep teal primary chrome: buttons, sidebar, Active Runs cards */
+[data-theme='aqua-splash'] .btn-primary,
+[data-theme='aqua-splash'] .sidebar-link-active,
+[data-theme='aqua-splash'] button.sidebar-link.sidebar-link-active,
+[data-theme='aqua-splash'] .sidebar-link:hover,
+[data-theme='aqua-splash'] .sidebar-link-inactive:hover,
+[data-theme='aqua-splash'] button.bg-\[\#404040\],
+[data-theme='aqua-splash'] a.bg-\[\#404040\],
+[data-theme='aqua-splash'] .bg-\[\#404040\]:not(.vendor-hub-card-icon),
+[data-theme='aqua-splash'] .bg-\[\#3B3B3B\],
+[data-theme='aqua-splash'] .bg-\[\#81B81D\],
+[data-theme='aqua-splash'] .bg-\[\#F97316\],
+[data-theme='aqua-splash'] .bg-purple-600,
+[data-theme='aqua-splash'] .bg-blue-600,
+[data-theme='aqua-splash'] .bg-indigo-600,
+[data-theme='aqua-splash'] .bg-black:not(.fixed) {
+  background-color: #0b4f56 !important;
+  border-color: #0b4f56 !important;
+}
+
+[data-theme='aqua-splash'] .btn-primary:hover,
+[data-theme='aqua-splash'] .hover\:bg-\[\#3B3B3B\]:hover,
+[data-theme='aqua-splash'] .hover\:bg-\[\#2d2d2d\]:hover,
+[data-theme='aqua-splash'] .hover\:bg-gray-800:hover,
+[data-theme='aqua-splash'] .hover\:bg-purple-700:hover,
+[data-theme='aqua-splash'] .hover\:bg-blue-700:hover,
+[data-theme='aqua-splash'] .hover\:bg-indigo-700:hover,
+[data-theme='aqua-splash'] .hover\:bg-black:hover,
+[data-theme='aqua-splash'] .hover\:bg-\[\#EA580C\]:hover {
+  background-color: #083e44 !important;
+  border-color: #083e44 !important;
+}
+
+[data-theme='aqua-splash'] .border-purple-600,
+[data-theme='aqua-splash'] .hover\:border-purple-700:hover {
+  border-color: #0b4f56 !important;
+}
+
+/* White copy on deep teal fills */
+[data-theme='aqua-splash'] .btn-primary,
+[data-theme='aqua-splash'] .sidebar-link-active,
+[data-theme='aqua-splash'] .sidebar-link-active span,
+[data-theme='aqua-splash'] button.sidebar-link.sidebar-link-active,
+[data-theme='aqua-splash'] button.sidebar-link.sidebar-link-active span,
+[data-theme='aqua-splash'] .sidebar-link:hover,
+[data-theme='aqua-splash'] .sidebar-link:hover span,
+[data-theme='aqua-splash'] .sidebar-link-inactive:hover,
+[data-theme='aqua-splash'] button.bg-\[\#404040\],
+[data-theme='aqua-splash'] a.bg-\[\#404040\],
+[data-theme='aqua-splash'] .bg-\[\#404040\]:not(.vendor-hub-card-icon),
+[data-theme='aqua-splash'] .bg-\[\#81B81D\],
+[data-theme='aqua-splash'] .bg-\[\#81B81D\].text-white,
+[data-theme='aqua-splash'] .bg-\[\#F97316\],
+[data-theme='aqua-splash'] .bg-\[\#F97316\].text-white,
+[data-theme='aqua-splash'] .bg-purple-600,
+[data-theme='aqua-splash'] .bg-purple-600.text-white,
+[data-theme='aqua-splash'] .bg-blue-600,
+[data-theme='aqua-splash'] .bg-indigo-600,
+[data-theme='aqua-splash'] .bg-black:not(.fixed) {
+  color: #ffffff !important;
+}
+
+[data-theme='aqua-splash'] .bg-\[\#404040\].text-white:not(.vendor-hub-card-icon),
+[data-theme='aqua-splash'] .bg-\[\#404040\].border-white\/20:not(.vendor-hub-card-icon) {
+  background-color: #0b4f56 !important;
+  border-color: #85ced1 !important;
+  color: #ffffff !important;
+}
+
+[data-theme='aqua-splash'] .bg-\[\#404040\] .text-white\/70 {
+  color: rgb(255 255 255 / 0.86) !important;
+}
+
+/* Nested menus on deep teal: aqua hover text stays readable */
+[data-theme='aqua-splash'] .dark-submenu .sidebar-link:hover,
+[data-theme='aqua-splash'] .dark-submenu .sidebar-link:hover span,
+[data-theme='aqua-splash'] .dark-dropdown .sidebar-link:hover,
+[data-theme='aqua-splash'] .dark-dropdown .sidebar-link:hover span,
+[data-theme='aqua-splash'] .dark-dropdown .sidebar-link-inactive:hover,
+[data-theme='aqua-splash'] .flyout-menu .sidebar-link-inactive:hover,
+[data-theme='aqua-splash'] .flyout-menu .sidebar-link:hover span {
+  color: #85ced1 !important;
+}
+
+/* Brand accents on light surfaces */
+[data-theme='aqua-splash'] .text-\[\#81B81D\],
+[data-theme='aqua-splash'] .text-\[\#3B82F6\],
+[data-theme='aqua-splash'] .text-\[\#6366F1\],
+[data-theme='aqua-splash'] .text-blue-600,
+[data-theme='aqua-splash'] .text-blue-700,
+[data-theme='aqua-splash'] .text-indigo-600 {
+  color: #0f6b73 !important;
+}
+
+[data-theme='aqua-splash'] .hover\:text-\[\#81B81D\]:hover {
+  color: #0b4f56 !important;
+}
+
+[data-theme='aqua-splash'] .text-\[\#F97316\],
+[data-theme='aqua-splash'] .text-orange-600,
+[data-theme='aqua-splash'] .text-orange-700 {
+  color: #0f6b73 !important;
+}
+
+/* Deep teal cards: aqua for countdown and brand labels */
+[data-theme='aqua-splash'] .bg-\[\#404040\] .text-\[\#81B81D\],
+[data-theme='aqua-splash'] .bg-\[\#404040\] .text-\[\#DDF5B0\],
+[data-theme='aqua-splash'] .bg-\[\#404040\] .text-\[\#E8F8C8\],
+[data-theme='aqua-splash'] .bg-\[\#404040\] .text-\[\#F97316\],
+[data-theme='aqua-splash'] .bg-\[\#404040\] .text-\[\#FFD8B0\],
+[data-theme='aqua-splash'] .bg-\[\#404040\] .text-\[\#FFE7CC\] {
+  color: #85ced1 !important;
+}
+
+[data-theme='aqua-splash'] .bg-\[\#404040\] .bg-\[\#81B81D\]\/20,
+[data-theme='aqua-splash'] .bg-\[\#404040\] .bg-\[\#81B81D\]\/30,
+[data-theme='aqua-splash'] .bg-\[\#404040\] .bg-\[\#F97316\]\/20,
+[data-theme='aqua-splash'] .bg-\[\#404040\] .bg-\[\#F97316\]\/30 {
+  background-color: #85ced1 !important;
+  color: #0b4f56 !important;
+}
+
+[data-theme='aqua-splash'] .bg-\[\#404040\] .bg-\[\#81B81D\]\/20.text-\[\#DDF5B0\],
+[data-theme='aqua-splash'] .bg-\[\#404040\] .bg-\[\#81B81D\]\/20.text-\[\#E8F8C8\],
+[data-theme='aqua-splash'] .bg-\[\#404040\] .bg-\[\#81B81D\]\/20.text-\[\#111827\],
+[data-theme='aqua-splash'] .bg-\[\#404040\] .bg-\[\#81B81D\]\/30.text-\[\#E8F8C8\],
+[data-theme='aqua-splash'] .bg-\[\#404040\] .bg-\[\#F97316\]\/20.text-\[\#FFD8B0\],
+[data-theme='aqua-splash'] .bg-\[\#404040\] .bg-\[\#F97316\]\/30.text-\[\#FFE7CC\] {
+  color: #0b4f56 !important;
+}
+
+[data-theme='aqua-splash'] .bg-\[\#404040\] .ring-\[\#81B81D\]\/80,
+[data-theme='aqua-splash'] .bg-\[\#404040\] .ring-\[\#81B81D\]\/85,
+[data-theme='aqua-splash'] .bg-\[\#404040\] .ring-\[\#F97316\]\/80,
+[data-theme='aqua-splash'] .bg-\[\#404040\] .ring-\[\#F97316\]\/85 {
+  --tw-ring-color: rgb(133 206 209 / 0.9) !important;
+}
+
+/* Light-surface aqua washes */
+[data-theme='aqua-splash'] .bg-\[\#81B81D\]\/20,
+[data-theme='aqua-splash'] .bg-\[\#F97316\]\/20 {
+  background-color: rgb(133 206 209 / 0.28) !important;
+}
+
+[data-theme='aqua-splash'] .bg-\[\#81B81D\]\/30,
+[data-theme='aqua-splash'] .bg-\[\#F97316\]\/30 {
+  background-color: rgb(133 206 209 / 0.42) !important;
+}
+
+[data-theme='aqua-splash'] .border-\[\#81B81D\],
+[data-theme='aqua-splash'] .focus\:border-\[\#81B81D\]:focus {
+  border-color: #0f6b73 !important;
+}
+
+[data-theme='aqua-splash'] .ring-\[\#81B81D\]\/80,
+[data-theme='aqua-splash'] .ring-\[\#81B81D\]\/85,
+[data-theme='aqua-splash'] .focus\:ring-\[\#81B81D\]:focus {
+  --tw-ring-color: rgb(15 107 115 / 0.55) !important;
+}
+
+[data-theme='aqua-splash'] .hover\:bg-\[\#81B81D\]\/30:hover,
+[data-theme='aqua-splash'] .hover\:bg-\[\#81B81D\]\/40:hover {
+  background-color: rgb(133 206 209 / 0.4) !important;
+}
+
+[data-theme='aqua-splash'] .from-\[\#81B81D\],
+[data-theme='aqua-splash'] .from-green-500,
+[data-theme='aqua-splash'] .from-emerald-500,
+[data-theme='aqua-splash'] .hover\:from-green-600:hover {
+  --tw-gradient-from: #0b4f56 var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: rgb(11 79 86 / 0) var(--tw-gradient-to-position) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+}
+
+[data-theme='aqua-splash'] .to-\[\#81B81D\],
+[data-theme='aqua-splash'] .to-green-600,
+[data-theme='aqua-splash'] .to-emerald-600,
+[data-theme='aqua-splash'] .hover\:to-green-700:hover {
+  --tw-gradient-to: #083e44 var(--tw-gradient-to-position) !important;
+}
+
+/* Keep status green readable; destructive stays a dark red with white text */
+[data-theme='aqua-splash'] .text-green-700,
+[data-theme='aqua-splash'] .text-green-800 {
+  color: #1e7b25 !important;
+}
+
+[data-theme='aqua-splash'] .bg-red-600,
+[data-theme='aqua-splash'] .bg-red-700,
+[data-theme='aqua-splash'] .bg-red-800 {
+  background-color: #b42318 !important;
+  border-color: #b42318 !important;
+  color: #ffffff !important;
+}
+
+[data-theme='aqua-splash'] .hover\:bg-red-700:hover,
+[data-theme='aqua-splash'] .hover\:bg-red-800:hover {
+  background-color: #8f1c13 !important;
+  border-color: #8f1c13 !important;
+}
+
+[data-theme='aqua-splash'] .text-red-600,
+[data-theme='aqua-splash'] .text-red-700,
+[data-theme='aqua-splash'] .text-red-800 {
+  color: #b42318 !important;
+}
+
+[data-theme='aqua-splash'] .border-red-300,
+[data-theme='aqua-splash'] .border-red-200 {
+  border-color: rgb(180 35 24 / 0.45) !important;
+}
+
+[data-theme='aqua-splash'] .bg-amber-100,
+[data-theme='aqua-splash'] .bg-yellow-100 {
+  background-color: #f4e4b3 !important;
+  color: #0b4f56 !important;
+}
+
+[data-theme='aqua-splash'] .text-amber-800,
+[data-theme='aqua-splash'] .text-amber-900,
+[data-theme='aqua-splash'] .text-yellow-800,
+[data-theme='aqua-splash'] .text-yellow-900 {
+  color: #0b4f56 !important;
+}
+
+/* Gray copy → deep teal scale on light aqua surfaces */
+[data-theme='aqua-splash'] .text-gray-900,
+[data-theme='aqua-splash'] .text-gray-800,
+[data-theme='aqua-splash'] .text-gray-700,
+[data-theme='aqua-splash'] .text-\[\#111827\],
+[data-theme='aqua-splash'] .text-\[\#404040\] {
+  color: #0b4f56 !important;
+}
+
+[data-theme='aqua-splash'] .text-gray-600,
+[data-theme='aqua-splash'] .text-gray-500 {
+  color: #3d656b !important;
+}
+
+[data-theme='aqua-splash'] .text-gray-400 {
+  color: #4a7278 !important;
+}
+
+/* Keep white copy on deep teal after the gray remap */
+[data-theme='aqua-splash'] .bg-\[\#404040\] .text-gray-900,
+[data-theme='aqua-splash'] .bg-\[\#404040\] .text-gray-800,
+[data-theme='aqua-splash'] .bg-\[\#404040\] .text-gray-700,
+[data-theme='aqua-splash'] .bg-\[\#404040\] .text-gray-600,
+[data-theme='aqua-splash'] .bg-\[\#404040\] .text-gray-500,
+[data-theme='aqua-splash'] .bg-\[\#404040\] .text-gray-400,
+[data-theme='aqua-splash'] .bg-\[\#404040\] .text-\[\#111827\],
+[data-theme='aqua-splash'] .bg-\[\#404040\] .text-\[\#404040\],
+[data-theme='aqua-splash'] .sidebar-link-active .text-gray-900,
+[data-theme='aqua-splash'] .sidebar-link:hover .text-gray-900,
+[data-theme='aqua-splash'] .btn-primary .text-gray-900,
+[data-theme='aqua-splash'] .vendor-hub-card:hover .text-gray-900,
+[data-theme='aqua-splash'] .vendor-hub-card:hover .text-gray-700,
+[data-theme='aqua-splash'] .vendor-hub-card:hover .text-gray-600,
+[data-theme='aqua-splash'] .vendor-hub-card:hover .text-gray-500 {
   color: #ffffff !important;
 }
 

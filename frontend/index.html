@@ -12,7 +12,7 @@
         try {
           var stored = localStorage.getItem('msw-theme');
           if (stored === 'sunset') stored = 'stealth';
-          var valid = ['light', 'dark', 'stealth', 'monochrome', 'dopamine'];
+          var valid = ['light', 'dark', 'stealth', 'monochrome', 'dopamine', 'thunder', 'aqua-splash'];
           var theme =
             valid.indexOf(stored) !== -1
               ? stored
@@ -30,6 +30,8 @@
             stealth: '#ffffff',
             monochrome: '#ffffff',
             dopamine: '#FFA5C8',
+            thunder: '#002D62',
+            'aqua-splash': '#0B4F56',
           };
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) meta.setAttribute('content', colors[theme]);

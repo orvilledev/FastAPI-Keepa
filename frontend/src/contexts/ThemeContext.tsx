@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
-export type Theme = 'light' | 'dark' | 'stealth' | 'monochrome' | 'dopamine' | 'thunder'
+export type Theme = 'light' | 'dark' | 'stealth' | 'monochrome' | 'dopamine' | 'thunder' | 'aqua-splash'
 
 const STORAGE_KEY = 'msw-theme'
 
@@ -24,6 +24,7 @@ export const THEME_OPTIONS: ThemeOption[] = [
   { value: 'monochrome', label: 'Monochrome', description: 'Black & white', swatch: '#111111' },
   { value: 'dopamine', label: 'Dopamine', description: 'Pink, blue, and green accents', swatch: '#FFA5C8' },
   { value: 'thunder', label: 'Thunder', description: 'OKC navy, blue, and sunset', swatch: '#F05133' },
+  { value: 'aqua-splash', label: 'Aqua Splash 2027', description: 'Pantone 2027 aqua and deep teal', swatch: '#85CED1' },
 ]
 
 const VALID_THEMES: ReadonlySet<string> = new Set<string>(THEME_OPTIONS.map((option) => option.value))
@@ -40,6 +41,7 @@ const META_THEME_COLOR: Record<Theme, string> = {
   monochrome: '#ffffff',
   dopamine: '#FFA5C8',
   thunder: '#002D62',
+  'aqua-splash': '#0B4F56',
 }
 
 interface ThemeContextValue {
