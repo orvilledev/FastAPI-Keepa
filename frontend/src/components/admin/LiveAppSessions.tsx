@@ -11,6 +11,7 @@ type PresenceSession = {
   ip_address: string | null
   location: string | null
   location_isp: string | null
+  location_status?: string | null
   path: string | null
   status: string
   last_heartbeat_at: string
@@ -32,6 +33,22 @@ function sessionName(displayName: string | null, email: string | null): string {
   const raw = displayName?.trim() || email?.split('@')[0] || ''
   if (!raw) return ''
   return raw.charAt(0).toUpperCase() + raw.slice(1)
+}
+
+function locationLabel(session: PresenceSession): string {
+  if (session.location) return session.location
+  switch (session.location_status) {
+    case 'lookup_failed':
+      return 'Lookup failed'
+    case 'unknown':
+      return 'Unknown'
+    case 'missing_ip':
+      return 'No IP'
+    case 'disabled':
+      return 'Lookup off'
+    default:
+      return '—'
+  }
 }
 
 function formatAgo(iso: string | null | undefined): string {
@@ -196,10 +213,10 @@ export default function LiveAppSessions() {
                       title={
                         s.location
                           ? `${s.location}${s.location_isp ? ` · ${s.location_isp}` : ''} (approximate from IP)`
-                          : ''
+                          : locationLabel(s)
                       }
                     >
-                      <div className="truncate">{s.location || '—'}</div>
+                      <div className="truncate">{locationLabel(s)}</div>
                       {s.location_isp && (
                         <div className="truncate text-gray-500">{s.location_isp}</div>
                       )}

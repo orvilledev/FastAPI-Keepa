@@ -73,6 +73,7 @@ def test_private_ip_skips_outbound_lookup(monkeypatch):
     monkeypatch.setattr(ip_geolocation, "_fetch_ip_location", fail_fetch)
     result = lookup_ip_location("192.168.1.20")
     assert result["location"] == "Local network"
+    assert result["location_status"] == "local"
     assert calls == []
 
 
@@ -96,19 +97,48 @@ def test_public_ip_lookup_is_cached(monkeypatch):
 
     assert first["location"] == "San Fernando, Ilocos (Region I), Philippines"
     assert first["location_isp"] == "Philippine Long Distance Telephone Co."
+    assert first["location_status"] == "ok"
     assert second == first
     assert len(calls) == 1
     assert calls[0].endswith("/49.150.232.207")
 
 
 def test_lookup_failure_returns_empty_location(monkeypatch):
+    calls = []
+
     def fake_client(*args, **kwargs):
-        return _FakeClient(error=RuntimeError("timeout"))
+        return _FakeClient(error=RuntimeError("timeout"), calls=calls)
 
     monkeypatch.setattr(ip_geolocation.httpx, "Client", fake_client)
     result = lookup_ip_location("8.8.8.8")
     assert result["location"] is None
     assert result["location_isp"] is None
+    assert result["location_status"] == "lookup_failed"
+    assert len(calls) == 2
+
+
+def test_lookup_retries_after_transient_failure(monkeypatch):
+    calls = []
+    attempts = {"count": 0}
+    payload = {
+        "success": True,
+        "city": "San Jose",
+        "region": "California",
+        "country": "United States",
+        "connection": {"isp": "Google LLC"},
+    }
+
+    def fake_client(*args, **kwargs):
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            return _FakeClient(error=RuntimeError("timeout"), calls=calls)
+        return _FakeClient(payload=payload, calls=calls)
+
+    monkeypatch.setattr(ip_geolocation.httpx, "Client", fake_client)
+    result = lookup_ip_location("8.8.8.8")
+    assert result["location"] == "San Jose, California, United States"
+    assert result["location_status"] == "ok"
+    assert len(calls) == 2
 
 
 def test_enrich_sessions_attaches_location(monkeypatch):
@@ -122,6 +152,7 @@ def test_enrich_sessions_attaches_location(monkeypatch):
                 "location_region": "California",
                 "location_country": "United States",
                 "location_isp": "Google LLC",
+                "location_status": "ok",
             }
         },
     )
@@ -130,3 +161,4 @@ def test_enrich_sessions_attaches_location(monkeypatch):
     assert sessions[0]["location"] == "San Jose, California, United States"
     assert sessions[0]["location_isp"] == "Google LLC"
     assert sessions[1]["location"] is None
+    assert sessions[1]["location_status"] == "missing_ip"

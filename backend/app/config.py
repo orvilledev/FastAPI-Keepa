@@ -240,7 +240,7 @@ class Settings(BaseSettings):
     # Approximate city/region/ISP lookup for Live App Sessions IPs.
     # Set IP_GEOLOCATION_ENABLED=false to skip outbound lookups.
     ip_geolocation_enabled: bool = True
-    ip_geolocation_timeout_seconds: float = 2.5
+    ip_geolocation_timeout_seconds: float = 5.0
 
     # Comma-separated emails blocked from Bin Counter.
     # Everyone else who is signed in can use it. Empty falls back to defaults.

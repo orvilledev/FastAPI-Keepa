@@ -21,28 +21,37 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 SUCCESS_TTL_SECONDS = 6 * 60 * 60
-FAILURE_TTL_SECONDS = 2 * 60
-LOOKUP_TIMEOUT_SECONDS = 2.5
+FAILURE_TTL_SECONDS = 30
+LOOKUP_TIMEOUT_SECONDS = 5.0
+LOOKUP_ATTEMPTS = 2
 MAX_LOOKUP_WORKERS = 4
 LOOKUP_URL = "https://ipwho.is/{ip}"
 USER_AGENT = "MSW-Overwatch-IP-Lookup/1.0"
+
+STATUS_OK = "ok"
+STATUS_LOCAL = "local"
+STATUS_MISSING_IP = "missing_ip"
+STATUS_LOOKUP_FAILED = "lookup_failed"
+STATUS_UNKNOWN = "unknown"
+STATUS_DISABLED = "disabled"
 
 _cache_lock = threading.Lock()
 _cache: Dict[str, tuple[float, Dict[str, Optional[str]]]] = {}
 
 
-def empty_location() -> Dict[str, Optional[str]]:
+def empty_location(status: str = STATUS_UNKNOWN) -> Dict[str, Optional[str]]:
     return {
         "location": None,
         "location_city": None,
         "location_region": None,
         "location_country": None,
         "location_isp": None,
+        "location_status": status,
     }
 
 
 def local_network_location() -> Dict[str, Optional[str]]:
-    payload = empty_location()
+    payload = empty_location(STATUS_LOCAL)
     payload["location"] = "Local network"
     return payload
 
@@ -122,7 +131,7 @@ def _cache_set(ip: str, payload: Dict[str, Optional[str]], ttl_seconds: float) -
 
 def _parse_lookup_payload(data: Any) -> Dict[str, Optional[str]]:
     if not isinstance(data, dict) or data.get("success") is False:
-        return empty_location()
+        return empty_location(STATUS_LOOKUP_FAILED)
     city = (str(data.get("city") or "").strip() or None)
     region = (str(data.get("region") or "").strip() or None)
     country = (str(data.get("country") or "").strip() or None)
@@ -130,32 +139,59 @@ def _parse_lookup_payload(data: Any) -> Dict[str, Optional[str]]:
     isp = (
         str(connection.get("isp") or connection.get("org") or "").strip() or None
     )
-    payload = empty_location()
+    location = format_location_label(city, region, country)
+    payload = empty_location(STATUS_OK if location else STATUS_UNKNOWN)
     payload["location_city"] = city
     payload["location_region"] = region
     payload["location_country"] = country
     payload["location_isp"] = isp
-    payload["location"] = format_location_label(city, region, country)
+    payload["location"] = location
     return payload
 
 
-def _fetch_ip_location(ip: str) -> Dict[str, Optional[str]]:
+def _lookup_timeout_seconds() -> float:
+    return float(
+        getattr(settings, "ip_geolocation_timeout_seconds", LOOKUP_TIMEOUT_SECONDS)
+        or LOOKUP_TIMEOUT_SECONDS
+    )
+
+
+def _fetch_ip_location_once(ip: str) -> Dict[str, Optional[str]]:
     url = LOOKUP_URL.format(ip=quote(ip, safe=":."))
-    timeout = float(getattr(settings, "ip_geolocation_timeout_seconds", LOOKUP_TIMEOUT_SECONDS) or LOOKUP_TIMEOUT_SECONDS)
-    with httpx.Client(timeout=timeout, follow_redirects=True) as client:
+    with httpx.Client(timeout=_lookup_timeout_seconds(), follow_redirects=True) as client:
         response = client.get(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
         response.raise_for_status()
         return _parse_lookup_payload(response.json())
 
 
+def _fetch_ip_location(ip: str) -> Dict[str, Optional[str]]:
+    last_payload: Optional[Dict[str, Optional[str]]] = None
+    last_error: Optional[Exception] = None
+    for attempt in range(LOOKUP_ATTEMPTS):
+        try:
+            payload = _fetch_ip_location_once(ip)
+            if payload.get("location_status") != STATUS_LOOKUP_FAILED:
+                return payload
+            last_payload = payload
+            logger.debug("IP location lookup returned no result for %s (attempt %s)", ip, attempt + 1)
+        except Exception as exc:
+            last_error = exc
+            logger.debug("IP location lookup failed for %s (attempt %s): %s", ip, attempt + 1, exc)
+    if last_payload is not None:
+        return last_payload
+    if last_error is not None:
+        raise last_error
+    return empty_location(STATUS_LOOKUP_FAILED)
+
+
 def lookup_ip_location(ip_address: Optional[str]) -> Dict[str, Optional[str]]:
     """Look up one IP. Private/local addresses skip the outbound call."""
     if not getattr(settings, "ip_geolocation_enabled", True):
-        return empty_location()
+        return empty_location(STATUS_DISABLED)
 
     ip = normalize_ip(ip_address)
     if not ip:
-        return empty_location()
+        return empty_location(STATUS_MISSING_IP)
     if not is_public_ip(ip):
         return local_network_location()
 
@@ -165,12 +201,13 @@ def lookup_ip_location(ip_address: Optional[str]) -> Dict[str, Optional[str]]:
 
     try:
         payload = _fetch_ip_location(ip)
-        ttl = SUCCESS_TTL_SECONDS if payload.get("location") or payload.get("location_isp") else FAILURE_TTL_SECONDS
+        status = payload.get("location_status")
+        ttl = SUCCESS_TTL_SECONDS if status in (STATUS_OK, STATUS_UNKNOWN) else FAILURE_TTL_SECONDS
         _cache_set(ip, payload, ttl)
         return dict(payload)
     except Exception as exc:
         logger.debug("IP location lookup failed for %s: %s", ip, exc)
-        payload = empty_location()
+        payload = empty_location(STATUS_LOOKUP_FAILED)
         _cache_set(ip, payload, FAILURE_TTL_SECONDS)
         return payload
 
@@ -189,7 +226,7 @@ def lookup_ip_locations(ip_addresses: Iterable[Optional[str]]) -> Dict[str, Dict
         seen.add(ip)
         unique.append(ip)
         if not getattr(settings, "ip_geolocation_enabled", True):
-            results[ip] = empty_location()
+            results[ip] = empty_location(STATUS_DISABLED)
             continue
         if not is_public_ip(ip):
             results[ip] = local_network_location()
@@ -212,7 +249,7 @@ def lookup_ip_locations(ip_addresses: Iterable[Optional[str]]) -> Dict[str, Dict
                 results[ip] = future.result()
             except Exception as exc:
                 logger.debug("IP location worker failed for %s: %s", ip, exc)
-                results[ip] = empty_location()
+                results[ip] = empty_location(STATUS_LOOKUP_FAILED)
     return results
 
 
@@ -221,6 +258,9 @@ def enrich_sessions_with_location(sessions: List[Dict[str, Any]]) -> List[Dict[s
     locations = lookup_ip_locations(session.get("ip_address") for session in sessions)
     for session in sessions:
         ip = normalize_ip(session.get("ip_address"))
-        payload = locations.get(ip) if ip else empty_location()
-        session.update(payload or empty_location())
+        if not ip:
+            session.update(empty_location(STATUS_MISSING_IP))
+            continue
+        payload = locations.get(ip) or empty_location(STATUS_LOOKUP_FAILED)
+        session.update(payload)
     return sessions

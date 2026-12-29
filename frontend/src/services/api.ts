@@ -610,6 +610,7 @@ export const authApi = {
         location_region: string | null
         location_country: string | null
         location_isp: string | null
+        location_status?: string | null
         path: string | null
         status: 'active' | 'idle' | string
         last_heartbeat_at: string
