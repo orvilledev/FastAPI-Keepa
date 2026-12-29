@@ -39,6 +39,8 @@ function isToolboxEntry(link: QuickAccessLink): boolean {
   return isToolBookmark(link) || isToolboxDivider(link)
 }
 
+const SUPERADMIN_ONLY_TOOLBOX_URLS = new Set(['/admin/live-sessions', '/admin/audit-log'])
+
 function newDividerUrl(): string {
   const id =
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -73,7 +75,7 @@ interface ToolBookmarksContextValue {
 const ToolBookmarksContext = createContext<ToolBookmarksContextValue | undefined>(undefined)
 
 export function ToolBookmarksProvider({ children }: { children: ReactNode }) {
-  const { authUser, isWarehouseOnly } = useUser()
+  const { authUser, isWarehouseOnly, isSuperadmin } = useUser()
   const [toolboxEntries, setToolboxEntries] = useState<QuickAccessLink[]>([])
   const [loading, setLoading] = useState(false)
   const [busyPath, setBusyPath] = useState<string | null>(null)
@@ -87,13 +89,18 @@ export function ToolBookmarksProvider({ children }: { children: ReactNode }) {
     setLoading(true)
     try {
       const links = await quickAccessApi.getLinks()
-      setToolboxEntries(links.filter(isToolboxEntry))
+      setToolboxEntries(
+        links.filter(
+          (link) =>
+            isToolboxEntry(link) && (isSuperadmin || !SUPERADMIN_ONLY_TOOLBOX_URLS.has(link.url)),
+        ),
+      )
     } catch {
       setToolboxEntries([])
     } finally {
       setLoading(false)
     }
-  }, [authUser, isWarehouseOnly])
+  }, [authUser, isWarehouseOnly, isSuperadmin])
 
   useEffect(() => {
     void refreshBookmarks()

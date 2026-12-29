@@ -237,13 +237,6 @@ class Settings(BaseSettings):
         "hello@warehouserepublic.com"
     )
 
-    # Comma-separated emails allowed to view Live App Sessions and the Audit Log
-    # (plus superadmin). Empty falls back to Stephanie and Sunshine.
-    session_audit_allowed_emails: str = (
-        "stephanie@metroshoewarehouse.com,"
-        "sunshine@metroshoewarehouse.com"
-    )
-
     # Approximate city/region/ISP lookup for Live App Sessions IPs.
     # Set IP_GEOLOCATION_ENABLED=false to skip outbound lookups.
     ip_geolocation_enabled: bool = True
@@ -384,14 +377,6 @@ class Settings(BaseSettings):
     def dimensioner_blocked_emails_list(self) -> List[str]:
         """Normalized emails blocked from the Dimensioner page."""
         raw = (self.dimensioner_blocked_emails or "").strip()
-        if not raw:
-            return []
-        return [email.strip().lower() for email in raw.split(",") if email.strip()]
-
-    @property
-    def session_audit_allowed_emails_list(self) -> List[str]:
-        """Normalized emails allowed to view Live App Sessions and the Audit Log."""
-        raw = (self.session_audit_allowed_emails or "").strip()
         if not raw:
             return []
         return [email.strip().lower() for email in raw.split(",") if email.strip()]

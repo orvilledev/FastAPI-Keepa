@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { authApi } from '../../services/api'
 import { useUser } from '../../contexts/UserContext'
-import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
 
 type PresenceSession = {
   session_id: string
@@ -48,8 +47,7 @@ function formatAgo(iso: string | null | undefined): string {
 }
 
 export default function LiveAppSessions() {
-  const { isSuperadmin, userInfoLoading, userInfo, authUser } = useUser()
-  const canView = canAccessSessionAudit(userInfo?.email || authUser?.email, isSuperadmin)
+  const { isSuperadmin: canView, userInfoLoading } = useUser()
   const [presence, setPresence] = useState<PresenceSnapshot | null>(null)
   const [presenceLoading, setPresenceLoading] = useState(false)
   const [presenceError, setPresenceError] = useState('')
@@ -96,7 +94,7 @@ export default function LiveAppSessions() {
         <div className="text-center">
           <div className="text-4xl mb-4">🔒</div>
           <h2 className="text-2xl font-bold text-gray-900 mb-2">Access Restricted</h2>
-          <p className="text-gray-600">This page is limited to superadmin, Stephanie, and Sunshine.</p>
+          <p className="text-gray-600">This page is limited to superadmin.</p>
         </div>
       </div>
     )

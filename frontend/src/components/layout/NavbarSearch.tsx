@@ -16,7 +16,6 @@ import { canAccessDimensioner } from '../../lib/dimensionerAccess'
 import { canAccessNsTool } from '../../lib/nsToolAccess'
 import { canAccessUggPivot } from '../../lib/uggPivotAccess'
 import { canAccessMasterSheetTrimmer } from '../../lib/masterSheetTrimmerAccess'
-import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
 import { canAccessToolHealth } from '../../lib/toolHealthAccess'
 import { canAccessBinCounter } from '../../lib/binCounterAccess'
 import { canAccessPurchasePriceCatalog } from '../../lib/purchasePriceCatalogAccess'
@@ -286,7 +285,7 @@ export default function NavbarSearch() {
   const showNsTool = canAccessNsTool(accountEmail, isSuperadmin)
   const showUggPivot = canAccessUggPivot(accountEmail, isSuperadmin)
   const showMasterSheetTrimmer = canAccessMasterSheetTrimmer(accountEmail, isSuperadmin)
-  const showSessionAudit = canAccessSessionAudit(accountEmail, isSuperadmin)
+  const showSessionAudit = isSuperadmin
   const showToolHealth = canAccessToolHealth(accountEmail, isSuperadmin)
   const showLabelFormatChecker = canAccessLabelFormatChecker(accountEmail)
   const showLtlLabelFormatChecker = canAccessLtlLabelFormatChecker(

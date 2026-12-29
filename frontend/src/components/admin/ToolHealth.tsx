@@ -510,6 +510,7 @@ function ToolCard({ tool, onOpen }: { tool: ToolHealthTool; onOpen: () => void }
 }
 
 function ToolDetail({ tool, onClose }: { tool: ToolHealthTool; onClose: () => void }) {
+  const { isSuperadmin } = useUser()
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={onClose}>
       <aside
@@ -622,12 +623,14 @@ function ToolDetail({ tool, onClose }: { tool: ToolHealthTool; onClose: () => vo
           >
             Open tool
           </Link>
-          <Link
-            to="/admin/audit-log"
-            className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-border dark:text-content-secondary"
-          >
-            Audit Log
-          </Link>
+          {isSuperadmin && (
+            <Link
+              to="/admin/audit-log"
+              className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-border dark:text-content-secondary"
+            >
+              Audit Log
+            </Link>
+          )}
         </div>
       </aside>
     </div>

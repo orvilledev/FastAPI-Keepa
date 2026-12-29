@@ -699,7 +699,7 @@ function AppRoutes() {
           <Route
             path="admin/live-sessions"
             element={
-              <ProtectedRoute requireSessionAuditAccess={true}>
+              <ProtectedRoute requireSuperadmin={true}>
                 <LiveAppSessions />
               </ProtectedRoute>
             }
@@ -707,7 +707,7 @@ function AppRoutes() {
           <Route
             path="admin/audit-log"
             element={
-              <ProtectedRoute requireSessionAuditAccess={true}>
+              <ProtectedRoute requireSuperadmin={true}>
                 <AuditLog />
               </ProtectedRoute>
             }

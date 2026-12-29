@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { authApi, type AuditLogEntry } from '../../services/api'
 import { useUser } from '../../contexts/UserContext'
-import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
 
 const CATEGORY_LABELS: Record<string, string> = {
   auth: 'Sign in / out',
@@ -187,8 +186,7 @@ function describeRow(row: AuditLogEntry): string {
 }
 
 export default function AuditLog() {
-  const { isSuperadmin, userInfoLoading, userInfo, authUser } = useUser()
-  const canView = canAccessSessionAudit(userInfo?.email || authUser?.email, isSuperadmin)
+  const { isSuperadmin: canView, userInfoLoading } = useUser()
   const [logs, setLogs] = useState<AuditLogEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -255,7 +253,7 @@ export default function AuditLog() {
         <div className="text-center">
           <div className="text-4xl mb-4">🔒</div>
           <h2 className="text-2xl font-bold text-gray-900 mb-2">Access Restricted</h2>
-          <p className="text-gray-600">This page is limited to superadmin, Stephanie, and Sunshine.</p>
+          <p className="text-gray-600">This page is limited to superadmin.</p>
         </div>
       </div>
     )

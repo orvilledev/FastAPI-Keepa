@@ -31,7 +31,6 @@ import { canAccessDimensioner } from '../../lib/dimensionerAccess'
 import { canAccessNsTool } from '../../lib/nsToolAccess'
 import { canAccessUggPivot } from '../../lib/uggPivotAccess'
 import { canAccessMasterSheetTrimmer } from '../../lib/masterSheetTrimmerAccess'
-import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
 import { canAccessToolHealth } from '../../lib/toolHealthAccess'
 import { isLabelCenterAvailable } from '../../lib/privatePath'
 import { useChatUnreadCount } from '../../hooks/useChatUnreadCount'
@@ -313,7 +312,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
     isSuperadmin,
   )
   const canUseDimensioner = canAccessDimensioner(accountEmail, isSuperadmin)
-  const canViewSessionAudit = canAccessSessionAudit(accountEmail, isSuperadmin)
   const canViewToolHealth = canAccessToolHealth(accountEmail, isSuperadmin)
   const canUseNsTool = canAccessNsTool(accountEmail, isSuperadmin)
   const canUseUggPivot = canAccessUggPivot(accountEmail, isSuperadmin)
@@ -1345,7 +1343,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
               id="admin-tool-health"
             />
           )}
-          {canViewSessionAudit && (
+          {isSuperadmin && (
             <ToolLink
               to="/admin/live-sessions"
               label="Live App Sessions"
@@ -1353,7 +1351,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
               id="admin-live-sessions"
             />
           )}
-          {canViewSessionAudit && (
+          {isSuperadmin && (
             <ToolLink
               to="/admin/audit-log"
               label="Audit Log"

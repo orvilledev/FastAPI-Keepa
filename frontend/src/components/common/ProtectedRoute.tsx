@@ -10,7 +10,6 @@ import { canAccessDimensioner } from '../../lib/dimensionerAccess'
 import { canAccessNsTool } from '../../lib/nsToolAccess'
 import { canAccessUggPivot } from '../../lib/uggPivotAccess'
 import { canAccessMasterSheetTrimmer } from '../../lib/masterSheetTrimmerAccess'
-import { canAccessSessionAudit } from '../../lib/sessionAuditAccess'
 import { canAccessToolHealth } from '../../lib/toolHealthAccess'
 import { canAccessTeamChat } from '../../lib/teamChatAccess'
 import { canAccessLabelFormatChecker } from '../../lib/labelFormatCheckerAccess'
@@ -33,7 +32,6 @@ interface ProtectedRouteProps {
   requireNsToolAccess?: boolean
   requireUggPivotAccess?: boolean
   requireMasterSheetTrimmerAccess?: boolean
-  requireSessionAuditAccess?: boolean
   requireToolHealthAccess?: boolean
   requireTeamChatAccess?: boolean
   requireLabelFormatCheckerAccess?: boolean
@@ -58,7 +56,6 @@ export default function ProtectedRoute({
   requireNsToolAccess = false,
   requireUggPivotAccess = false,
   requireMasterSheetTrimmerAccess = false,
-  requireSessionAuditAccess = false,
   requireToolHealthAccess = false,
   requireTeamChatAccess = false,
   requireLabelFormatCheckerAccess = false,
@@ -163,13 +160,6 @@ export default function ProtectedRoute({
   if (requireMasterSheetTrimmerAccess) {
     const email = userInfo.email || authUser?.email || null
     if (!canAccessMasterSheetTrimmer(email, isSuperadmin)) {
-      return <Navigate to={isWarehouseOnly ? '/label-station' : '/dashboard'} replace />
-    }
-  }
-
-  if (requireSessionAuditAccess) {
-    const email = userInfo.email || authUser?.email || null
-    if (!canAccessSessionAudit(email, isSuperadmin)) {
       return <Navigate to={isWarehouseOnly ? '/label-station' : '/dashboard'} replace />
     }
   }
