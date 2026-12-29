@@ -32,6 +32,7 @@ import ChatSettingsModal from './ChatSettingsModal'
 import EmojiPicker, { QUICK_REACTIONS } from './EmojiPicker'
 import { clampFloatingElement } from './clampFloatingElement'
 import NewChatModal, { type NewChatCreate } from './NewChatModal'
+import SeenByReaders from './SeenByReaders'
 import TeamChatFloatingPlaceholder from './TeamChatFloatingPlaceholder'
 import TeamChatSoundToggle from './TeamChatSoundToggle'
 import {
@@ -2620,13 +2621,7 @@ export function TeamChatView({
                                 seenInfo.readers.length === 0 ? (
                                   <span>· Sent</span>
                                 ) : activeConversation.is_group ? (
-                                  <span className="ml-1 inline-flex items-center gap-0.5" title={`Seen by ${seenInfo.readers.map((r) => r.name).join(', ')}`}>
-                                    <span className="mr-0.5">· Seen by</span>
-                                    {seenInfo.readers.slice(0, 5).map((r) => (
-                                      <ChatAvatar key={r.id} id={r.id} name={r.name} size="xs" />
-                                    ))}
-                                    {seenInfo.readers.length > 5 && <span>+{seenInfo.readers.length - 5}</span>}
-                                  </span>
+                                  <SeenByReaders readers={seenInfo.readers} />
                                 ) : (
                                   <span>· Seen</span>
                                 )
