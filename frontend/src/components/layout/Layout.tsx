@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import TeamChatFloatPanel from '../chat/TeamChatFloatPanel'
-import TeamChatMessagePopups from '../chat/TeamChatMessagePopups'
+import TeamChatMessageAlerts from '../chat/TeamChatMessageAlerts'
 import DailyTriviaModal from '../dashboard/DailyTriviaModal'
 import { TeamChatFloatProvider, useTeamChatFloat } from '../../contexts/TeamChatFloatContext'
 import { useUser } from '../../contexts/UserContext'
@@ -125,7 +125,7 @@ function LayoutShell({ canUseTeamChat }: { canUseTeamChat: boolean }) {
         </main>
       </div>
       </div>
-      <TeamChatMessagePopups myId={myId} enabled={canUseTeamChat} />
+      <TeamChatMessageAlerts myId={myId} enabled={canUseTeamChat} />
       {canUseTeamChat && chatFloating && !osWindow && <TeamChatFloatPanel myId={myId} />}
       <DailyTriviaModal />
     </div>

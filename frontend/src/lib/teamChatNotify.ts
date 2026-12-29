@@ -1,11 +1,7 @@
 /**
- * Team Chat helpers for in-app message alerts.
+ * Team Chat helpers for message alerts.
  * Windows / browser OS notifications for chat messages are disabled.
  */
-
-export function chatHref(conversationId: string): string {
-  return `/chat?c=${encodeURIComponent(conversationId)}`
-}
 
 export function isDocumentHidden(): boolean {
   if (typeof document === 'undefined') return false
