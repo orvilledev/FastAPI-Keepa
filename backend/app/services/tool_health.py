@@ -176,6 +176,17 @@ TOOL_CATALOG: Tuple[Dict[str, Any], ...] = (
         "depends_on": ("api", "database"),
     },
     {
+        "id": "gr-catalog",
+        "name": "G&R Catalog",
+        "section": "Warehouse Tools",
+        "icon": "grCatalog",
+        "routes": ("/catalog/gr",),
+        "actions": ("gr_catalog.",),
+        "api_prefixes": ("/api/v1/gr-catalog",),
+        "client_side": False,
+        "depends_on": ("api", "database"),
+    },
+    {
         "id": "label-center",
         "name": "Label Center",
         "section": "Warehouse Tools",

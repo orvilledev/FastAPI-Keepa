@@ -20,6 +20,7 @@ import { canAccessMasterSheetTrimmer } from '../../lib/masterSheetTrimmerAccess'
 import { canAccessToolHealth } from '../../lib/toolHealthAccess'
 import { canAccessBinCounter } from '../../lib/binCounterAccess'
 import { canAccessPurchasePriceCatalog } from '../../lib/purchasePriceCatalogAccess'
+import { canAccessGrCatalog } from '../../lib/grCatalogAccess'
 import { isLabelCenterAvailable } from '../../lib/privatePath'
 
 type SearchItem = {
@@ -52,6 +53,7 @@ function buildSearchItems(
   showStampCartonNumbers: boolean,
   showBinCounter: boolean,
   showPurchasePriceCatalog: boolean,
+  showGrCatalog: boolean,
 ): SearchItem[] {
   if (isWarehouseOnly) {
     const warehouseItems: SearchItem[] = [
@@ -68,6 +70,13 @@ function buildSearchItems(
       warehouseItems.push({
         label: 'Purchase Price Catalog',
         path: '/catalog/purchase-price',
+        section: 'Warehouse Tools',
+      })
+    }
+    if (showGrCatalog) {
+      warehouseItems.push({
+        label: 'G&R Catalog',
+        path: '/catalog/gr',
         section: 'Warehouse Tools',
       })
     }
@@ -166,6 +175,13 @@ function buildSearchItems(
     items.push({
       label: 'Purchase Price Catalog',
       path: '/catalog/purchase-price',
+      section: 'Warehouse Tools',
+    })
+  }
+  if (showGrCatalog) {
+    items.push({
+      label: 'G&R Catalog',
+      path: '/catalog/gr',
       section: 'Warehouse Tools',
     })
   }
@@ -311,6 +327,10 @@ export default function NavbarSearch() {
     accountEmail,
     isSuperadmin,
   )
+  const showGrCatalog = canAccessGrCatalog(
+    accountEmail,
+    isSuperadmin,
+  )
 
   const searchItems = useMemo(
     () =>
@@ -338,8 +358,9 @@ export default function NavbarSearch() {
         showStampCartonNumbers,
         showBinCounter,
         showPurchasePriceCatalog,
+        showGrCatalog,
       ),
-    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showLabelCenter, showNsTool, showUggPivot, showPackListManifest, showMasterSheetTrimmer, showSessionAudit, showToolHealth, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers, showBinCounter, showPurchasePriceCatalog],
+    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showLabelCenter, showNsTool, showUggPivot, showPackListManifest, showMasterSheetTrimmer, showSessionAudit, showToolHealth, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers, showBinCounter, showPurchasePriceCatalog, showGrCatalog],
   )
 
   const results = useMemo(() => {

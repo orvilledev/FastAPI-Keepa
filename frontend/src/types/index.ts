@@ -633,3 +633,29 @@ export interface PurchasePriceCatalogImportResult {
   replaced: boolean
 }
 
+export interface GrCatalogRecord {
+  id: string
+  external_id: string
+  upc_code: string
+  vendor: string
+  name: string
+  price: number | string
+  created_at: string
+  updated_at: string
+}
+
+export interface GrCatalogListResponse {
+  items: GrCatalogRecord[]
+  total: number
+  limit: number
+  offset: number
+  columns: string[]
+}
+
+export interface GrCatalogImportResult {
+  imported: number
+  invalid: number
+  total_in_file: number
+  replaced: boolean
+}
+

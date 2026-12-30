@@ -1,0 +1,37 @@
+"""Pydantic models for the G&R Catalog."""
+from datetime import datetime
+from decimal import Decimal
+from typing import List, Union
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class GrCatalogImportResult(BaseModel):
+    imported: int
+    invalid: int
+    total_in_file: int
+    replaced: bool = True
+
+
+class GrCatalogRecordResponse(BaseModel):
+    id: UUID
+    external_id: str
+    upc_code: str
+    vendor: str
+    name: str
+    price: Union[Decimal, float, int, str]
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class GrCatalogListResponse(BaseModel):
+    items: List[GrCatalogRecordResponse]
+    total: int
+    limit: int
+    offset: int
+    columns: List[str] = Field(
+        default_factory=lambda: ["External ID", "UPC Code", "Vendor", "Name", "Price"]
+    )

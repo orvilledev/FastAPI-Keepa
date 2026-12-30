@@ -93,6 +93,7 @@ const OffPriceAnalytics = lazy(() => import('./components/analytics/OffPriceAnal
 const ShipToAddressesPage = lazy(() => import('./components/catalog/ShipToAddressesPage'))
 const OldSkusCatalogPage = lazy(() => import('./components/catalog/OldSkusCatalogPage'))
 const PurchasePriceCatalogPage = lazy(() => import('./components/catalog/PurchasePriceCatalogPage'))
+const GrCatalogPage = lazy(() => import('./components/catalog/GrCatalogPage'))
 
 /** Packaged Electron loads `index.html` over `file:`; BrowserRouter cannot match routes there. */
 function AppRouter({ children }: { children: ReactNode }) {
@@ -509,6 +510,14 @@ function AppRoutes() {
             element={
               <ProtectedRoute requirePurchasePriceCatalogAccess={true}>
                 <PurchasePriceCatalogPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="catalog/gr"
+            element={
+              <ProtectedRoute requireGrCatalogAccess={true}>
+                <GrCatalogPage />
               </ProtectedRoute>
             }
           />

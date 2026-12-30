@@ -9,7 +9,7 @@ import type {
   ManualEmailDraftOpenResult,
   WarehouseProductLookup, WarehouseProductImportResult, WarehouseProduct, WarehouseSkuCheckResult,
   LabelStation2Product, LabelStation2Lookup, LabelStation2ImportResult,
-  CatalogShipToListResponse, CatalogShipToImportResult, CatalogShipToImportPreview, CatalogOldSkusListResponse, CatalogOldSkusImportResult, PurchasePriceCatalogListResponse, PurchasePriceCatalogImportResult, PurchasePriceCatalogRecord, MySpaceNote,
+  CatalogShipToListResponse, CatalogShipToImportResult, CatalogShipToImportPreview, CatalogOldSkusListResponse, CatalogOldSkusImportResult, PurchasePriceCatalogListResponse, PurchasePriceCatalogImportResult, PurchasePriceCatalogRecord, GrCatalogListResponse, GrCatalogImportResult, MySpaceNote,
   ShipmentRecord, ShipmentDetail, ShipmentUploadResult, ShipmentFolder } from '../types'
 
 /** All request paths begin with `/api/v1`. Strip a mistaken `/api/v1` suffix from env to avoid doubled paths (404 Not Found). */
@@ -4212,6 +4212,33 @@ export const purchasePriceCatalogApi = {
   },
   downloadTemplate: async (): Promise<Blob> => {
     const response = await api.get('/api/v1/purchase-price-catalog/template', {
+      responseType: 'blob',
+    })
+    return response.data
+  },
+}
+
+export const grCatalogApi = {
+  list: async (
+    limit = 50,
+    offset = 0,
+    search?: string
+  ): Promise<GrCatalogListResponse> => {
+    const response = await api.get('/api/v1/gr-catalog', {
+      params: { limit, offset, search: search || undefined },
+    })
+    return response.data
+  },
+  importFile: async (file: File): Promise<GrCatalogImportResult> => {
+    const form = new FormData()
+    form.append('file', file)
+    const response = await api.post('/api/v1/gr-catalog/import', form, {
+      timeout: 600_000,
+    })
+    return response.data
+  },
+  downloadTemplate: async (): Promise<Blob> => {
+    const response = await api.get('/api/v1/gr-catalog/template', {
       responseType: 'blob',
     })
     return response.data
