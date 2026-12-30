@@ -1,0 +1,16 @@
+MSW Overwatch 4.2.5 — desktop and web release
+
+Patch release since 4.2.4. Installers and auto-update use GitHub Releases. The desktop app checks for updates on its own (startup, every 4 hours, and after sleep) and installs a downloaded update the next time you quit. You can still use **Check for Updates** / **Install now** to apply immediately.
+
+## What's new
+- Grade & Resell SKUs: scan a GRS UPC to print a 2.25" × 1.5" label from the GRS Catalog
+- GRS Catalog: import, search, download, and clear catalog rows on Grade & Resell SKUs
+- Pack List and Manifest Generator: packing sheets to Amazon STA zip files, plus NetSuite Transfer Order output
+- Keepa Column Checker: validate and correct Keepa exports against the 63-column format
+- Manage UPCs: download selected vendors as an Excel workbook with one numeric UPC tab per vendor
+- Grade & Resell SKUs and Pack List and Manifest Generator are available to every signed-in user except Hello
+- Team Chat: hover Seen by to view everyone who has seen a message; message popups were removed
+- Dark Mode uses a midnight charcoal palette; Aqua Splash 2027 theme added
+
+## Upgrade from 4.2.4
+Windows desktop: open MSW Overwatch and wait a few seconds — it should find 4.2.5, download it, then prompt to install now or later. Web/PWA users get 4.2.5 on the next deploy/refresh.
