@@ -92,8 +92,8 @@ export default function UggPivot() {
       <header>
         <h1 className="text-2xl font-bold text-gray-900">UGG Pivot</h1>
         <p className="mt-1 text-sm text-gray-600">
-          Upload the FBA INV &amp; AGE workbook. Download the FNSKU pivot sheets in the same format
-          as the BC pivot file.
+          Upload the FBAINV REPORTS workbook. The tool finds the dated FBA INV and FBA AGE sheets
+          and downloads the same FNSKU pivot file as before.
         </p>
       </header>
 
@@ -136,7 +136,7 @@ export default function UggPivot() {
         onDrop={handleDrop}
       >
         <p className="text-sm text-gray-600">
-          Drag and drop the <strong>FBA INV &amp; AGE</strong> <strong>.xlsx</strong> workbook here,
+          Drag and drop the <strong>FBAINV REPORTS</strong> <strong>.xlsx</strong> workbook here,
           or upload it.
         </p>
         <input
@@ -194,11 +194,16 @@ export default function UggPivot() {
         <h2 className="font-semibold text-gray-900">What the upload needs</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li>
-            An <strong>FBA AGE</strong> sheet with <strong>fnsku</strong> and the six{' '}
+            An <strong>FBAINV REPORTS</strong> workbook whose sheet names include the report date,
+            such as <strong>FBA INV 12.28.26</strong> and <strong>FBA AGE 12.28.26</strong>. The
+            date can change from file to file.
+          </li>
+          <li>
+            The <strong>FBA AGE</strong> sheet needs <strong>fnsku</strong> and the six{' '}
             <strong>inv-age-*</strong> columns.
           </li>
           <li>
-            An <strong>FBA INV</strong> sheet with <strong>fnsku</strong> and the AFN quantity
+            The <strong>FBA INV</strong> sheet needs <strong>fnsku</strong> and the AFN quantity
             columns (fulfillable, unsellable, reserved, total, inbound, researching, onhand,
             fc-transfer, and related fields).
           </li>
@@ -207,7 +212,7 @@ export default function UggPivot() {
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li>
             Tabs named like the source sheets with <strong>PIVOT</strong> appended (for example,{' '}
-            <strong>FBA AGE 12.18.26 PIVOT</strong>).
+            <strong>FBA AGE 12.28.26 PIVOT</strong> and <strong>FBA INV 12.28.26 PIVOT</strong>).
           </li>
           <li>
             Each sheet pivots by <strong>fnsku</strong> (Row Labels), sorted A–Z, with Sum of the
