@@ -1,15 +1,14 @@
 /**
- * Grade & Resell SKUs — Superadmin + Stephanie, Sunshine.
+ * Grade & Resell SKUs — every signed-in user except Hello@warehouserepublic.
  * Keep in sync with backend `is_grade_resell_allowed_user`.
  */
 
-export const GRADE_RESELL_ALLOWED_EMAILS = [
-  'stephanie@metroshoewarehouse.com',
-  'sunshine@metroshoewarehouse.com',
+export const GRADE_RESELL_BLOCKED_EMAILS = [
+  'hello@warehouserepublic.com',
 ] as const
 
-const GRADE_RESELL_ALLOWED_SET = new Set(
-  GRADE_RESELL_ALLOWED_EMAILS.map((email) => email.toLowerCase()),
+const GRADE_RESELL_BLOCKED_SET = new Set(
+  GRADE_RESELL_BLOCKED_EMAILS.map((email) => email.toLowerCase()),
 )
 
 /** True when this signed-in user may see and open Grade & Resell SKUs. */
@@ -17,7 +16,8 @@ export function canAccessGradeResell(
   email?: string | null,
   isSuperadmin = false,
 ): boolean {
-  if (isSuperadmin) return true
   const normalized = (email || '').trim().toLowerCase()
-  return Boolean(normalized) && GRADE_RESELL_ALLOWED_SET.has(normalized)
+  if (normalized && GRADE_RESELL_BLOCKED_SET.has(normalized)) return false
+  if (isSuperadmin) return true
+  return Boolean(normalized)
 }

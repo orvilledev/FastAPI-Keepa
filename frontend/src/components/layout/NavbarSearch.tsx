@@ -63,6 +63,13 @@ function buildSearchItems(
     if (showGradeResell) {
       warehouseItems.push({ label: 'Grade & Resell SKUs', path: '/grade-resell-skus', section: 'Warehouse Tools' })
     }
+    if (showPackListManifest) {
+      warehouseItems.push({
+        label: 'Pack List and Manifest Generator',
+        path: '/pack-list-and-manifest-generator',
+        section: 'Warehouse Tools',
+      })
+    }
     if (showLabelCenter) {
       warehouseItems.unshift({ label: 'Label Center', path: '/label-center', section: 'Warehouse Tools' })
     }

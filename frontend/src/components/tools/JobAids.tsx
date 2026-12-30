@@ -10,7 +10,8 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
         {APP_NAME} is MetroShoe Warehouse&apos;s workspace for Keepa-based pricing compliance and day-to-day
         operational tools. The sidebar is organized into <strong>Menu</strong> (monitoring, project tracking, and shared data),{' '}
         <strong>Tools</strong> (document, shipment, and label utilities), and <strong>General</strong> (about, FAQ, and
-        feedback). Warehouse station accounts open <strong>Label Station</strong> and{' '}
+        feedback). Warehouse station accounts open <strong>Label Station</strong>,{' '}
+        <strong>Grade &amp; Resell SKUs</strong>, <strong>Pack List and Manifest Generator</strong>, and{' '}
         <strong>Freight Class</strong>, plus General pages. See the{' '}
         <Link to="/about" className="text-[#404040] font-medium underline">
           About
@@ -199,15 +200,17 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
       <>
         Tools includes <strong>Micro Tools</strong>, <strong>Tracking Extractor</strong>,{' '}
         <strong>Manifest Generator</strong>, <strong>Keepa Column Checker</strong>, and{' '}
-        <strong>Label Station</strong>, plus <strong>SPD Label Format Checker</strong> and{' '}
-        <strong>LTL Label Format Checker</strong> for every signed-in user except hello@warehouserepublic.com.{' '}
+        <strong>Label Station</strong>, plus <strong>SPD Label Format Checker</strong>,{' '}
+        <strong>LTL Label Format Checker</strong>, and <strong>Grade &amp; Resell SKUs</strong> for every signed-in
+        user except hello@warehouserepublic.com.{' '}
         <strong>BC Tools</strong> holds <strong>FBA Box Contents</strong>,{' '}
         <strong>FBA Order Checker</strong>,{' '}
         <strong>Product Catalog Formatter</strong>, and{' '}
         <strong>Shipment Manager</strong> for every signed-in user except those same floor stations and Hello, plus{' '}
-        <strong>Pack List and Manifest Generator</strong> for Superadmin, Stephanie, and Sunshine, plus{' '}
+        <strong>Pack List and Manifest Generator</strong> for every signed-in user except hello@warehouserepublic.com, plus{' '}
         <strong>Freight Class</strong> for signed-in users who are allowed that tool.{' '}
         <strong>Label Station</strong> requires Keepa access or a warehouse-only account. Warehouse-only accounts also get{' '}
+        <strong>Grade &amp; Resell SKUs</strong>, <strong>Pack List and Manifest Generator</strong>, and{' '}
         <strong>Freight Class</strong> (except hello@warehouserepublic.com).
       </>
     ),
@@ -281,8 +284,8 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
         Pack List and Manifest Generator turns the AMZ Manifest packing sheet into Amazon STA workbooks, one file per
         Vendor, Opt/Plc, and Pack Group, packaged as <strong>AMZ MANIFEST OUTPUT.zip</strong>. The same page also
         uploads a NetSuite Transfer Order packing sheet and downloads{' '}
-        <strong>NETSUITE TRANSFER ORDER OUTPUT.xlsx</strong>. Access is limited to Superadmin, Stephanie, and Sunshine
-        under BC Tools.
+        <strong>NETSUITE TRANSFER ORDER OUTPUT.xlsx</strong>. Access is open to every signed-in user except
+        hello@warehouserepublic.com. Non-warehouse accounts find it under BC Tools.
       </>
     ),
   },
@@ -404,8 +407,8 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
       <>
         Use the <strong>search box</strong> in the top bar. Type part of a page name (for example &quot;Express&quot;,
         &quot;MAP&quot;, or &quot;FAQ&quot;) and pick from the grouped results under Menu, Tools, or General.
-        Warehouse-only accounts see a shorter list focused on Label Station, Freight Class, and
-        General pages.
+        Warehouse-only accounts see a shorter list focused on Label Station, Grade &amp; Resell SKUs,
+        Pack List and Manifest Generator, Freight Class, and General pages.
       </>
     ),
   },
@@ -445,9 +448,10 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
     a: (
       <>
         Warehouse-only accounts are restricted logins for shared station PCs. The sidebar shows{' '}
-        <strong>Label Station</strong>, <strong>Freight Class</strong>, and General
-        pages (About, FAQ, Feedback) — not the full Menu or other Tools. This keeps packing stations focused on
-        scan-and-print and freight class without access to unrelated compliance tools.
+        <strong>Label Station</strong>, <strong>Grade &amp; Resell SKUs</strong>,{' '}
+        <strong>Pack List and Manifest Generator</strong>, <strong>Freight Class</strong>, and General
+        pages (About, FAQ, Feedback) — not the full Menu. Hello@warehouserepublic does not see Grade &amp; Resell
+        SKUs or Pack List and Manifest Generator.
       </>
     ),
   },
@@ -456,8 +460,8 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
     a: (
       <>
         Those Menu items require Keepa access on your account. If you have a warehouse-only login, you will only see
-        Label Station, Freight Class, and General. If Keepa pages are missing from a normal account,
-        ask an administrator to enable the right permissions for your role.
+        Label Station, Grade &amp; Resell SKUs, Pack List and Manifest Generator, Freight Class, and General.
+        If Keepa pages are missing from a normal account, ask an administrator to enable the right permissions for your role.
       </>
     ),
   },
@@ -510,8 +514,8 @@ export default function JobAids() {
 
       <p className="text-xs text-gray-400">
         Keepa-related Menu items and Label Station require the right account access; most other Tools are available to
-        signed-in non-warehouse users. Warehouse-only accounts see Label Station, Freight Class, and
-        General only.
+        signed-in non-warehouse users. Warehouse-only accounts see Label Station, Grade &amp; Resell
+        SKUs, Pack List and Manifest Generator, Freight Class, and General.
       </p>
     </div>
   )

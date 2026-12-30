@@ -1036,6 +1036,15 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
                     <ToolLink to="/grade-resell-skus" label="Grade & Resell SKUs" icon={Icons.barcode} id="grade-resell-skus" />
                   )}
 
+                  {canUsePackListManifest && (
+                    <ToolLink
+                      to="/pack-list-and-manifest-generator"
+                      label="Pack List and Manifest Generator"
+                      icon={Icons.packListManifestGenerator}
+                      id="pack-list-and-manifest-generator"
+                    />
+                  )}
+
                   {canUseBinCounter && (
                     <ToolLink
                       to="/bin-counter"

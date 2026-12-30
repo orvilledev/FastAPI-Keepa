@@ -234,17 +234,15 @@ _TOOL_HEALTH_ALLOWED = frozenset(
     }
 )
 
-_PACK_LIST_MANIFEST_ALLOWED = frozenset(
+_PACK_LIST_MANIFEST_BLOCKED = frozenset(
     {
-        "stephanie@metroshoewarehouse.com",
-        "sunshine@metroshoewarehouse.com",
+        "hello@warehouserepublic.com",
     }
 )
 
-_GRADE_RESELL_ALLOWED = frozenset(
+_GRADE_RESELL_BLOCKED = frozenset(
     {
-        "stephanie@metroshoewarehouse.com",
-        "sunshine@metroshoewarehouse.com",
+        "hello@warehouserepublic.com",
     }
 )
 
@@ -271,11 +269,13 @@ def get_tool_health_user(
 
 
 def is_pack_list_manifest_allowed_user(current_user: dict, db: Client) -> bool:
-    """True for superadmin or Stephanie and Sunshine (Pack List and Manifest Generator)."""
+    """True for signed-in users except Hello@warehouserepublic."""
+    email = (current_user.get("email") or "").strip().lower()
+    if email in _PACK_LIST_MANIFEST_BLOCKED:
+        return False
     if is_superadmin_user(current_user, db):
         return True
-    email = (current_user.get("email") or "").strip().lower()
-    return bool(email) and email in _PACK_LIST_MANIFEST_ALLOWED
+    return bool(email)
 
 
 def get_pack_list_manifest_user(
@@ -286,17 +286,19 @@ def get_pack_list_manifest_user(
     if not is_pack_list_manifest_allowed_user(current_user, db):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Pack List and Manifest Generator is restricted to authorized users",
+            detail="Pack List and Manifest Generator is not available for this account",
         )
     return current_user
 
 
 def is_grade_resell_allowed_user(current_user: dict, db: Client) -> bool:
-    """True for superadmin or Stephanie and Sunshine (Grade & Resell SKUs)."""
+    """True for signed-in users except Hello@warehouserepublic."""
+    email = (current_user.get("email") or "").strip().lower()
+    if email in _GRADE_RESELL_BLOCKED:
+        return False
     if is_superadmin_user(current_user, db):
         return True
-    email = (current_user.get("email") or "").strip().lower()
-    return bool(email) and email in _GRADE_RESELL_ALLOWED
+    return bool(email)
 
 
 def get_grade_resell_user(
@@ -307,7 +309,7 @@ def get_grade_resell_user(
     if not is_grade_resell_allowed_user(current_user, db):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Grade & Resell SKUs is restricted to authorized users",
+            detail="Grade & Resell SKUs is not available for this account",
         )
     return current_user
 
