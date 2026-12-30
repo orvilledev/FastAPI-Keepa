@@ -12,7 +12,11 @@ from app.services.netsuite_transfer_order_generator import (
     IMPORT_SHEET_NAME,
     LOOKUP_SHEET_NAME,
     OUTPUT_FILENAME,
+    NetsuiteTransferOrderError,
+    TransferOrderRow,
     build_netsuite_transfer_order,
+    group_transfer_order_rows,
+    transfer_order_count_for_opt_plc,
     transfer_order_number,
 )
 
@@ -37,6 +41,44 @@ def _fill_rgb(cell) -> str | None:
 
 def _border_style(cell) -> str | None:
     return cell.border.left.style if cell.border.left else None
+
+
+def test_opt_plc_sets_transfer_order_count():
+    assert transfer_order_count_for_opt_plc("OPT") == 5
+    assert transfer_order_count_for_opt_plc("plc") == 1
+    with pytest.raises(NetsuiteTransferOrderError):
+        transfer_order_count_for_opt_plc("OTHER")
+
+
+def test_group_uses_opt_plc_not_quantity_math():
+    rows = [
+        TransferOrderRow(
+            upc="111",
+            vendor="ZSP",
+            opt_plc="OPT",
+            needs_labels="NEEDS LABELS",
+            employee="8361 RHETT EDEN",
+            qty_per_box=1,
+            total_qty=1,
+            pack_group=1,
+            amazon_link="",
+            excel_row=2,
+        ),
+        TransferOrderRow(
+            upc="222",
+            vendor="ZSP",
+            opt_plc="PLC",
+            needs_labels="NEEDS LABELS",
+            employee="8361 RHETT EDEN",
+            qty_per_box=1,
+            total_qty=5,
+            pack_group=1,
+            amazon_link="",
+            excel_row=3,
+        ),
+    ]
+    groups = group_transfer_order_rows(rows)
+    assert [(g.opt_plc, g.box_count) for g in groups] == [("OPT", 5), ("PLC", 1)]
 
 
 def test_transfer_order_number_opt_and_plc():

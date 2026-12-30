@@ -8,11 +8,11 @@ Rules:
   - Pack Group # is forward-filled down contiguous rows.
   - Opt/Plc is forward-filled when a later row leaves it blank.
   - Rows split by Vendor + Opt/Plc + Pack Group #.
-  - Box count for a group is Total QTY(Manifest) / Qty Per Box(Netsuite).
-    Every SKU in the group must share that same box count.
-  - Each box becomes one transfer order. QTY on the order is Qty Per Box.
+  - Opt/Plc decides how many identical transfer orders a pack group gets:
+    OPT = 5 exact same TOs, PLC = 1 TO.
+  - QTY on each order line is Qty Per Box(Netsuite).
   - Duplicate UPCs within a group keep first-seen order; Qty Per Box and
-    Total QTY are summed before the box count is computed.
+    Total QTY are summed.
   - OPT orders alternate yellow / white fill. PLC orders use the sample's
     unfilled Arial 8 item rows and fill-down formulas after the first line.
   - Order # / MEMO:
@@ -50,6 +50,8 @@ OUTPUT_FILENAME = "NETSUITE TRANSFER ORDER OUTPUT.xlsx"
 FROM_LOCATION = "FULFILLMENT CENTER"
 TO_LOCATION = "AMAZON FBA"
 DEPARTMENT = "Amazon FBA"
+OPT_TRANSFER_ORDER_COUNT = 5
+PLC_TRANSFER_ORDER_COUNT = 1
 
 REQUIRED_HEADERS = {
     "upc": {"upc code", "upc", "item", "sku"},
@@ -327,6 +329,17 @@ def _forward_fill_pack_groups(rows: Sequence[TransferOrderRow]) -> list[tuple[Tr
     return filled
 
 
+def transfer_order_count_for_opt_plc(opt_plc: str) -> int:
+    kind = (opt_plc or "").strip().upper()
+    if kind == "OPT":
+        return OPT_TRANSFER_ORDER_COUNT
+    if kind == "PLC":
+        return PLC_TRANSFER_ORDER_COUNT
+    raise NetsuiteTransferOrderError(
+        f"Opt/Plc must be OPT or PLC. Got {opt_plc!r}."
+    )
+
+
 def group_transfer_order_rows(rows: Sequence[TransferOrderRow]) -> list[TransferOrderGroup]:
     filled = _forward_fill_pack_groups(rows)
     order: list[tuple[str, str, int]] = []
@@ -362,19 +375,6 @@ def group_transfer_order_rows(rows: Sequence[TransferOrderRow]) -> list[Transfer
     for key in order:
         vendor, opt_plc, pg = key
         group_items = [items[key][upc] for upc in sku_order[key]]
-        box_counts: set[int] = set()
-        for item in group_items:
-            if item.total_qty % item.qty_per_box != 0:
-                raise NetsuiteTransferOrderError(
-                    f"{vendor} {opt_plc} {pg}: UPC {item.upc} Total QTY(Manifest) "
-                    f"({item.total_qty}) must divide evenly by Qty Per Box(Netsuite) ({item.qty_per_box})."
-                )
-            box_counts.add(item.total_qty // item.qty_per_box)
-        if len(box_counts) != 1:
-            raise NetsuiteTransferOrderError(
-                f"{vendor} {opt_plc} {pg}: every SKU must have the same box count "
-                "(Total QTY(Manifest) / Qty Per Box(Netsuite))."
-            )
         labels, employee = meta[key]
         groups.append(
             TransferOrderGroup(
@@ -383,7 +383,7 @@ def group_transfer_order_rows(rows: Sequence[TransferOrderRow]) -> list[Transfer
                 pack_group=pg,
                 needs_labels=labels,
                 employee=employee,
-                box_count=next(iter(box_counts)),
+                box_count=transfer_order_count_for_opt_plc(opt_plc),
                 items=group_items,
             )
         )

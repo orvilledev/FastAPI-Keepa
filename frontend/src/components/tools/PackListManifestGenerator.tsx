@@ -476,12 +476,12 @@ export default function PackListManifestGenerator() {
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li>Pack Group # is forward-filled; rows split by Vendor, Opt/Plc, and Pack Group #.</li>
           <li>
-            Box count is Total QTY(Manifest) ÷ Qty Per Box(Netsuite). Each box becomes one transfer
-            order, and QTY is Qty Per Box.
+            Opt/Plc decides the transfer-order count: each OPT pack group gets 5 identical TOs, and
+            each PLC pack group gets 1 TO. QTY is Qty Per Box.
           </li>
           <li>
             OPT orders are named like <code>VENDOR OPT 1 1 OF 5 M.D.YY NEEDS LABELS</code>. PLC
-            orders with one box omit the <code>1 OF 1</code> segment.
+            orders omit the <code>1 OF 1</code> segment.
           </li>
           <li>
             Employee is written as on the Sheet1 lookup list. From Location is FULFILLMENT CENTER, To
