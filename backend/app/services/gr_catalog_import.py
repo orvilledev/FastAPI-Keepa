@@ -20,7 +20,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 
 from app.services.gr_label_details import extract_label_details
 
@@ -28,6 +28,8 @@ logger = logging.getLogger(__name__)
 
 HEADERS = ("External ID", "UPC Code", "Vendor", "Name", "Price")
 TEMPLATE_FILENAME = "GRS_Catalog_Template.xlsx"
+EXPORT_FILENAME = "GRS_Catalog.xlsx"
+EXPORT_HEADERS = ("External ID", "UPC Code", "Vendor", "Style", "Color", "Size", "Name", "Price")
 TEMPLATE_PATH = (
     Path(__file__).resolve().parent.parent / "static" / "catalog_templates" / TEMPLATE_FILENAME
 )
@@ -264,3 +266,34 @@ def build_gr_catalog_template() -> bytes:
     if not TEMPLATE_PATH.is_file():
         raise FileNotFoundError(f"GRS Catalog template is missing: {TEMPLATE_PATH}")
     return TEMPLATE_PATH.read_bytes()
+
+
+def build_gr_catalog_export(rows: List[Dict[str, Any]]) -> bytes:
+    """Workbook of every saved catalog row. UPC and External ID stay text."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "GRS Catalog"
+    ws.append(list(EXPORT_HEADERS))
+    for row in rows:
+        price = row.get("price")
+        try:
+            price_value: Any = float(price) if price is not None and price != "" else ""
+        except (TypeError, ValueError):
+            price_value = str(price)
+        ws.append(
+            [
+                str(row.get("external_id") or ""),
+                str(row.get("upc_code") or ""),
+                str(row.get("vendor") or ""),
+                str(row.get("style") or ""),
+                str(row.get("color") or ""),
+                str(row.get("size") or ""),
+                str(row.get("name") or ""),
+                price_value,
+            ]
+        )
+        ws.cell(ws.max_row, 1).number_format = "@"
+        ws.cell(ws.max_row, 2).number_format = "@"
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

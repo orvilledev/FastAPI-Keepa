@@ -174,6 +174,29 @@ class GrCatalogRepository:
             logger.error("gr_catalog delete failed: %s", exc, exc_info=True)
             _raise_persist_error(exc, 0)
 
+    def list_all_records(self) -> List[dict]:
+        """Every catalog row, ordered by External ID."""
+        rows: List[dict] = []
+        offset = 0
+        try:
+            while True:
+                response = (
+                    self.db.table(_TABLE)
+                    .select("*")
+                    .order("external_id")
+                    .range(offset, offset + _READ_PAGE_SIZE - 1)
+                    .execute()
+                )
+                page = list(response.data or [])
+                if not page:
+                    return rows
+                rows.extend(page)
+                offset += len(page)
+        except Exception as exc:
+            if _is_missing_table(exc):
+                raise ValueError(f"The {_TABLE} table is missing. {_MIGRATION_HINT}") from exc
+            raise
+
     def count_records(self) -> int:
         try:
             response = self.db.table(_TABLE).select("id", count="exact").limit(1).execute()

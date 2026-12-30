@@ -5,9 +5,11 @@ from pathlib import Path
 from openpyxl import Workbook, load_workbook
 
 from app.services.gr_catalog_import import (
+    EXPORT_HEADERS,
     HEADERS,
     TEMPLATE_FILENAME,
     TEMPLATE_PATH,
+    build_gr_catalog_export,
     build_gr_catalog_template,
     dedupe_by_external_id,
     parse_gr_catalog_spreadsheet,
@@ -182,3 +184,39 @@ def test_template_rows_all_have_label_details():
     assert all(row["style"] and row["color"] and row["size"] for row in parsed)
     kane = next(row for row in parsed if row["upc_code"] == "787603634275")
     assert (kane["style"], kane["color"], kane["size"]) == ("UG-M-KANE", "BLACK MOLDED", "44 M")
+
+
+def test_export_keeps_every_saved_field_and_can_be_uploaded_again():
+    content = build_gr_catalog_export(
+        [
+            {
+                "external_id": "amzn.gr.1",
+                "upc_code": "0787603634114",
+                "vendor": "CHA",
+                "style": "UG-ZX2 CLASSIC",
+                "color": "PADDLE SOFT TERRA",
+                "size": "9 M",
+                "name": "UG-ZX2 CLASSIC PADDLE SOFT TERRA 9 M",
+                "price": 95,
+            }
+        ]
+    )
+    wb = load_workbook(BytesIO(content), data_only=True)
+    try:
+        header = [cell.value for cell in next(wb.active.iter_rows(min_row=1, max_row=1))]
+        assert header == list(EXPORT_HEADERS)
+        upc = wb.active.cell(2, 2)
+        assert upc.value == "0787603634114"
+        assert upc.number_format == "@"
+    finally:
+        wb.close()
+
+    parsed, invalid = parse_gr_catalog_spreadsheet("GRS_Catalog.xlsx", content)
+    assert invalid == 0
+    assert parsed[0]["upc_code"] == "0787603634114"
+    assert parsed[0]["name"] == "UG-ZX2 CLASSIC PADDLE SOFT TERRA 9 M"
+    assert (parsed[0]["style"], parsed[0]["color"], parsed[0]["size"]) == (
+        "UG-ZX2 CLASSIC",
+        "PADDLE SOFT TERRA",
+        "9 M",
+    )

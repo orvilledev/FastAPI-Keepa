@@ -1,9 +1,10 @@
-"""GRS Catalog — list, import (add or update), delete all, and Excel template download."""
+"""GRS Catalog — list, import (add or update), delete all, template, and full download."""
+import io
 import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from supabase import Client
 
 from app.database import get_supabase
@@ -17,9 +18,11 @@ from app.models.gr_catalog import (
 )
 from app.repositories.gr_catalog_repository import GrCatalogRepository
 from app.services.gr_catalog_import import (
+    EXPORT_FILENAME,
     HEADERS,
     TEMPLATE_FILENAME,
     TEMPLATE_PATH,
+    build_gr_catalog_export,
     dedupe_by_external_id,
     parse_gr_catalog_spreadsheet,
 )
@@ -62,6 +65,26 @@ def download_gr_catalog_template(
         TEMPLATE_PATH,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         filename=TEMPLATE_FILENAME,
+    )
+
+
+@router.get("/gr-catalog/export")
+@handle_api_errors("download all GRS Catalog entries")
+def export_gr_catalog(
+    current_user: dict = Depends(get_gr_catalog_user),
+    db: Client = Depends(get_supabase),
+):
+    """Download every saved GRS Catalog row as an Excel file."""
+    _ = current_user
+    repo = GrCatalogRepository(db)
+    try:
+        rows = repo.list_all_records()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return StreamingResponse(
+        io.BytesIO(build_gr_catalog_export(rows)),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{EXPORT_FILENAME}"'},
     )
 
 

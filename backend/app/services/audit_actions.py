@@ -36,6 +36,7 @@ _DOWNLOAD_GETS: Tuple[Pattern[str], ...] = tuple(
         r"^/api/v1/keepa-import-export/builds/[^/]+/download$",
         r"^/api/v1/keepa-import-export/[^/]+/download$",
         r"^/api/v1/gr-catalog/template$",
+        r"^/api/v1/gr-catalog/export$",
     )
 )
 
@@ -255,6 +256,8 @@ _ROUTES: Tuple[_Route, ...] = (
        "Reordered an LTL box label PDF into B1, B2, B3, … order"),
     _r("GET", r"^/api/v1/gr-catalog/template$",
        "gr_catalog.template_download", "download", "Downloaded the GRS Catalog template"),
+    _r("GET", r"^/api/v1/gr-catalog/export$",
+       "gr_catalog.export", "download", "Downloaded all GRS Catalog entries"),
     _r("POST", r"^/api/v1/gr-catalog/import$",
        "gr_catalog.import", "upload", "Imported the GRS Catalog spreadsheet"),
     _r("DELETE", r"^/api/v1/gr-catalog$",

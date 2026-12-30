@@ -4252,6 +4252,13 @@ export const grCatalogApi = {
     })
     return response.data
   },
+  downloadAll: async (): Promise<Blob> => {
+    const response = await api.get('/api/v1/gr-catalog/export', {
+      responseType: 'blob',
+      timeout: 600_000,
+    })
+    return response.data
+  },
   deleteAll: async (): Promise<{ deleted: number }> => {
     const response = await api.delete('/api/v1/gr-catalog')
     return response.data

@@ -8,6 +8,7 @@ const COLUMN_COUNT = 6
 const ACCEPTED =
   '.xlsx,.xlsm,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const TEMPLATE_NAME = 'GRS_Catalog_Template.xlsx'
+const EXPORT_NAME = 'GRS_Catalog.xlsx'
 
 type GradeResellCatalogProps = {
   /** Put this UPC in the scan field. */
@@ -47,6 +48,7 @@ export default function GradeResellCatalog({ onSelectScan, onImported }: GradeRe
   const [refreshToken, setRefreshToken] = useState(0)
   const [importing, setImporting] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [downloading, setDownloading] = useState(false)
   const [importMessage, setImportMessage] = useState<string | null>(null)
   const [importWarning, setImportWarning] = useState<string | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
@@ -109,6 +111,18 @@ export default function GradeResellCatalog({ onSelectScan, onImported }: GradeRe
       downloadBlob(await grCatalogApi.downloadTemplate(), TEMPLATE_NAME)
     } catch (err: unknown) {
       setImportError(apiErrorDetail(err, 'Failed to download template'))
+    }
+  }
+
+  const handleDownloadAll = async () => {
+    setDownloading(true)
+    setImportError(null)
+    try {
+      downloadBlob(await grCatalogApi.downloadAll(), EXPORT_NAME)
+    } catch (err: unknown) {
+      setImportError(apiErrorDetail(err, 'Failed to download the GRS Catalog'))
+    } finally {
+      setDownloading(false)
     }
   }
 
@@ -190,7 +204,7 @@ export default function GradeResellCatalog({ onSelectScan, onImported }: GradeRe
   }
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const catalogBusy = importing || deleting
+  const catalogBusy = importing || deleting || downloading
   const catalogEmpty = catalogCount === 0
 
   return (
@@ -221,6 +235,14 @@ export default function GradeResellCatalog({ onSelectScan, onImported }: GradeRe
             className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-2 text-sm font-medium text-sky-800 hover:bg-sky-100"
           >
             Download template
+          </button>
+          <button
+            type="button"
+            disabled={catalogBusy || catalogEmpty}
+            onClick={() => void handleDownloadAll()}
+            className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-2 text-sm font-medium text-sky-800 hover:bg-sky-100 disabled:opacity-50"
+          >
+            {downloading ? 'Downloading…' : 'Download All GRS Catalog'}
           </button>
           <button
             type="button"
@@ -304,14 +326,24 @@ export default function GradeResellCatalog({ onSelectScan, onImported }: GradeRe
               placeholder="Search External ID, UPC, vendor, name…"
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-[#404040] focus:ring-1 focus:ring-[#404040] sm:w-80"
             />
-            <button
-              type="button"
-              disabled={catalogBusy || catalogEmpty}
-              onClick={() => void handleDeleteAll()}
-              className="rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-sm font-medium text-red-800 hover:bg-red-100 disabled:opacity-50"
-            >
-              {deleting ? 'Deleting…' : 'Delete all catalog'}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={catalogBusy || catalogEmpty}
+                onClick={() => void handleDownloadAll()}
+                className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-2 text-sm font-medium text-sky-800 hover:bg-sky-100 disabled:opacity-50"
+              >
+                {downloading ? 'Downloading…' : 'Download All GRS Catalog'}
+              </button>
+              <button
+                type="button"
+                disabled={catalogBusy || catalogEmpty}
+                onClick={() => void handleDeleteAll()}
+                className="rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-sm font-medium text-red-800 hover:bg-red-100 disabled:opacity-50"
+              >
+                {deleting ? 'Deleting…' : 'Delete all catalog'}
+              </button>
+            </div>
           </div>
 
           {listError && (
