@@ -1,4 +1,4 @@
--- G&R Catalog
+-- GRS Catalog
 -- Stores External ID, UPC Code, Vendor, Name, and Price extracted from the
 -- GRS / Grade and Resell workbook (columns A, C, D, N, R).
 -- Run this in the Supabase SQL Editor.

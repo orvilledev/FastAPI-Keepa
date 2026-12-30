@@ -1,4 +1,4 @@
-"""Parse G&R Catalog workbooks.
+"""Parse GRS Catalog workbooks.
 
 The GRS upload file is accepted as-is. Only these columns are extracted:
   A External ID
@@ -22,7 +22,7 @@ from openpyxl import load_workbook
 logger = logging.getLogger(__name__)
 
 HEADERS = ("External ID", "UPC Code", "Vendor", "Name", "Price")
-TEMPLATE_FILENAME = "GR_Catalog_Template.xlsx"
+TEMPLATE_FILENAME = "GRS_Catalog_Template.xlsx"
 TEMPLATE_PATH = (
     Path(__file__).resolve().parent.parent / "static" / "catalog_templates" / TEMPLATE_FILENAME
 )
@@ -143,7 +143,7 @@ def _map_headers(header_row: Sequence[Any]) -> Dict[str, int]:
     if missing:
         raise ValueError(
             "Spreadsheet must include External ID, UPC Code, Vendor, Name, and Price. "
-            "Upload the GRS workbook (columns A, C, D, N, R) or the G&R Catalog template. "
+            "Upload the GRS workbook (columns A, C, D, N, R) or the GRS Catalog template. "
             f"Missing: {', '.join(missing)}."
         )
     return mapping
@@ -174,7 +174,7 @@ def parse_gr_catalog_spreadsheet(
     lower = (filename or "").lower()
     if not lower.endswith((".xlsx", ".xlsm", ".xls")):
         raise ValueError(
-            "Upload an .xlsx file. Use the GRS workbook or the G&R Catalog template."
+            "Upload an .xlsx file. Use the GRS workbook or the GRS Catalog template."
         )
 
     # data_only so GRS formula cells resolve; not read_only so sheets can be scanned.
@@ -232,5 +232,5 @@ def dedupe_by_external_id(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 def build_gr_catalog_template() -> bytes:
     """Return the GRS workbook bytes used as the upload template."""
     if not TEMPLATE_PATH.is_file():
-        raise FileNotFoundError(f"G&R Catalog template is missing: {TEMPLATE_PATH}")
+        raise FileNotFoundError(f"GRS Catalog template is missing: {TEMPLATE_PATH}")
     return TEMPLATE_PATH.read_bytes()

@@ -75,7 +75,7 @@ function buildSearchItems(
     }
     if (showGrCatalog) {
       warehouseItems.push({
-        label: 'G&R Catalog',
+        label: 'GRS Catalog',
         path: '/catalog/gr',
         section: 'Warehouse Tools',
       })
@@ -180,7 +180,7 @@ function buildSearchItems(
   }
   if (showGrCatalog) {
     items.push({
-      label: 'G&R Catalog',
+      label: 'GRS Catalog',
       path: '/catalog/gr',
       section: 'Warehouse Tools',
     })

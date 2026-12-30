@@ -337,11 +337,11 @@ def get_gr_catalog_user(
     current_user: dict = Depends(get_current_user),
     db: Client = Depends(get_supabase),
 ) -> dict:
-    """Verify user may use the G&R Catalog."""
+    """Verify user may use the GRS Catalog."""
     if not is_gr_catalog_allowed_user(current_user, db):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="G&R Catalog is not available for this account",
+            detail="GRS Catalog is not available for this account",
         )
     return current_user
 

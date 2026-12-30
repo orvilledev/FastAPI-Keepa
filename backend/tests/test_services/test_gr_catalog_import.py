@@ -1,4 +1,4 @@
-"""Tests for G&R Catalog spreadsheet parsing and template shape."""
+"""Tests for GRS Catalog spreadsheet parsing and template shape."""
 from io import BytesIO
 from pathlib import Path
 
@@ -77,13 +77,13 @@ def test_parse_grs_workbook_extracts_specified_columns_only():
 def test_parse_template_headers():
     content = _workbook_bytes(
         {
-            "G&R Catalog": [
+            "GRS Catalog": [
                 list(HEADERS),
                 ["amzn.gr.1", "111", "DNK", "Sample Name", 12.5],
             ]
         }
     )
-    parsed, invalid = parse_gr_catalog_spreadsheet("GR_Catalog_Template.xlsx", content)
+    parsed, invalid = parse_gr_catalog_spreadsheet("GRS_Catalog_Template.xlsx", content)
     assert invalid == 0
     assert parsed[0]["external_id"] == "amzn.gr.1"
     assert parsed[0]["upc_code"] == "111"
@@ -144,7 +144,7 @@ def test_template_matches_grs_input_workbook():
         assert parsed[0]["upc_code"] == "787603634114"
         assert parsed[0]["vendor"] == "CHA"
         assert float(parsed[0]["price"]) == 95.0
-        assert TEMPLATE_FILENAME == "GR_Catalog_Template.xlsx"
+        assert TEMPLATE_FILENAME == "GRS_Catalog_Template.xlsx"
         assert HEADERS == ("External ID", "UPC Code", "Vendor", "Name", "Price")
     finally:
         wb.close()

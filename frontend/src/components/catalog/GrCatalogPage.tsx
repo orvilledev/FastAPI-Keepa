@@ -7,7 +7,7 @@ import type { GrCatalogImportResult, GrCatalogRecord } from '../../types'
 const PAGE_SIZE = 50
 const ACCEPTED =
   '.xlsx,.xlsm,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-const TEMPLATE_NAME = 'GR_Catalog_Template.xlsx'
+const TEMPLATE_NAME = 'GRS_Catalog_Template.xlsx'
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
@@ -67,7 +67,7 @@ export default function GrCatalogPage() {
       if (requestId !== loadRequestId.current) return
       const detail =
         (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
-      setError(typeof detail === 'string' ? detail : 'Failed to load G&R Catalog')
+      setError(typeof detail === 'string' ? detail : 'Failed to load GRS Catalog')
       setItems([])
       setTotal(0)
     } finally {
@@ -104,7 +104,7 @@ export default function GrCatalogPage() {
 
   const handleImport = async (file: File) => {
     const confirmed = window.confirm(
-      'Upload will replace the entire G&R Catalog with the rows extracted from this file. Continue?',
+      'Upload will replace the entire GRS Catalog with the rows extracted from this file. Continue?',
     )
     if (!confirmed) {
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -149,7 +149,7 @@ export default function GrCatalogPage() {
         <div className="text-center">
           <div className="text-4xl mb-4">🔒</div>
           <h2 className="text-2xl font-bold text-gray-900 mb-2">Access Restricted</h2>
-          <p className="text-gray-600">You do not have access to the G&R Catalog.</p>
+          <p className="text-gray-600">You do not have access to the GRS Catalog.</p>
         </div>
       </div>
     )
@@ -161,7 +161,7 @@ export default function GrCatalogPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900 dark:text-slate-100">
-          G&R Catalog
+          GRS Catalog
         </h1>
         <p className="mt-1 text-sm text-gray-600 dark:text-content-muted">
           Searchable Grade and Resell list. Download the template — it is the same GRS workbook
@@ -245,7 +245,7 @@ export default function GrCatalogPage() {
               {loading ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-8 text-center text-gray-500">
-                    Loading G&R Catalog…
+                    Loading GRS Catalog…
                   </td>
                 </tr>
               ) : items.length === 0 ? (
@@ -253,7 +253,7 @@ export default function GrCatalogPage() {
                   <td colSpan={5} className="px-4 py-8 text-center text-gray-500">
                     {search
                       ? 'No rows match your search.'
-                      : 'No records yet. Upload the GRS workbook or the G&R Catalog template to populate this list.'}
+                      : 'No records yet. Upload the GRS workbook or the GRS Catalog template to populate this list.'}
                   </td>
                 </tr>
               ) : (

@@ -1052,7 +1052,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
                   {canUseGrCatalog && (
                     <ToolLink
                       to="/catalog/gr"
-                      label="G&R Catalog"
+                      label="GRS Catalog"
                       icon={Icons.grCatalog}
                       id="gr-catalog"
                     />
@@ -1238,7 +1238,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
           {canUseGrCatalog && (
             <ToolLink
               to="/catalog/gr"
-              label="G&R Catalog"
+              label="GRS Catalog"
               icon={Icons.grCatalog}
               id="gr-catalog"
             />

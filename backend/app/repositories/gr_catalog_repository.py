@@ -106,7 +106,7 @@ class GrCatalogRepository:
         return len(chunk)
 
     def replace_all(self, rows: List[Dict[str, Any]]) -> Dict[str, int]:
-        """Replace the entire G&R Catalog with the uploaded file."""
+        """Replace the entire GRS Catalog with the uploaded file."""
         try:
             self.db.table(_TABLE).delete(
                 returning=ReturnMethod.minimal,

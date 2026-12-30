@@ -177,7 +177,7 @@ TOOL_CATALOG: Tuple[Dict[str, Any], ...] = (
     },
     {
         "id": "gr-catalog",
-        "name": "G&R Catalog",
+        "name": "GRS Catalog",
         "section": "Warehouse Tools",
         "icon": "grCatalog",
         "routes": ("/catalog/gr",),

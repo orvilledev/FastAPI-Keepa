@@ -1,4 +1,4 @@
-"""G&R Catalog — list, import (full replace), and Excel template download."""
+"""GRS Catalog — list, import (full replace), and Excel template download."""
 import logging
 from typing import Optional
 
@@ -36,7 +36,7 @@ def _validate_xlsx(file: UploadFile) -> None:
     if not name.endswith((".xlsx", ".xlsm", ".xls")):
         raise HTTPException(
             status_code=400,
-            detail="Upload an .xlsx file. Use the GRS workbook or the G&R Catalog template.",
+            detail="Upload an .xlsx file. Use the GRS workbook or the GRS Catalog template.",
         )
 
 
@@ -50,13 +50,13 @@ async def _read_upload(file: UploadFile) -> bytes:
 
 
 @router.get("/gr-catalog/template")
-@handle_api_errors("download G&R Catalog template")
+@handle_api_errors("download GRS Catalog template")
 def download_gr_catalog_template(
     current_user: dict = Depends(get_gr_catalog_user),
 ):
     _ = current_user
     if not TEMPLATE_PATH.is_file():
-        raise HTTPException(status_code=404, detail="G&R Catalog template file is missing.")
+        raise HTTPException(status_code=404, detail="GRS Catalog template file is missing.")
     return FileResponse(
         TEMPLATE_PATH,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -65,7 +65,7 @@ def download_gr_catalog_template(
 
 
 @router.get("/gr-catalog", response_model=GrCatalogListResponse)
-@handle_api_errors("list G&R Catalog")
+@handle_api_errors("list GRS Catalog")
 def list_gr_catalog(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
@@ -87,14 +87,14 @@ def list_gr_catalog(
 
 @router.post("/gr-catalog/import", response_model=GrCatalogImportResult)
 @limiter.limit(RateLimits.FILE_UPLOAD)
-@handle_api_errors("import G&R Catalog")
+@handle_api_errors("import GRS Catalog")
 async def import_gr_catalog(
     request: Request,
     file: UploadFile = File(...),
     current_user: dict = Depends(get_gr_catalog_user),
     db: Client = Depends(get_supabase),
 ):
-    """Replace the G&R Catalog with rows extracted from the uploaded workbook."""
+    """Replace the GRS Catalog with rows extracted from the uploaded workbook."""
     _validate_xlsx(file)
     raw = await _read_upload(file)
     try:
@@ -116,7 +116,7 @@ async def import_gr_catalog(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     logger.info(
-        "G&R Catalog import by %s: %s rows (%s invalid)",
+        "GRS Catalog import by %s: %s rows (%s invalid)",
         current_user.get("email"),
         result["imported"],
         invalid,

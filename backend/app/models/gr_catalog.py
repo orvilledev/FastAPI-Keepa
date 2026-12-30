@@ -1,4 +1,4 @@
-"""Pydantic models for the G&R Catalog."""
+"""Pydantic models for the GRS Catalog."""
 from datetime import datetime
 from decimal import Decimal
 from typing import List, Union
