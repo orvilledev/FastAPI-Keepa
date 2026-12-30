@@ -21,6 +21,7 @@ import { canAccessToolHealth } from '../../lib/toolHealthAccess'
 import { canAccessBinCounter } from '../../lib/binCounterAccess'
 import { canAccessPurchasePriceCatalog } from '../../lib/purchasePriceCatalogAccess'
 import { canAccessGrCatalog } from '../../lib/grCatalogAccess'
+import { canAccessGradeResell } from '../../lib/gradeResellAccess'
 import { isLabelCenterAvailable } from '../../lib/privatePath'
 
 type SearchItem = {
@@ -54,13 +55,16 @@ function buildSearchItems(
   showBinCounter: boolean,
   showPurchasePriceCatalog: boolean,
   showGrCatalog: boolean,
+  showGradeResell: boolean,
 ): SearchItem[] {
   if (isWarehouseOnly) {
     const warehouseItems: SearchItem[] = [
       { label: 'Label Station', path: '/label-station', section: 'Warehouse Tools' },
       { label: 'Label Station II', path: '/label-station-2', section: 'Warehouse Tools' },
-      { label: 'Grade & Resell SKUs', path: '/grade-resell-skus', section: 'Warehouse Tools' },
     ]
+    if (showGradeResell) {
+      warehouseItems.push({ label: 'Grade & Resell SKUs', path: '/grade-resell-skus', section: 'Warehouse Tools' })
+    }
     if (showLabelCenter) {
       warehouseItems.unshift({ label: 'Label Center', path: '/label-center', section: 'Warehouse Tools' })
     }
@@ -162,6 +166,9 @@ function buildSearchItems(
     }
     items.push({ label: 'Label Station', path: '/label-station', section: 'Warehouse Tools' })
     items.push({ label: 'Label Station II', path: '/label-station-2', section: 'Warehouse Tools' })
+  }
+
+  if (showGradeResell) {
     items.push({ label: 'Grade & Resell SKUs', path: '/grade-resell-skus', section: 'Warehouse Tools' })
   }
 
@@ -333,6 +340,7 @@ export default function NavbarSearch() {
     accountEmail,
     isSuperadmin,
   )
+  const showGradeResell = canAccessGradeResell(accountEmail, isSuperadmin)
 
   const searchItems = useMemo(
     () =>
@@ -361,8 +369,9 @@ export default function NavbarSearch() {
         showBinCounter,
         showPurchasePriceCatalog,
         showGrCatalog,
+        showGradeResell,
       ),
-    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showLabelCenter, showNsTool, showUggPivot, showPackListManifest, showMasterSheetTrimmer, showSessionAudit, showToolHealth, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers, showBinCounter, showPurchasePriceCatalog, showGrCatalog],
+    [hasKeepaAccess, isWarehouseOnly, isSuperadmin, showAnalytics, showFbaBoxContents, showOldSkus, showBcTools, showShipmentManager, showFreightClass, showDimensioner, showFbaOrderChecker, showLabelCenter, showNsTool, showUggPivot, showPackListManifest, showMasterSheetTrimmer, showSessionAudit, showToolHealth, showLabelFormatChecker, showLtlLabelFormatChecker, showStampCartonNumbers, showBinCounter, showPurchasePriceCatalog, showGrCatalog, showGradeResell],
   )
 
   const results = useMemo(() => {

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from supabase import Client
 
 from app.database import get_supabase
-from app.dependencies import get_label_station_user
+from app.dependencies import get_grade_resell_user
 from app.models.grade_resell import GradeResellLookupResponse
 from app.repositories.gr_catalog_repository import GrCatalogRepository
 from app.services.gr_label_details import extract_label_details
@@ -20,7 +20,7 @@ router = APIRouter()
 @handle_api_errors("look up Grade & Resell SKU")
 def lookup_grade_resell_sku(
     upc: str = Query(..., min_length=1, max_length=64),
-    current_user: dict = Depends(get_label_station_user),
+    current_user: dict = Depends(get_grade_resell_user),
     db: Client = Depends(get_supabase),
 ):
     """Label fields for one UPC. Refuses to guess when the catalog is unclear."""

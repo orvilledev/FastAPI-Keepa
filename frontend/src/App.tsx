@@ -703,7 +703,7 @@ function AppRoutes() {
           />
           <Route
             path="grade-resell-skus"
-            element={<ProtectedRoute requireLabelStationAccess={true}><GradeResellSkus /></ProtectedRoute>}
+            element={<ProtectedRoute requireGradeResellAccess={true}><GradeResellSkus /></ProtectedRoute>}
           />
           {/* Assistant chat UI hidden for now — deep links go to dashboard */}
           <Route path="assistant" element={<Navigate to="/dashboard" replace />} />

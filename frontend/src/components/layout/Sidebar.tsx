@@ -19,6 +19,7 @@ import { canAccessWebAnalytics } from '../../lib/devFeatures'
 import { canAccessBinCounter } from '../../lib/binCounterAccess'
 import { canAccessPurchasePriceCatalog } from '../../lib/purchasePriceCatalogAccess'
 import { canAccessGrCatalog } from '../../lib/grCatalogAccess'
+import { canAccessGradeResell } from '../../lib/gradeResellAccess'
 import { canAccessFbaBoxContents } from '../../lib/fbaBoxContentsAccess'
 import { canAccessOldSkus } from '../../lib/oldSkusAccess'
 import { canAccessBcTools } from '../../lib/bcToolsAccess'
@@ -298,6 +299,10 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
     isSuperadmin,
   )
   const canUseGrCatalog = canAccessGrCatalog(
+    userInfo?.email || authUser?.email,
+    isSuperadmin,
+  )
+  const canUseGradeResell = canAccessGradeResell(
     userInfo?.email || authUser?.email,
     isSuperadmin,
   )
@@ -1033,7 +1038,9 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
 
                   <ToolLink to="/label-station" label="Label Station" icon={Icons.barcode} id="label-station" />
                   <ToolLink to="/label-station-2" label="Label Station II" icon={Icons.barcode} id="label-station-2" />
-                  <ToolLink to="/grade-resell-skus" label="Grade & Resell SKUs" icon={Icons.barcode} id="grade-resell-skus" />
+                  {canUseGradeResell && (
+                    <ToolLink to="/grade-resell-skus" label="Grade & Resell SKUs" icon={Icons.barcode} id="grade-resell-skus" />
+                  )}
 
                   {canUseBinCounter && (
                     <ToolLink
@@ -1258,7 +1265,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
             <ToolLink to="/label-station-2" label="Label Station II" icon={Icons.scanner} id="label-station-2" />
           )}
 
-          {hasKeepaAccess && (
+          {canUseGradeResell && (
             <ToolLink to="/grade-resell-skus" label="Grade & Resell SKUs" icon={Icons.barcode} id="grade-resell-skus" />
           )}
 

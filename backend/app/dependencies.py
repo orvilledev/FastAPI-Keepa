@@ -241,6 +241,13 @@ _PACK_LIST_MANIFEST_ALLOWED = frozenset(
     }
 )
 
+_GRADE_RESELL_ALLOWED = frozenset(
+    {
+        "stephanie@metroshoewarehouse.com",
+        "sunshine@metroshoewarehouse.com",
+    }
+)
+
 
 def is_tool_health_allowed_user(current_user: dict, db: Client) -> bool:
     """True for superadmin or Stephanie and Sunshine (Tool Health)."""
@@ -280,6 +287,27 @@ def get_pack_list_manifest_user(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Pack List and Manifest Generator is restricted to authorized users",
+        )
+    return current_user
+
+
+def is_grade_resell_allowed_user(current_user: dict, db: Client) -> bool:
+    """True for superadmin or Stephanie and Sunshine (Grade & Resell SKUs)."""
+    if is_superadmin_user(current_user, db):
+        return True
+    email = (current_user.get("email") or "").strip().lower()
+    return bool(email) and email in _GRADE_RESELL_ALLOWED
+
+
+def get_grade_resell_user(
+    current_user: dict = Depends(get_current_user),
+    db: Client = Depends(get_supabase),
+) -> dict:
+    """Verify user may use Grade & Resell SKUs."""
+    if not is_grade_resell_allowed_user(current_user, db):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Grade & Resell SKUs is restricted to authorized users",
         )
     return current_user
 

@@ -1,6 +1,7 @@
 import { canAccessBinCounter } from '../lib/binCounterAccess'
 import { canAccessPurchasePriceCatalog } from '../lib/purchasePriceCatalogAccess'
 import { canAccessGrCatalog } from '../lib/grCatalogAccess'
+import { canAccessGradeResell } from '../lib/gradeResellAccess'
 import { canAccessDimensioner } from '../lib/dimensionerAccess'
 import { canAccessFbaOrderChecker } from '../lib/fbaOrderCheckerAccess'
 import { canAccessFreightClassCalculator } from '../lib/freightClassAccess'
@@ -19,12 +20,12 @@ const LTL_LABEL_FORMAT_CHECKER_PATH = '/ltl-label-format-checker'
 const BIN_COUNTER_PATH = '/bin-counter'
 const PURCHASE_PRICE_CATALOG_PATH = '/catalog/purchase-price'
 const GR_CATALOG_PATH = '/catalog/gr'
+const GRADE_RESELL_PATH = '/grade-resell-skus'
 
 /** In-app routes warehouse accounts may open (sidebar + direct links). */
 export const WAREHOUSE_ALLOWED_PATHS = new Set([
   WAREHOUSE_HOME_PATH,
   '/label-station-2',
-  '/grade-resell-skus',
   '/label-center',
   '/my-space',
   '/about',
@@ -57,6 +58,9 @@ export function isWarehouseAllowedPath(pathname: string, email?: string | null):
   }
   if (pathname === GR_CATALOG_PATH) {
     return canAccessGrCatalog(email)
+  }
+  if (pathname === GRADE_RESELL_PATH) {
+    return canAccessGradeResell(email)
   }
   return WAREHOUSE_ALLOWED_PATHS.has(pathname)
 }

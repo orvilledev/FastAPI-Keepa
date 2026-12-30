@@ -19,6 +19,7 @@ import { canAccessStampCartonNumbers } from '../../lib/stampCartonNumbersAccess'
 import { canAccessBinCounter } from '../../lib/binCounterAccess'
 import { canAccessPurchasePriceCatalog } from '../../lib/purchasePriceCatalogAccess'
 import { canAccessGrCatalog } from '../../lib/grCatalogAccess'
+import { canAccessGradeResell } from '../../lib/gradeResellAccess'
 
 interface ProtectedRouteProps {
   children: React.ReactNode
@@ -43,6 +44,7 @@ interface ProtectedRouteProps {
   requireBinCounterAccess?: boolean
   requirePurchasePriceCatalogAccess?: boolean
   requireGrCatalogAccess?: boolean
+  requireGradeResellAccess?: boolean
   requireSuperadmin?: boolean
 }
 
@@ -69,6 +71,7 @@ export default function ProtectedRoute({
   requireBinCounterAccess = false,
   requirePurchasePriceCatalogAccess = false,
   requireGrCatalogAccess = false,
+  requireGradeResellAccess = false,
   requireSuperadmin = false,
 }: ProtectedRouteProps) {
   const {
@@ -229,6 +232,13 @@ export default function ProtectedRoute({
   if (requireGrCatalogAccess) {
     const email = userInfo.email || authUser?.email || null
     if (!canAccessGrCatalog(email, isSuperadmin)) {
+      return <Navigate to={isWarehouseOnly ? '/label-station' : '/dashboard'} replace />
+    }
+  }
+
+  if (requireGradeResellAccess) {
+    const email = userInfo.email || authUser?.email || null
+    if (!canAccessGradeResell(email, isSuperadmin)) {
       return <Navigate to={isWarehouseOnly ? '/label-station' : '/dashboard'} replace />
     }
   }
