@@ -198,7 +198,7 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
     a: (
       <>
         Tools includes <strong>Micro Tools</strong>, <strong>Tracking Extractor</strong>,{' '}
-        <strong>Manifest Generator</strong>, and{' '}
+        <strong>Manifest Generator</strong>, <strong>Keepa Column Checker</strong>, and{' '}
         <strong>Label Station</strong>, plus <strong>SPD Label Format Checker</strong> and{' '}
         <strong>LTL Label Format Checker</strong> for every signed-in user except hello@warehouserepublic.com.{' '}
         <strong>BC Tools</strong> holds <strong>FBA Box Contents</strong>,{' '}
@@ -227,6 +227,17 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
       <>
         Tracking Extractor accepts carrier PDFs or ZIP archives, extracts tracking numbers, and exports them to Excel. Past
         scans are kept in history so you can reopen or delete previous uploads.
+      </>
+    ),
+  },
+  {
+    q: 'What is Keepa Column Checker?',
+    a: (
+      <>
+        Keepa Column Checker validates Keepa spreadsheets against the 63-column Keepa format, in the same order as the
+        reference export. You can upload one or more .xlsx, .xlsm, .xls, or .csv files, or a .zip of them. Files with
+        missing, extra, renamed, or out-of-order columns are flagged. Use Correct file to rebuild a spreadsheet so the 63
+        Keepa columns come first; extra columns are kept at the end, and the corrected file can be downloaded.
       </>
     ),
   },

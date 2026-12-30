@@ -265,6 +265,17 @@ TOOL_CATALOG: Tuple[Dict[str, Any], ...] = (
         "depends_on": ("api", "database"),
     },
     {
+        "id": "keepa-column-checker",
+        "name": "Keepa Column Checker",
+        "section": "Warehouse Tools",
+        "icon": "labelFormatChecker",
+        "routes": ("/keepa-column-checker",),
+        "actions": ("keepa_column_checker.",),
+        "api_prefixes": ("/api/v1/keepa-column-checker",),
+        "client_side": False,
+        "depends_on": ("api",),
+    },
+    {
         "id": "dimensioner",
         "name": "Dimensioner",
         "section": "Warehouse Tools",

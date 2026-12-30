@@ -167,6 +167,7 @@ function buildSearchItems(
     { label: 'Micro Tools', path: '/micro-tools', section: 'Warehouse Tools' },
     { label: 'Tracking Extractor', path: '/tracking-scanner', section: 'Warehouse Tools' },
     { label: 'Manifest Generator', path: '/manifest-generator', section: 'Warehouse Tools' },
+    { label: 'Keepa Column Checker', path: '/keepa-column-checker', section: 'Warehouse Tools' },
   )
   if (showBinCounter) {
     items.push({ label: 'Bin Counter', path: '/bin-counter', section: 'Warehouse Tools' })

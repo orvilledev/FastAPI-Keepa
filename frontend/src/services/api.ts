@@ -3196,6 +3196,102 @@ export const ltlLabelFormatCheckerApi = {
   },
 }
 
+export type KeepaExpectedColumn = {
+  index: number
+  letter: string
+  name: string
+}
+
+export type KeepaColumnFileStatus = 'pass' | 'fail' | 'error'
+
+export type KeepaColumnIssue = {
+  kind: string
+  detail: string
+  expected_index: number | null
+  actual_index: number | null
+  expected_name: string | null
+  actual_name: string | null
+}
+
+export type KeepaColumnSheet = {
+  name: string
+  status: 'pass' | 'fail'
+  header_row: number
+  column_count: number
+  headers: string[]
+  issues: KeepaColumnIssue[]
+  missing: string[]
+  extra: string[]
+  out_of_order: string[]
+  renamed: string[]
+  duplicates: string[]
+}
+
+export type KeepaColumnFile = {
+  name: string
+  path: string
+  status: KeepaColumnFileStatus
+  file_type: string
+  issues: KeepaColumnIssue[]
+  sheets: KeepaColumnSheet[]
+  correctable: boolean
+  error: string | null
+}
+
+export type KeepaColumnCheckResult = {
+  source_name: string
+  source_kind: string
+  checked_at: string
+  expected_columns: string[]
+  expected_column_count: number
+  summary: { total: number; passed: number; failed: number; errors: number; skipped: number }
+  files: KeepaColumnFile[]
+  skipped: { name: string; reason: string }[]
+}
+
+export const keepaColumnCheckerApi = {
+  expected: async (): Promise<{ columns: KeepaExpectedColumn[]; count: number; source: string }> => {
+    const response = await api.get<{ columns: KeepaExpectedColumn[]; count: number; source: string }>(
+      '/api/v1/keepa-column-checker/expected',
+    )
+    return response.data
+  },
+  check: async (files: File | File[]): Promise<KeepaColumnCheckResult> => {
+    const list = Array.isArray(files) ? files : [files]
+    const form = new FormData()
+    for (const file of list) {
+      form.append('files', file)
+    }
+    const response = await api.post<KeepaColumnCheckResult>('/api/v1/keepa-column-checker/check', form, {
+      timeout: 300_000,
+    })
+    return response.data
+  },
+  correct: async (files: File | File[], paths?: string[]): Promise<{ blob: Blob; filename: string }> => {
+    const list = Array.isArray(files) ? files : [files]
+    const form = new FormData()
+    for (const file of list) {
+      form.append('files', file)
+    }
+    if (paths && paths.length) {
+      form.append('paths', JSON.stringify(paths))
+    }
+    try {
+      const response = await api.post<Blob>('/api/v1/keepa-column-checker/correct', form, {
+        responseType: 'blob',
+        timeout: 300_000,
+      })
+      const headers = response.headers || {}
+      return {
+        blob: response.data,
+        filename: decodeHeader(headers['x-keepa-column-checker-filename']) || 'Keepa corrected.xlsx',
+      }
+    } catch (err: unknown) {
+      return readBlobError(err)
+    }
+  },
+}
+
 export type BinCounterSessionSummary = {
   id: string
   source_filename: string

@@ -65,6 +65,7 @@ const PackListManifestGenerator = lazy(() => import('./components/tools/PackList
 const ProductCatalogFormatter = lazy(() => import('./components/tools/ProductCatalogFormatter'))
 const LabelFormatChecker = lazy(() => import('./components/tools/LabelFormatChecker'))
 const LtlLabelFormatChecker = lazy(() => import('./components/tools/LtlLabelFormatChecker'))
+const KeepaColumnChecker = lazy(() => import('./components/tools/KeepaColumnChecker'))
 const NsTool = lazy(() => import('./components/tools/NsTool'))
 const UggPivot = lazy(() => import('./components/tools/UggPivot'))
 const MasterSheetTrimmer = lazy(() => import('./components/tools/MasterSheetTrimmer'))
@@ -585,6 +586,7 @@ function AppRoutes() {
               </ProtectedRoute>
             }
           />
+          <Route path="keepa-column-checker" element={<KeepaColumnChecker />} />
           <Route
             path="ns-tool"
             element={
