@@ -28,6 +28,7 @@ export type ClientAuditAction =
   | 'label_station_2.template_download'
   | 'manifest.template_download'
   | 'pack_list_manifest.template_download'
+  | 'pack_list_manifest.transfer_order_template_download'
   | 'master_sheet_trimmer.load'
   | 'master_sheet_trimmer.download'
 

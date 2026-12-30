@@ -43,6 +43,10 @@ CLIENT_ACTIONS: Dict[str, tuple[str, str]] = {
         "download",
         "Downloaded the Pack List and Manifest Generator template",
     ),
+    "pack_list_manifest.transfer_order_template_download": (
+        "download",
+        "Downloaded the NetSuite Transfer Order template",
+    ),
     "master_sheet_trimmer.load": ("tool", "Loaded a workbook into Master Sheet Trimmer"),
     "master_sheet_trimmer.download": ("download", "Downloaded a trimmed Master Sheet workbook"),
 }

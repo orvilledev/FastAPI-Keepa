@@ -238,6 +238,8 @@ _ROUTES: Tuple[_Route, ...] = (
        "manifest.generate", "tool", "Generated Amazon STA manifests"),
     _r("POST", r"^/api/v1/pack-list-manifest-generator/generate$",
        "pack_list_manifest.generate", "tool", "Generated pack list Amazon STA manifests"),
+    _r("POST", r"^/api/v1/pack-list-manifest-generator/generate-transfer-order$",
+       "pack_list_manifest.generate_transfer_order", "tool", "Generated a NetSuite Transfer Order workbook"),
     _r("POST", r"^/api/v1/product-catalog-formatter/format$",
        "catalog_formatter.format", "tool", "Formatted a product catalog"),
     _r("POST", r"^/api/v1/product-catalog-formatter/format-wr-sku$",

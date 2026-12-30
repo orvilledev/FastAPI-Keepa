@@ -268,8 +268,10 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
     a: (
       <>
         Pack List and Manifest Generator turns the AMZ Manifest packing sheet into Amazon STA workbooks, one file per
-        Vendor, Opt/Plc, and Pack Group, packaged as <strong>AMZ MANIFEST OUTPUT.zip</strong>. Access is limited to
-        Superadmin, Stephanie, and Sunshine under BC Tools.
+        Vendor, Opt/Plc, and Pack Group, packaged as <strong>AMZ MANIFEST OUTPUT.zip</strong>. The same page also
+        uploads a NetSuite Transfer Order packing sheet and downloads{' '}
+        <strong>NETSUITE TRANSFER ORDER OUTPUT.xlsx</strong>. Access is limited to Superadmin, Stephanie, and Sunshine
+        under BC Tools.
       </>
     ),
   },

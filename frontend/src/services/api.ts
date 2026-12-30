@@ -2349,6 +2349,15 @@ export type PackListManifestResult = {
   totalUnits: number
 }
 
+export type PackListTransferOrderResult = {
+  blob: Blob
+  filename: string
+  orderCount: number
+  rowCount: number
+  skuCount: number
+  primaryVendor: string
+}
+
 export const packListManifestApi = {
   generate: async (file: File): Promise<PackListManifestResult> => {
     const form = new FormData()
@@ -2374,6 +2383,60 @@ export const packListManifestApi = {
         primaryVendor: String(headers['x-manifest-primary-vendor'] || ''),
         skuCount: Number(headers['x-manifest-sku-count'] || 0),
         totalUnits: Number(headers['x-manifest-total-units'] || 0),
+      }
+    } catch (err: unknown) {
+      const ax = err as {
+        response?: { data?: Blob | { detail?: string }; status?: number }
+        message?: string
+      }
+      const data = ax.response?.data
+      if (data instanceof Blob) {
+        try {
+          const text = await data.text()
+          const parsed = JSON.parse(text) as { detail?: string }
+          if (parsed?.detail) {
+            throw Object.assign(new Error(parsed.detail), {
+              response: { data: { detail: parsed.detail }, status: ax.response?.status },
+            })
+          }
+        } catch (inner) {
+          if (inner instanceof Error && (inner as { response?: unknown }).response) {
+            throw inner
+          }
+        }
+      }
+      throw err
+    }
+  },
+  generateTransferOrder: async (file: File): Promise<PackListTransferOrderResult> => {
+    const form = new FormData()
+    form.append('file', file)
+    try {
+      const response = await api.post<Blob>(
+        '/api/v1/pack-list-manifest-generator/generate-transfer-order',
+        form,
+        {
+          responseType: 'blob',
+          timeout: 120_000,
+        },
+      )
+      const headers = response.headers || {}
+      const filenameHeader = headers['x-transfer-order-filename']
+      const disposition = headers['content-disposition'] as string | undefined
+      let filename =
+        (typeof filenameHeader === 'string' && filenameHeader.trim()) ||
+        'NETSUITE TRANSFER ORDER OUTPUT.xlsx'
+      if ((!filenameHeader || !String(filenameHeader).trim()) && disposition) {
+        const match = /filename="?([^";]+)"?/i.exec(disposition)
+        if (match?.[1]) filename = match[1]
+      }
+      return {
+        blob: response.data,
+        filename,
+        orderCount: Number(headers['x-transfer-order-count'] || 0),
+        rowCount: Number(headers['x-transfer-order-row-count'] || 0),
+        skuCount: Number(headers['x-transfer-order-sku-count'] || 0),
+        primaryVendor: String(headers['x-transfer-order-primary-vendor'] || ''),
       }
     } catch (err: unknown) {
       const ax = err as {
