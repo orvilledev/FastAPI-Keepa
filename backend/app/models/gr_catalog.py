@@ -16,6 +16,10 @@ class GrCatalogImportResult(BaseModel):
     label_details_saved: bool = True
 
 
+class GrCatalogDeleteResult(BaseModel):
+    deleted: int
+
+
 class GrCatalogRecordResponse(BaseModel):
     id: UUID
     external_id: str

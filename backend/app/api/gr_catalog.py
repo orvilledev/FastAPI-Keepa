@@ -1,4 +1,4 @@
-"""GRS Catalog — list, import (full replace), and Excel template download."""
+"""GRS Catalog — list, import (full replace), delete all, and Excel template download."""
 import logging
 from typing import Optional
 
@@ -10,6 +10,7 @@ from app.database import get_supabase
 from app.dependencies import get_gr_catalog_user
 from app.middleware.rate_limiter import RateLimits, limiter
 from app.models.gr_catalog import (
+    GrCatalogDeleteResult,
     GrCatalogImportResult,
     GrCatalogListResponse,
     GrCatalogRecordResponse,
@@ -128,3 +129,24 @@ async def import_gr_catalog(
         replaced=True,
         label_details_saved=result["label_details_saved"],
     )
+
+
+@router.delete("/gr-catalog", response_model=GrCatalogDeleteResult)
+@handle_api_errors("delete all GRS Catalog rows")
+def delete_gr_catalog(
+    current_user: dict = Depends(get_gr_catalog_user),
+    db: Client = Depends(get_supabase),
+):
+    """Remove every GRS Catalog row. Labels cannot print until the workbook is uploaded again."""
+    repo = GrCatalogRepository(db)
+    try:
+        deleted = repo.delete_all()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    logger.info(
+        "GRS Catalog delete-all by %s: %s rows",
+        current_user.get("email"),
+        deleted,
+    )
+    return GrCatalogDeleteResult(deleted=deleted)

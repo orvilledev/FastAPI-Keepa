@@ -157,11 +157,7 @@ class GrCatalogRepository:
             _raise_persist_error(exc, len(chunk))
         return len(chunk)
 
-    def replace_all(self, rows: List[Dict[str, Any]]) -> Dict[str, int]:
-        """Replace the entire GRS Catalog with the uploaded file."""
-        # Checked before the delete: inserting unknown columns after it would leave
-        # the catalog empty.
-        save_details = self.has_label_detail_columns()
+    def _delete_all_rows(self) -> None:
         try:
             self.db.table(_TABLE).delete(
                 returning=ReturnMethod.minimal,
@@ -169,6 +165,28 @@ class GrCatalogRepository:
         except Exception as exc:
             logger.error("gr_catalog delete failed: %s", exc, exc_info=True)
             _raise_persist_error(exc, 0)
+
+    def count_records(self) -> int:
+        try:
+            response = self.db.table(_TABLE).select("id", count="exact").limit(1).execute()
+        except Exception as exc:
+            if _is_missing_table(exc):
+                raise ValueError(f"The {_TABLE} table is missing. {_MIGRATION_HINT}") from exc
+            raise
+        return int(response.count or 0)
+
+    def delete_all(self) -> int:
+        """Remove every GRS Catalog row. Returns how many rows were present."""
+        total = self.count_records()
+        self._delete_all_rows()
+        return total
+
+    def replace_all(self, rows: List[Dict[str, Any]]) -> Dict[str, int]:
+        """Replace the entire GRS Catalog with the uploaded file."""
+        # Checked before the delete: inserting unknown columns after it would leave
+        # the catalog empty.
+        save_details = self.has_label_detail_columns()
+        self._delete_all_rows()
 
         if not rows:
             return {"imported": 0, "label_details_saved": save_details}

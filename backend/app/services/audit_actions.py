@@ -257,6 +257,8 @@ _ROUTES: Tuple[_Route, ...] = (
        "gr_catalog.template_download", "download", "Downloaded the GRS Catalog template"),
     _r("POST", r"^/api/v1/gr-catalog/import$",
        "gr_catalog.import", "upload", "Imported the GRS Catalog spreadsheet"),
+    _r("DELETE", r"^/api/v1/gr-catalog$",
+       "gr_catalog.delete_all", "data", "Deleted all GRS Catalog rows"),
     _r("POST", r"^/api/v1/bin-counter/sessions/import$",
        "bin_counter.import", "tool", "Imported an Inventory by Item and Bin file into Bin Counter"),
     _r("POST", r"^/api/v1/bin-counter/sessions/[^/]+/scan$",

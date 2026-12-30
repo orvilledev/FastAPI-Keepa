@@ -661,6 +661,10 @@ export interface GrCatalogImportResult {
   label_details_saved?: boolean
 }
 
+export interface GrCatalogDeleteResult {
+  deleted: number
+}
+
 /** Label fields for one UPC, read from the GRS Catalog. */
 export interface GradeResellLookup {
   upc: string

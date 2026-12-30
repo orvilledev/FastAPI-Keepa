@@ -46,6 +46,7 @@ export default function GradeResellCatalog({ onSelectScan, onImported }: GradeRe
   const [listError, setListError] = useState<string | null>(null)
   const [refreshToken, setRefreshToken] = useState(0)
   const [importing, setImporting] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [importMessage, setImportMessage] = useState<string | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -145,7 +146,40 @@ export default function GradeResellCatalog({ onSelectScan, onImported }: GradeRe
     }
   }
 
+  const handleDeleteAll = async () => {
+    const confirmed = window.confirm(
+      'Delete all GRS Catalog rows? Labels cannot print until you upload the workbook again. This cannot be undone.',
+    )
+    if (!confirmed) return
+
+    setDeleting(true)
+    setImportError(null)
+    setImportMessage(null)
+    try {
+      const result = await grCatalogApi.deleteAll()
+      setImportMessage(
+        result.deleted === 1
+          ? 'Deleted 1 row. The GRS Catalog is empty.'
+          : `Deleted ${result.deleted.toLocaleString()} rows. The GRS Catalog is empty.`,
+      )
+      setItems([])
+      setTotal(0)
+      setCatalogCount(0)
+      setPage(0)
+      setSearch('')
+      setSearchInput('')
+      setRefreshToken((n) => n + 1)
+      onImported()
+    } catch (err: unknown) {
+      setImportError(apiErrorDetail(err, 'Failed to delete the GRS Catalog'))
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const catalogBusy = importing || deleting
+  const catalogEmpty = catalogCount === 0
 
   return (
     <>
@@ -177,11 +211,19 @@ export default function GradeResellCatalog({ onSelectScan, onImported }: GradeRe
           </button>
           <button
             type="button"
-            disabled={importing}
+            disabled={catalogBusy}
             onClick={() => fileInputRef.current?.click()}
             className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
           >
             {importing ? 'Importing…' : 'Upload catalog file'}
+          </button>
+          <button
+            type="button"
+            disabled={catalogBusy || catalogEmpty}
+            onClick={() => void handleDeleteAll()}
+            className="rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-sm font-medium text-red-800 hover:bg-red-100 disabled:opacity-50"
+          >
+            {deleting ? 'Deleting…' : 'Delete all catalog'}
           </button>
         </div>
         {importMessage && (
@@ -232,7 +274,7 @@ export default function GradeResellCatalog({ onSelectScan, onImported }: GradeRe
         </h2>
 
         <div id="gr-catalog-panel" hidden={!open}>
-          <div className="border-b border-gray-200 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-4 py-3">
             <label htmlFor="gr-catalog-search" className="sr-only">
               Search GRS Catalog
             </label>
@@ -244,6 +286,14 @@ export default function GradeResellCatalog({ onSelectScan, onImported }: GradeRe
               placeholder="Search External ID, UPC, vendor, name…"
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-[#404040] focus:ring-1 focus:ring-[#404040] sm:w-80"
             />
+            <button
+              type="button"
+              disabled={catalogBusy || catalogEmpty}
+              onClick={() => void handleDeleteAll()}
+              className="rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-sm font-medium text-red-800 hover:bg-red-100 disabled:opacity-50"
+            >
+              {deleting ? 'Deleting…' : 'Delete all catalog'}
+            </button>
           </div>
 
           {listError && (

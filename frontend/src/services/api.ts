@@ -4252,6 +4252,10 @@ export const grCatalogApi = {
     })
     return response.data
   },
+  deleteAll: async (): Promise<{ deleted: number }> => {
+    const response = await api.delete('/api/v1/gr-catalog')
+    return response.data
+  },
 }
 
 export type FbaFnskuLabelItem = {
