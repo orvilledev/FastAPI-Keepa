@@ -1,6 +1,6 @@
-"""Grade & Resell SKUs is limited to superadmin, Stephanie, and Sunshine."""
+"""Grade & Resell SKUs and its GRS Catalog are limited to superadmin, Stephanie, and Sunshine."""
 
-from app.dependencies import is_grade_resell_allowed_user
+from app.dependencies import is_gr_catalog_allowed_user, is_grade_resell_allowed_user
 
 
 def test_grade_resell_allowlist_is_stephanie_and_sunshine(monkeypatch):
@@ -17,3 +17,14 @@ def test_grade_resell_allowlist_includes_superadmin(monkeypatch):
     monkeypatch.setattr("app.dependencies.is_superadmin_user", lambda user, db: True)
 
     assert is_grade_resell_allowed_user({"email": "someone-else@example.com"}, object())
+
+
+def test_gr_catalog_follows_grade_resell_access(monkeypatch):
+    monkeypatch.setattr("app.dependencies.is_superadmin_user", lambda user, db: False)
+
+    assert is_gr_catalog_allowed_user({"email": "stephanie@metroshoewarehouse.com"}, object())
+    assert is_gr_catalog_allowed_user({"email": "sunshine@metroshoewarehouse.com"}, object())
+    assert not is_gr_catalog_allowed_user({"email": "paolo@metroshoewarehouse.com"}, object())
+
+    monkeypatch.setattr("app.dependencies.is_superadmin_user", lambda user, db: True)
+    assert is_gr_catalog_allowed_user({"email": "someone-else@example.com"}, object())

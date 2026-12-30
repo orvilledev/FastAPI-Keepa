@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { gradeResellApi } from '../../services/api'
+import GradeResellCatalog from './GradeResellCatalog'
 import { detectPrinterDpi, SUPPORTED_DPIS, type LabelDpi, type LabelPrintMode } from '../../utils/warehouseLabel'
 import {
   buildGradeResellBatchPdfBlob,
@@ -537,7 +538,7 @@ export default function GradeResellSkus() {
         <h1 className="text-2xl font-bold text-[#404040]">Grade &amp; Resell SKUs</h1>
         <p className="text-sm text-gray-600 mt-1">
           Scan a UPC to print its 2.25&quot; × 1.5&quot; label. Vendor, style, color, size, External
-          ID, and price come from the GRS Catalog. Use{' '}
+          ID, and price come from the GRS Catalog below. Use{' '}
           <span className="font-medium">Auto-print</span> for immediate labels, or{' '}
           <span className="font-medium">Queue mode</span> to scan into a list and Print all.
         </p>
@@ -918,6 +919,16 @@ export default function GradeResellSkus() {
         )}
       </section>
 
+      <GradeResellCatalog
+        onSelectScan={(upc) => {
+          setScanValue(upc)
+          scanInputRef.current?.focus()
+        }}
+        onImported={() => {
+          // Refresh the scan on screen so it cannot print replaced details.
+          void lookupScan(scanValueRef.current)
+        }}
+      />
     </div>
   )
 }

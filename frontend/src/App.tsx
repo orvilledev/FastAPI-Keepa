@@ -94,7 +94,6 @@ const OffPriceAnalytics = lazy(() => import('./components/analytics/OffPriceAnal
 const ShipToAddressesPage = lazy(() => import('./components/catalog/ShipToAddressesPage'))
 const OldSkusCatalogPage = lazy(() => import('./components/catalog/OldSkusCatalogPage'))
 const PurchasePriceCatalogPage = lazy(() => import('./components/catalog/PurchasePriceCatalogPage'))
-const GrCatalogPage = lazy(() => import('./components/catalog/GrCatalogPage'))
 
 /** Packaged Electron loads `index.html` over `file:`; BrowserRouter cannot match routes there. */
 function AppRouter({ children }: { children: ReactNode }) {
@@ -514,14 +513,8 @@ function AppRoutes() {
               </ProtectedRoute>
             }
           />
-          <Route
-            path="catalog/gr"
-            element={
-              <ProtectedRoute requireGrCatalogAccess={true}>
-                <GrCatalogPage />
-              </ProtectedRoute>
-            }
-          />
+          {/* GRS Catalog now lives inside Grade & Resell SKUs; keep old links working. */}
+          <Route path="catalog/gr" element={<Navigate to="/grade-resell-skus" replace />} />
           <Route path="daily-run" element={<ProtectedRoute requireKeepaAccess={true}><DailyRunsMenu /></ProtectedRoute>} />
           <Route path="daily-run/api" element={<Navigate to="/daily-run" replace />} />
           <Route path="daily-run/uploaded" element={<Navigate to="/daily-run" replace />} />

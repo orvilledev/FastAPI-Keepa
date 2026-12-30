@@ -357,8 +357,8 @@ def get_purchase_price_catalog_user(
 
 
 def is_gr_catalog_allowed_user(current_user: dict, db: Client) -> bool:
-    """Same access as Purchase Price Catalog."""
-    return is_purchase_price_catalog_allowed_user(current_user, db)
+    """Same access as Grade & Resell SKUs, the page the GRS Catalog lives in."""
+    return is_grade_resell_allowed_user(current_user, db)
 
 
 def get_gr_catalog_user(

@@ -18,7 +18,6 @@ import { isToolboxDivider } from '../myspace/toolCatalog'
 import { canAccessWebAnalytics } from '../../lib/devFeatures'
 import { canAccessBinCounter } from '../../lib/binCounterAccess'
 import { canAccessPurchasePriceCatalog } from '../../lib/purchasePriceCatalogAccess'
-import { canAccessGrCatalog } from '../../lib/grCatalogAccess'
 import { canAccessGradeResell } from '../../lib/gradeResellAccess'
 import { canAccessFbaBoxContents } from '../../lib/fbaBoxContentsAccess'
 import { canAccessOldSkus } from '../../lib/oldSkusAccess'
@@ -231,12 +230,6 @@ const Icons = {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
     </svg>
   ),
-  grCatalog: (
-    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 10h16M4 14h10M4 18h7" />
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 14h4v6h-4z" />
-    </svg>
-  ),
   shipmentManager: (
     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z" />
@@ -295,10 +288,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
     isSuperadmin,
   )
   const canUsePurchasePriceCatalog = canAccessPurchasePriceCatalog(
-    userInfo?.email || authUser?.email,
-    isSuperadmin,
-  )
-  const canUseGrCatalog = canAccessGrCatalog(
     userInfo?.email || authUser?.email,
     isSuperadmin,
   )
@@ -438,7 +427,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
       '/analytics': Icons.chart,
       '/catalog/old-skus': Icons.oldSkus,
       '/catalog/purchase-price': Icons.purchasePriceCatalog,
-      '/catalog/gr': Icons.grCatalog,
       '/micro-tools': Icons.toolbox,
       '/tracking-scanner': Icons.trackingExtractor,
       '/manifest-generator': Icons.manifestGenerator,
@@ -1058,14 +1046,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
                       id="purchase-price-catalog"
                     />
                   )}
-                  {canUseGrCatalog && (
-                    <ToolLink
-                      to="/catalog/gr"
-                      label="GRS Catalog"
-                      icon={Icons.grCatalog}
-                      id="gr-catalog"
-                    />
-                  )}
 
                   {canUseFbaOrderChecker && (
                     <ToolLink
@@ -1242,14 +1222,6 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
               label="Purchase Price Catalog"
               icon={Icons.purchasePriceCatalog}
               id="purchase-price-catalog"
-            />
-          )}
-          {canUseGrCatalog && (
-            <ToolLink
-              to="/catalog/gr"
-              label="GRS Catalog"
-              icon={Icons.grCatalog}
-              id="gr-catalog"
             />
           )}
 

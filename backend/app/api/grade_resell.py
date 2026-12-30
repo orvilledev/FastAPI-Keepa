@@ -55,7 +55,7 @@ def lookup_grade_resell_sku(
             status_code=409,
             detail=(
                 f"UPC {scan} is in the GRS Catalog without its style, color, and size. "
-                "Upload the GRS workbook again on the GRS Catalog page."
+                "Upload the GRS workbook again under Import GRS Catalog."
             ),
         )
 
