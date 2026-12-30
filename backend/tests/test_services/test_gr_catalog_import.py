@@ -69,6 +69,10 @@ def test_parse_grs_workbook_extracts_specified_columns_only():
             "vendor": "CHA",
             "name": "Footwear : Unisex : Casual : U-GRS GRADE AND RESELL SHOES 11",
             "price": parsed[0]["price"],
+            # No style, color, or size columns in this workbook.
+            "style": "",
+            "color": "",
+            "size": "",
         }
     ]
     assert float(parsed[0]["price"]) == 95.0
@@ -165,3 +169,10 @@ def test_parse_shared_grs_file_when_present():
     assert first["vendor"] == "CHA"
     assert first["name"] == "Footwear : Unisex : Casual : U-GRS GRADE AND RESELL SHOES 11"
     assert float(first["price"]) == 95.0
+
+
+def test_template_rows_all_have_label_details():
+    parsed, _ = parse_gr_catalog_spreadsheet(TEMPLATE_FILENAME, build_gr_catalog_template())
+    assert all(row["style"] and row["color"] and row["size"] for row in parsed)
+    kane = next(row for row in parsed if row["upc_code"] == "787603634275")
+    assert (kane["style"], kane["color"], kane["size"]) == ("UG-M-KANE", "BLACK MOLDED", "44 M")

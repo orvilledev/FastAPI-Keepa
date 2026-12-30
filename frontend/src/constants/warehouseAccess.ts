@@ -24,6 +24,7 @@ const GR_CATALOG_PATH = '/catalog/gr'
 export const WAREHOUSE_ALLOWED_PATHS = new Set([
   WAREHOUSE_HOME_PATH,
   '/label-station-2',
+  '/grade-resell-skus',
   '/label-center',
   '/my-space',
   '/about',

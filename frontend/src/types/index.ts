@@ -657,5 +657,18 @@ export interface GrCatalogImportResult {
   invalid: number
   total_in_file: number
   replaced: boolean
+  /** False until add_gr_catalog_label_details.sql has been run. */
+  label_details_saved?: boolean
+}
+
+/** Label fields for one UPC, read from the GRS Catalog. */
+export interface GradeResellLookup {
+  upc: string
+  external_id: string
+  vendor: string
+  style: string
+  color: string
+  size: string
+  price: number
 }
 

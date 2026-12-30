@@ -12,6 +12,8 @@ class GrCatalogImportResult(BaseModel):
     invalid: int
     total_in_file: int
     replaced: bool = True
+    # False until add_gr_catalog_label_details.sql has been run.
+    label_details_saved: bool = True
 
 
 class GrCatalogRecordResponse(BaseModel):

@@ -38,6 +38,10 @@ CLIENT_ACTIONS: Dict[str, tuple[str, str]] = {
     "label_station_2.download_pdf": ("download", "Downloaded a Label Station II label PDF"),
     "label_station_2.download_pdf_queue": ("download", "Downloaded a Label Station II label queue PDF"),
     "label_station_2.template_download": ("download", "Downloaded the Label Station II catalog template"),
+    "grade_resell.print": ("tool", "Printed a Grade & Resell SKUs label"),
+    "grade_resell.print_queue": ("tool", "Printed a Grade & Resell SKUs label queue"),
+    "grade_resell.download_pdf": ("download", "Downloaded a Grade & Resell SKUs label PDF"),
+    "grade_resell.download_pdf_queue": ("download", "Downloaded a Grade & Resell SKUs label queue PDF"),
     "manifest.template_download": ("download", "Downloaded the Manifest Generator template"),
     "pack_list_manifest.template_download": (
         "download",

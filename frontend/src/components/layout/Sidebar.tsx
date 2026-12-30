@@ -441,6 +441,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
       '/label-center': Icons.labelCenter,
       '/label-station': Icons.scanner,
       '/label-station-2': Icons.scanner,
+      '/grade-resell-skus': Icons.barcode,
       '/fba-shipment-library': Icons.fbaShipmentLibrary,
       '/freight-class-calculator': Icons.freightClassCalculator,
       '/label-format-checker': Icons.labelFormatChecker,
@@ -1032,6 +1033,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
 
                   <ToolLink to="/label-station" label="Label Station" icon={Icons.barcode} id="label-station" />
                   <ToolLink to="/label-station-2" label="Label Station II" icon={Icons.barcode} id="label-station-2" />
+                  <ToolLink to="/grade-resell-skus" label="Grade & Resell SKUs" icon={Icons.barcode} id="grade-resell-skus" />
 
                   {canUseBinCounter && (
                     <ToolLink
@@ -1254,6 +1256,10 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
 
           {hasKeepaAccess && (
             <ToolLink to="/label-station-2" label="Label Station II" icon={Icons.scanner} id="label-station-2" />
+          )}
+
+          {hasKeepaAccess && (
+            <ToolLink to="/grade-resell-skus" label="Grade & Resell SKUs" icon={Icons.barcode} id="grade-resell-skus" />
           )}
 
           {canUseFbaOrderChecker && (

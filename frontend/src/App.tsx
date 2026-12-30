@@ -81,6 +81,7 @@ const DimensionerScans = lazy(() => import('./components/tools/DimensionerScans'
 const LabelCenter = lazy(() => import('./components/scanner/LabelCenter'))
 const LabelStation = lazy(() => import('./components/scanner/LabelStation'))
 const LabelStation2 = lazy(() => import('./components/scanner/LabelStation2'))
+const GradeResellSkus = lazy(() => import('./components/scanner/GradeResellSkus'))
 const Notifications = lazy(() => import('./components/notifications/Notifications'))
 const UserManagement = lazy(() => import('./components/admin/UserManagement'))
 const LiveAppSessions = lazy(() => import('./components/admin/LiveAppSessions'))
@@ -699,6 +700,10 @@ function AppRoutes() {
           <Route
             path="label-station-2"
             element={<ProtectedRoute requireLabelStationAccess={true}><LabelStation2 /></ProtectedRoute>}
+          />
+          <Route
+            path="grade-resell-skus"
+            element={<ProtectedRoute requireLabelStationAccess={true}><GradeResellSkus /></ProtectedRoute>}
           />
           {/* Assistant chat UI hidden for now — deep links go to dashboard */}
           <Route path="assistant" element={<Navigate to="/dashboard" replace />} />

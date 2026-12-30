@@ -9,7 +9,7 @@ import type {
   ManualEmailDraftOpenResult,
   WarehouseProductLookup, WarehouseProductImportResult, WarehouseProduct, WarehouseSkuCheckResult,
   LabelStation2Product, LabelStation2Lookup, LabelStation2ImportResult,
-  CatalogShipToListResponse, CatalogShipToImportResult, CatalogShipToImportPreview, CatalogOldSkusListResponse, CatalogOldSkusImportResult, PurchasePriceCatalogListResponse, PurchasePriceCatalogImportResult, PurchasePriceCatalogRecord, GrCatalogListResponse, GrCatalogImportResult, MySpaceNote,
+  CatalogShipToListResponse, CatalogShipToImportResult, CatalogShipToImportPreview, CatalogOldSkusListResponse, CatalogOldSkusImportResult, PurchasePriceCatalogListResponse, PurchasePriceCatalogImportResult, PurchasePriceCatalogRecord, GrCatalogListResponse, GrCatalogImportResult, GradeResellLookup, MySpaceNote,
   ShipmentRecord, ShipmentDetail, ShipmentUploadResult, ShipmentFolder } from '../types'
 
 /** All request paths begin with `/api/v1`. Strip a mistaken `/api/v1` suffix from env to avoid doubled paths (404 Not Found). */
@@ -4213,6 +4213,15 @@ export const purchasePriceCatalogApi = {
   downloadTemplate: async (): Promise<Blob> => {
     const response = await api.get('/api/v1/purchase-price-catalog/template', {
       responseType: 'blob',
+    })
+    return response.data
+  },
+}
+
+export const gradeResellApi = {
+  lookup: async (upc: string): Promise<GradeResellLookup> => {
+    const response = await api.get<GradeResellLookup>('/api/v1/grade-resell/lookup', {
+      params: { upc: upc.trim() },
     })
     return response.data
   },

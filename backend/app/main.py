@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from slowapi.errors import RateLimitExceeded
 from app.config import settings
 from app.database import init_db
-from app.api import auth, jobs, batches, reports, upcs, scheduler, tools, quick_access, dashboard, map, notifications, sellers, email_recipients, cli_chat, public, feedback, tracking_scanner, warehouse_products, label_station2_products, keepa_import_export, analytics, presence, manifest_generator, pack_list_manifest_generator, freight_class_calculator, audit, catalog_upc_dims, catalog_ship_to, catalog_old_skus, master_sheet, notes, shipments, fba_box_contents, fba_shipment_library, product_catalog_formatter, label_format_checker, ltl_label_format_checker, dimensioner, messenger, bin_counter, purchase_price_catalog, gr_catalog, tool_health
+from app.api import auth, jobs, batches, reports, upcs, scheduler, tools, quick_access, dashboard, map, notifications, sellers, email_recipients, cli_chat, public, feedback, tracking_scanner, warehouse_products, label_station2_products, keepa_import_export, analytics, presence, manifest_generator, pack_list_manifest_generator, freight_class_calculator, audit, catalog_upc_dims, catalog_ship_to, catalog_old_skus, master_sheet, notes, shipments, fba_box_contents, fba_shipment_library, product_catalog_formatter, label_format_checker, ltl_label_format_checker, dimensioner, messenger, bin_counter, purchase_price_catalog, gr_catalog, grade_resell, tool_health
 from app.scheduler import (
     setup_scheduler,
     setup_completed_jobs_retention_cleanup,
@@ -447,6 +447,7 @@ app.include_router(catalog_ship_to.router, prefix=settings.api_v1_str, tags=["ca
 app.include_router(catalog_old_skus.router, prefix=settings.api_v1_str, tags=["catalog-old-skus"], dependencies=[Depends(require_app_access)])
 app.include_router(purchase_price_catalog.router, prefix=settings.api_v1_str, tags=["purchase-price-catalog"], dependencies=[Depends(require_app_access)])
 app.include_router(gr_catalog.router, prefix=settings.api_v1_str, tags=["gr-catalog"], dependencies=[Depends(require_app_access)])
+app.include_router(grade_resell.router, prefix=settings.api_v1_str, tags=["grade-resell"], dependencies=[Depends(require_app_access)])
 app.include_router(master_sheet.router, prefix=settings.api_v1_str, tags=["master-sheet"], dependencies=[Depends(require_app_access)])
 app.include_router(notes.router, prefix=settings.api_v1_str, tags=["my-space-notes"], dependencies=[Depends(require_app_access)])
 # QBOID M2 dimensioner. The receiver is called by the device (no user session), so it is

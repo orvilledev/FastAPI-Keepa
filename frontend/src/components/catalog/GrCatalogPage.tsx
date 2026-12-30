@@ -119,7 +119,10 @@ export default function GrCatalogPage() {
       setMessage(
         `Imported ${result.imported.toLocaleString()} row(s)` +
           (result.invalid ? ` (${result.invalid.toLocaleString()} skipped)` : '') +
-          '. Previous records were replaced.',
+          '. Previous records were replaced.' +
+          (result.label_details_saved === false
+            ? ' Style, color, and size were not saved, so Grade & Resell SKUs cannot print yet: run add_gr_catalog_label_details.sql in Supabase, then upload again.'
+            : ''),
       )
       setPage(0)
       setSearch('')
@@ -166,7 +169,8 @@ export default function GrCatalogPage() {
         <p className="mt-1 text-sm text-gray-600 dark:text-content-muted">
           Searchable Grade and Resell list. Download the template — it is the same GRS workbook
           used for upload. Upload that file as-is; only External ID (column A), UPC Code
-          (column C), Vendor (column D), Name (column N), and Price (column R) are extracted.
+          (column C), Vendor (column D), Name (column N), and Price (column R) are extracted,
+          plus Style (E), Color (F), and Size (J) for the Grade &amp; Resell SKUs label.
         </p>
       </div>
 

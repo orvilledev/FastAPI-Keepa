@@ -126,4 +126,5 @@ async def import_gr_catalog(
         invalid=invalid,
         total_in_file=len(unique) + invalid,
         replaced=True,
+        label_details_saved=result["label_details_saved"],
     )

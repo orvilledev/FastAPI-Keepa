@@ -7,6 +7,9 @@ The GRS upload file is accepted as-is. Only these columns are extracted:
   N Name (GRS header: Subitem Of)
   R Price (GRS header: MSRP)
 
+Style, color, and size (E, F, J) are also kept for the Grade & Resell SKUs label.
+They are optional: a workbook without them still imports.
+
 The downloadable template is the same GRS workbook used for upload.
 """
 from __future__ import annotations
@@ -18,6 +21,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from openpyxl import load_workbook
+
+from app.services.gr_label_details import extract_label_details
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +47,14 @@ _NAME_HEADERS = frozenset({"name", "subitem of"})
 # Column R in the GRS file is "MSRP"; the template uses "Price".
 # Do not match "Purchase Price" or "Price (Req)…" from the same workbook.
 _PRICE_HEADERS = frozenset({"price", "msrp"})
+
+# Optional label details, always found by header.
+_DETAIL_HEADERS = {
+    "style": frozenset({"netsuite style name", "style"}),
+    "color": frozenset({"free form color", "color"}),
+    "size": frozenset({"matrix size", "size"}),
+    "display_name": frozenset({"display name/code", "display name"}),
+}
 
 
 def _cell_str(raw: Any) -> str:
@@ -149,6 +162,15 @@ def _map_headers(header_row: Sequence[Any]) -> Dict[str, int]:
     return mapping
 
 
+def _map_detail_headers(header_row: Sequence[Any]) -> Dict[str, int]:
+    normalized = [_norm_header(cell) for cell in header_row]
+    found = {
+        key: _find_header_index(normalized, aliases)
+        for key, aliases in _DETAIL_HEADERS.items()
+    }
+    return {key: idx for key, idx in found.items() if idx is not None}
+
+
 def _select_sheet(wb) -> Any:
     for sheet_name in wb.sheetnames:
         sheet = wb[sheet_name]
@@ -188,6 +210,7 @@ def parse_gr_catalog_spreadsheet(
             return [], 0
 
         mapping = _map_headers(header_row or ())
+        detail_mapping = _map_detail_headers(header_row or ())
         valid: List[Dict[str, Any]] = []
         invalid = 0
         for row in rows_iter:
@@ -211,6 +234,13 @@ def parse_gr_catalog_spreadsheet(
                     "vendor": vendor,
                     "name": name,
                     "price": price,
+                    **extract_label_details(
+                        name=name,
+                        **{
+                            key: _cell_str(_row_value(row, idx))
+                            for key, idx in detail_mapping.items()
+                        },
+                    ),
                 }
             )
         return valid, invalid
