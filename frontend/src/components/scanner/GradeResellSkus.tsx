@@ -925,7 +925,7 @@ export default function GradeResellSkus() {
           scanInputRef.current?.focus()
         }}
         onImported={() => {
-          // Refresh the scan on screen so it cannot print replaced details.
+          // Refresh the scan on screen so it cannot print outdated details.
           void lookupScan(scanValueRef.current)
         }}
       />

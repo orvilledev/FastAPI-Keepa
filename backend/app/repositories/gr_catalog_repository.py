@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from collections import Counter
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional, Tuple
@@ -19,8 +19,8 @@ _MIGRATION_HINT = (
 )
 _DETAIL_COLS = ("style", "color", "size")
 _SEARCH_COLS = ("external_id", "upc_code", "vendor", "name")
-_INSERT_CHUNK_SIZE = 2000
-_INSERT_WORKERS = 4
+_UPSERT_CHUNK_SIZE = 2000
+_READ_PAGE_SIZE = 1000
 
 
 def _now_iso() -> str:
@@ -146,16 +146,24 @@ class GrCatalogRepository:
                 raise ValueError(f"The {_TABLE} table is missing. {_MIGRATION_HINT}") from exc
             raise
 
-    def _insert_chunk(self, chunk: List[Dict[str, Any]]) -> int:
-        try:
-            self.db.table(_TABLE).insert(
-                chunk,
-                returning=ReturnMethod.minimal,
-            ).execute()
-        except Exception as exc:
-            logger.error("gr_catalog insert failed: %s", exc, exc_info=True)
-            _raise_persist_error(exc, len(chunk))
-        return len(chunk)
+    def _upc_by_external_id(self) -> Dict[str, str]:
+        """UPC of every saved row, keyed by External ID."""
+        found: Dict[str, str] = {}
+        offset = 0
+        while True:
+            response = (
+                self.db.table(_TABLE)
+                .select("external_id,upc_code")
+                .order("external_id")
+                .range(offset, offset + _READ_PAGE_SIZE - 1)
+                .execute()
+            )
+            page = list(response.data or [])
+            if not page:
+                return found
+            for row in page:
+                found[row["external_id"]] = row.get("upc_code") or ""
+            offset += len(page)
 
     def _delete_all_rows(self) -> None:
         try:
@@ -181,16 +189,13 @@ class GrCatalogRepository:
         self._delete_all_rows()
         return total
 
-    def replace_all(self, rows: List[Dict[str, Any]]) -> Dict[str, int]:
-        """Replace the entire GRS Catalog with the uploaded file."""
-        # Checked before the delete: inserting unknown columns after it would leave
-        # the catalog empty.
+    def upsert_all(self, rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Add new rows and update the ones whose External ID is already saved.
+
+        Rows that are not in the upload are left alone. External IDs must be unique
+        within ``rows``.
+        """
         save_details = self.has_label_detail_columns()
-        self._delete_all_rows()
-
-        if not rows:
-            return {"imported": 0, "label_details_saved": save_details}
-
         now = _now_iso()
         prepared: List[Dict[str, Any]] = []
         for row in rows:
@@ -207,16 +212,30 @@ class GrCatalogRepository:
                     record[col] = (row.get(col) or "").strip()
             prepared.append(record)
 
-        chunks = [
-            prepared[i : i + _INSERT_CHUNK_SIZE]
-            for i in range(0, len(prepared), _INSERT_CHUNK_SIZE)
-        ]
+        upcs = self._upc_by_external_id()
+        updated = sum(1 for record in prepared if record["external_id"] in upcs)
 
-        imported = 0
-        workers = min(_INSERT_WORKERS, max(1, len(chunks)))
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(self._insert_chunk, chunk) for chunk in chunks]
-            for future in as_completed(futures):
-                imported += future.result()
+        for i in range(0, len(prepared), _UPSERT_CHUNK_SIZE):
+            chunk = prepared[i : i + _UPSERT_CHUNK_SIZE]
+            try:
+                self.db.table(_TABLE).upsert(
+                    chunk,
+                    on_conflict="external_id",
+                    returning=ReturnMethod.minimal,
+                ).execute()
+            except Exception as exc:
+                logger.error("gr_catalog upsert failed: %s", exc, exc_info=True)
+                _raise_persist_error(exc, len(chunk))
 
-        return {"imported": imported, "label_details_saved": save_details}
+        # A UPC on two External IDs cannot be scanned, so the upload reports it.
+        upcs.update({record["external_id"]: record["upc_code"] for record in prepared})
+        counts = Counter(upcs.values())
+        shared = sorted({r["upc_code"] for r in prepared if counts[r["upc_code"]] > 1})
+
+        return {
+            "imported": len(prepared),
+            "added": len(prepared) - updated,
+            "updated": updated,
+            "shared_upcs": shared,
+            "label_details_saved": save_details,
+        }

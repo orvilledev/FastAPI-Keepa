@@ -39,7 +39,7 @@ def lookup_grade_resell_sku(
             status_code=409,
             detail=(
                 f"UPC {scan} is on more than one GRS Catalog row ({ids}). "
-                "Correct the workbook and upload it again."
+                "Correct the workbook, use Delete all catalog, then upload all your GRS files again."
             ),
         )
 

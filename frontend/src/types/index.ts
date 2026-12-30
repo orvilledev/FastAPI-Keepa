@@ -656,7 +656,10 @@ export interface GrCatalogImportResult {
   imported: number
   invalid: number
   total_in_file: number
-  replaced: boolean
+  added: number
+  updated: number
+  /** Uploaded UPCs now on more than one External ID, so they cannot be scanned. */
+  shared_upcs: string[]
   /** False until add_gr_catalog_label_details.sql has been run. */
   label_details_saved?: boolean
 }

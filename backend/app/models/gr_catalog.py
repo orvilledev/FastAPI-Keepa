@@ -11,7 +11,10 @@ class GrCatalogImportResult(BaseModel):
     imported: int
     invalid: int
     total_in_file: int
-    replaced: bool = True
+    added: int
+    updated: int
+    # Uploaded UPCs that are now on more than one External ID, so they cannot be scanned.
+    shared_upcs: List[str] = Field(default_factory=list)
     # False until add_gr_catalog_label_details.sql has been run.
     label_details_saved: bool = True
 

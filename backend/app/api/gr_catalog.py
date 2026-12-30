@@ -1,4 +1,4 @@
-"""GRS Catalog — list, import (full replace), delete all, and Excel template download."""
+"""GRS Catalog — list, import (add or update), delete all, and Excel template download."""
 import logging
 from typing import Optional
 
@@ -95,7 +95,7 @@ async def import_gr_catalog(
     current_user: dict = Depends(get_gr_catalog_user),
     db: Client = Depends(get_supabase),
 ):
-    """Replace the GRS Catalog with rows extracted from the uploaded workbook."""
+    """Add the workbook's rows, updating any External ID already saved. Other rows stay."""
     _validate_xlsx(file)
     raw = await _read_upload(file)
     try:
@@ -112,21 +112,24 @@ async def import_gr_catalog(
 
     repo = GrCatalogRepository(db)
     try:
-        result = repo.replace_all(unique)
+        result = repo.upsert_all(unique)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     logger.info(
-        "GRS Catalog import by %s: %s rows (%s invalid)",
+        "GRS Catalog import by %s: %s added, %s updated (%s invalid)",
         current_user.get("email"),
-        result["imported"],
+        result["added"],
+        result["updated"],
         invalid,
     )
     return GrCatalogImportResult(
         imported=result["imported"],
         invalid=invalid,
         total_in_file=len(unique) + invalid,
-        replaced=True,
+        added=result["added"],
+        updated=result["updated"],
+        shared_upcs=result["shared_upcs"],
         label_details_saved=result["label_details_saved"],
     )
 

@@ -61,33 +61,65 @@ def test_upc_variants_cover_leading_zeros():
     assert _upc_variants(" ") == []
 
 
-def _import_with(detail_columns_exist):
+def _import(rows, saved=(), detail_columns_exist=True):
+    """Run an import against saved (external_id, upc_code) pairs."""
     db = MagicMock()
     table = db.table.return_value
-    if not detail_columns_exist:
-        table.select.side_effect = Exception(
-            "{'code': '42703', 'message': 'column gr_catalog.style does not exist'}"
-        )
-    result = GrCatalogRepository(db).replace_all([ROW])
-    return result, table.insert.call_args.args[0][0]
+    pages = [[{"external_id": e, "upc_code": u} for e, u in saved], []]
+
+    def select(columns, **_):
+        query = MagicMock()
+        if columns == "external_id,upc_code":
+            read = query.order.return_value.range.return_value.execute
+            read.side_effect = lambda: MagicMock(data=pages.pop(0))
+        elif not detail_columns_exist:
+            raise Exception(
+                "{'code': '42703', 'message': 'column gr_catalog.style does not exist'}"
+            )
+        return query
+
+    table.select.side_effect = select
+    return GrCatalogRepository(db).upsert_all(rows), table
+
+
+def test_import_adds_new_rows_updates_existing_and_keeps_the_rest():
+    new = {**ROW, "external_id": "amzn.gr.new", "upc_code": "111"}
+    result, table = _import(
+        [ROW, new],
+        saved=[(ROW["external_id"], ROW["upc_code"]), ("amzn.gr.untouched", "222")],
+    )
+    assert result == {
+        "imported": 2,
+        "added": 1,
+        "updated": 1,
+        "shared_upcs": [],
+        "label_details_saved": True,
+    }
+    sent = table.upsert.call_args.args[0]
+    assert [row["external_id"] for row in sent] == [ROW["external_id"], "amzn.gr.new"]
+    assert table.upsert.call_args.kwargs["on_conflict"] == "external_id"
+    table.delete.assert_not_called()
+
+
+def test_import_reports_a_upc_left_on_two_external_ids():
+    result, _ = _import([ROW], saved=[("amzn.gr.old", ROW["upc_code"])])
+    assert result["shared_upcs"] == [ROW["upc_code"]]
+
+
+def test_import_accepts_a_changed_upc():
+    result, _ = _import([ROW], saved=[(ROW["external_id"], "999")])
+    assert (result["updated"], result["shared_upcs"]) == (1, [])
 
 
 def test_import_saves_details_when_columns_exist():
-    result, saved = _import_with(True)
-    assert result == {"imported": 1, "label_details_saved": True}
+    _, table = _import([ROW])
+    saved = table.upsert.call_args.args[0][0]
     assert (saved["style"], saved["color"], saved["size"]) == ("UG-M-KANE", "BLACK MOLDED", "44 M")
 
 
 def test_import_still_works_before_the_migration():
-    result, saved = _import_with(False)
-    assert result == {"imported": 1, "label_details_saved": False}
+    result, table = _import([ROW], detail_columns_exist=False)
+    saved = table.upsert.call_args.args[0][0]
+    assert result["label_details_saved"] is False
     assert "style" not in saved
     assert saved["external_id"] == "amzn.gr.673088407780-UG"
-
-
-def test_import_does_not_delete_when_the_check_fails():
-    db = MagicMock()
-    db.table.return_value.select.side_effect = Exception("connection reset")
-    with pytest.raises(Exception, match="connection reset"):
-        GrCatalogRepository(db).replace_all([ROW])
-    db.table.return_value.delete.assert_not_called()

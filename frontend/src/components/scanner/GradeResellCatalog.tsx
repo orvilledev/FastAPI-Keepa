@@ -12,7 +12,7 @@ const TEMPLATE_NAME = 'GRS_Catalog_Template.xlsx'
 type GradeResellCatalogProps = {
   /** Put this UPC in the scan field. */
   onSelectScan: (upc: string) => void
-  /** The catalog was replaced, so anything already looked up may be out of date. */
+  /** The catalog changed, so anything already looked up may be out of date. */
   onImported: () => void
 }
 
@@ -48,6 +48,7 @@ export default function GradeResellCatalog({ onSelectScan, onImported }: GradeRe
   const [importing, setImporting] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [importMessage, setImportMessage] = useState<string | null>(null)
+  const [importWarning, setImportWarning] = useState<string | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const loadRequestId = useRef(0)
@@ -113,7 +114,7 @@ export default function GradeResellCatalog({ onSelectScan, onImported }: GradeRe
 
   const handleImport = async (file: File) => {
     const confirmed = window.confirm(
-      'Upload will replace the entire GRS Catalog with the rows extracted from this file. Continue?',
+      'Rows already in the GRS Catalog (same External ID) will be updated from this file, and new rows will be added. All other rows stay. Continue?',
     )
     if (!confirmed) {
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -123,16 +124,26 @@ export default function GradeResellCatalog({ onSelectScan, onImported }: GradeRe
     setImporting(true)
     setImportError(null)
     setImportMessage(null)
+    setImportWarning(null)
     try {
       const result = await grCatalogApi.importFile(file)
       setImportMessage(
-        `Imported ${result.imported.toLocaleString()} row(s)` +
-          (result.invalid ? ` (${result.invalid.toLocaleString()} skipped)` : '') +
-          '. Previous records were replaced.' +
+        `Upload complete: ${result.added.toLocaleString()} added, ${result.updated.toLocaleString()} updated` +
+          (result.invalid ? `, ${result.invalid.toLocaleString()} skipped` : '') +
+          '. All other rows were kept.' +
           (result.label_details_saved === false
             ? ' Style, color, and size were not saved, so labels cannot print yet: run add_gr_catalog_label_details.sql in Supabase, then upload again.'
             : ''),
       )
+      if (result.shared_upcs.length > 0) {
+        const shown = result.shared_upcs.slice(0, 5).join(', ')
+        const more = result.shared_upcs.length - 5
+        setImportWarning(
+          `These UPCs are now on more than one External ID, so they cannot be scanned: ${shown}` +
+            (more > 0 ? ` and ${more.toLocaleString()} more` : '') +
+            '. To fix this, correct the workbook, use Delete all catalog, then upload all your GRS files again.',
+        )
+      }
       setPage(0)
       setSearch('')
       setSearchInput('')
@@ -155,6 +166,7 @@ export default function GradeResellCatalog({ onSelectScan, onImported }: GradeRe
     setDeleting(true)
     setImportError(null)
     setImportMessage(null)
+    setImportWarning(null)
     try {
       const result = await grCatalogApi.deleteAll()
       setImportMessage(
@@ -189,7 +201,8 @@ export default function GradeResellCatalog({ onSelectScan, onImported }: GradeRe
         <p className="text-xs text-gray-600">
           The template is the same GRS workbook used for upload, so upload that file as-is. External
           ID (column A), UPC Code (C), Vendor (D), Style (E), Color (F), Size (J), Name (K), and
-          Price (R) are extracted. Each upload replaces all existing catalog rows.
+          Price (R) are extracted. Rows with the same External ID are updated, new rows are added, and
+          all other rows stay.
         </p>
         <input
           ref={fileInputRef}
@@ -229,6 +242,11 @@ export default function GradeResellCatalog({ onSelectScan, onImported }: GradeRe
         {importMessage && (
           <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
             {importMessage}
+          </div>
+        )}
+        {importWarning && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            {importWarning}
           </div>
         )}
         {importError && (
