@@ -4,7 +4,7 @@ The GRS upload file is accepted as-is. Only these columns are extracted:
   A External ID
   C UPC Code
   D Vendor
-  N Name (GRS header: Subitem Of)
+  K Name (GRS header: Display Name/Code)
   R Price (GRS header: MSRP)
 
 Style, color, and size (E, F, J) are also kept for the Grade & Resell SKUs label.
@@ -36,14 +36,14 @@ TEMPLATE_PATH = (
 _POS_EXTERNAL_ID = 0  # A
 _POS_UPC = 2  # C
 _POS_VENDOR = 3  # D
-_POS_NAME = 13  # N
+_POS_NAME = 10  # K
 _POS_PRICE = 17  # R
 
 _EXTERNAL_ID_HEADERS = frozenset({"external id", "external_id"})
 _UPC_HEADERS = frozenset({"upc code", "upc"})
 _VENDOR_HEADERS = frozenset({"vendor"})
-# Column N in the GRS file is "Subitem Of"; the template uses "Name".
-_NAME_HEADERS = frozenset({"name", "subitem of"})
+# Column K in the GRS file is "Display Name/Code"; the template uses "Name".
+_NAME_HEADERS = frozenset({"name", "display name/code", "display name"})
 # Column R in the GRS file is "MSRP"; the template uses "Price".
 # Do not match "Purchase Price" or "Price (Req)…" from the same workbook.
 _PRICE_HEADERS = frozenset({"price", "msrp"})
@@ -156,7 +156,7 @@ def _map_headers(header_row: Sequence[Any]) -> Dict[str, int]:
     if missing:
         raise ValueError(
             "Spreadsheet must include External ID, UPC Code, Vendor, Name, and Price. "
-            "Upload the GRS workbook (columns A, C, D, N, R) or the GRS Catalog template. "
+            "Upload the GRS workbook (columns A, C, D, K, R) or the GRS Catalog template. "
             f"Missing: {', '.join(missing)}."
         )
     return mapping

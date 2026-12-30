@@ -37,6 +37,7 @@ def _grs_header() -> list[object]:
     header[1] = "Item Name/Number"
     header[2] = "UPC Code"
     header[3] = "Vendor"
+    header[10] = "Display Name/Code"
     header[13] = "Subitem Of"
     header[17] = "MSRP"
     # Purchase Price sits in column S and must be ignored.
@@ -51,6 +52,7 @@ def test_parse_grs_workbook_extracts_specified_columns_only():
     row[1] = "SHOULD-NOT-BE-USED"
     row[2] = "787603634114"
     row[3] = "CHA"
+    row[10] = "UG-ZX2 CLASSIC PADDLE SOFT TERRA 9 M "
     row[13] = "Footwear : Unisex : Casual : U-GRS GRADE AND RESELL SHOES 11"
     row[17] = 95
     row[18] = 47.5
@@ -67,12 +69,12 @@ def test_parse_grs_workbook_extracts_specified_columns_only():
             "external_id": "amzn.gr.195021736660-UG",
             "upc_code": "787603634114",
             "vendor": "CHA",
-            "name": "Footwear : Unisex : Casual : U-GRS GRADE AND RESELL SHOES 11",
+            "name": "UG-ZX2 CLASSIC PADDLE SOFT TERRA 9 M",
             "price": parsed[0]["price"],
-            # No style, color, or size columns in this workbook.
-            "style": "",
+            # No style, color, or size columns: read from the column K name.
+            "style": "UG-ZX2 CLASSIC PADDLE SOFT TERRA",
             "color": "",
-            "size": "",
+            "size": "9 M",
         }
     ]
     assert float(parsed[0]["price"]) == 95.0
@@ -102,6 +104,7 @@ def test_parse_skips_purchase_price_column():
     row[0] = "amzn.gr.2"
     row[2] = 787603634121
     row[3] = "DCV"
+    row[10] = "UG-BREVEL VINYL TORTOISE 8.5 M"
     row[13] = "Parent"
     row[17] = 100
     row[18] = 50
@@ -111,6 +114,7 @@ def test_parse_skips_purchase_price_column():
     )
     assert invalid == 0
     assert parsed[0]["upc_code"] == "787603634121"
+    assert parsed[0]["name"] == "UG-BREVEL VINYL TORTOISE 8.5 M"
     assert float(parsed[0]["price"]) == 100.0
 
 
@@ -138,6 +142,7 @@ def test_template_matches_grs_input_workbook():
         assert header[0] == "External ID"
         assert header[2] == "UPC Code"
         assert header[3] == "Vendor"
+        assert header[10] == "Display Name/Code"
         assert header[13] == "Subitem Of"
         assert header[17] == "MSRP"
         assert ws.max_column == 98
@@ -147,6 +152,7 @@ def test_template_matches_grs_input_workbook():
         assert parsed[0]["external_id"] == "amzn.gr.195021736660-UG"
         assert parsed[0]["upc_code"] == "787603634114"
         assert parsed[0]["vendor"] == "CHA"
+        assert parsed[0]["name"] == "UG-ZX2 CLASSIC PADDLE SOFT TERRA 9 M"
         assert float(parsed[0]["price"]) == 95.0
         assert TEMPLATE_FILENAME == "GRS_Catalog_Template.xlsx"
         assert HEADERS == ("External ID", "UPC Code", "Vendor", "Name", "Price")
@@ -167,7 +173,7 @@ def test_parse_shared_grs_file_when_present():
     assert first["external_id"] == "amzn.gr.195021736660-UG"
     assert first["upc_code"] == "787603634114"
     assert first["vendor"] == "CHA"
-    assert first["name"] == "Footwear : Unisex : Casual : U-GRS GRADE AND RESELL SHOES 11"
+    assert first["name"] == "UG-ZX2 CLASSIC PADDLE SOFT TERRA 9 M"
     assert float(first["price"]) == 95.0
 
 

@@ -154,7 +154,7 @@ export default function GradeResellCatalog({ onSelectScan, onImported }: GradeRe
         <h2 className="text-sm font-semibold text-gray-800">Import GRS Catalog</h2>
         <p className="text-xs text-gray-600">
           The template is the same GRS workbook used for upload, so upload that file as-is. External
-          ID (column A), UPC Code (C), Vendor (D), Style (E), Color (F), Size (J), Name (N), and
+          ID (column A), UPC Code (C), Vendor (D), Style (E), Color (F), Size (J), Name (K), and
           Price (R) are extracted. Each upload replaces all existing catalog rows.
         </p>
         <input
