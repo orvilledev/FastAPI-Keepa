@@ -44,12 +44,13 @@ export default function ManageUPCsHub() {
     setDownloading(true)
     setDownloadError('')
     try {
-      const allSelected = selected.length >= VENDORS.length
-      const response = await upcsApi.exportUPCs(allSelected ? undefined : selected)
+      const response = await upcsApi.exportUPCs(selected)
       const { blob, filename } = parseMicroToolDownloadResponse(
         response.data,
         response.headers as Record<string, string | undefined>,
-        allSelected ? 'upcs_all_vendors.xlsx' : `upcs_${selected.join('_')}.xlsx`,
+        selected.length >= VENDORS.length
+          ? 'upcs_all_vendors.xlsx'
+          : `upcs_${selected.join('_')}.xlsx`,
       )
       downloadBlob(blob, filename)
       setShowDownloadModal(false)
@@ -111,7 +112,7 @@ export default function ManageUPCsHub() {
       <VendorDownloadModal
         open={showDownloadModal}
         title="Download UPCs"
-        description="Choose vendors to include in the Excel export. Select all for every vendor, or pick a subset."
+        description="Choose vendors to include. The Excel file has one tab per selected vendor, with a UPC header and UPCs stored as numbers."
         vendors={vendorOptions}
         selection={downloadSelection}
         downloading={downloading}

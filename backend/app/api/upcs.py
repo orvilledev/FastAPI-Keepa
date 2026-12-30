@@ -1,7 +1,7 @@
 """UPC management API endpoints."""
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
-from typing import List, Optional
+from typing import Dict, List, Optional
 from app.dependencies import get_current_user, get_keepa_access_user
 from app.models.upc import (
     UPCResponse,
@@ -16,6 +16,7 @@ from app.utils.error_handler import handle_api_errors
 from app.utils.vendor_code import validate_vendor_code
 from supabase import Client
 from openpyxl import Workbook
+from openpyxl.styles import Font
 import io
 import logging
 from datetime import datetime, timezone
@@ -39,7 +40,15 @@ def _parse_categories_csv(categories: Optional[str]) -> Optional[List[str]]:
     parts = [p.strip() for p in str(categories).split(",") if p.strip()]
     if not parts:
         return None
-    return [validate_vendor_code(p, default=None) for p in parts]
+    parsed: List[str] = []
+    seen = set()
+    for part in parts:
+        code = validate_vendor_code(part, default=None)
+        if code in seen:
+            continue
+        seen.add(code)
+        parsed.append(code)
+    return parsed
 
 
 def _upc_export_filename(categories: Optional[List[str]]) -> str:
@@ -54,40 +63,100 @@ def _upc_export_filename(categories: Optional[List[str]]) -> str:
     return f"upcs_{joined}_{stamp}.xlsx"
 
 
+_UPC_HEADER = "UPC"
+_UPC_NUMBER_FORMAT = "0"
+_UPC_COLUMN_WIDTH = 18
+_EXCEL_SAFE_INT_DIGITS = 15
+
+
+def _upc_excel_value(upc: object) -> object:
+    """Store digit-only UPCs as Excel numbers; keep other values as text."""
+    text = str(upc or "").strip()
+    if text.isdigit() and 0 < len(text) <= _EXCEL_SAFE_INT_DIGITS:
+        return int(text)
+    return text
+
+
+def _vendor_sheet_title(category: str) -> str:
+    raw = (category or "UPCs").strip() or "UPCs"
+    if raw.lower() == "upcs":
+        return "UPCs"
+    return raw.upper()[:31]
+
+
+def _export_sheet_categories(
+    rows: List[dict],
+    categories: Optional[List[str]],
+) -> List[str]:
+    if categories:
+        return list(categories)
+    found: List[str] = []
+    seen = set()
+    for row in rows:
+        cat = (row.get("category") or "").strip().lower()
+        if not cat or cat in seen:
+            continue
+        seen.add(cat)
+        found.append(cat)
+    found.sort()
+    return found or ["UPCs"]
+
+
+def _write_upc_sheet(ws, upcs: List[str]) -> None:
+    ws.append([_UPC_HEADER])
+    header_cell = ws["A1"]
+    header_cell.font = Font(bold=True)
+    for upc in upcs:
+        value = _upc_excel_value(upc)
+        ws.append([value])
+        cell = ws.cell(ws.max_row, 1)
+        if isinstance(value, int):
+            cell.number_format = _UPC_NUMBER_FORMAT
+        else:
+            cell.number_format = "@"
+            cell.value = str(value)
+    ws.column_dimensions["A"].width = _UPC_COLUMN_WIDTH
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = f"A1:A{max(ws.max_row, 1)}"
+
+
 def _write_upc_export_workbook(
     rows: List[dict],
     *,
-    single_vendor: bool,
+    categories: Optional[List[str]] = None,
 ) -> bytes:
     """
-    Build an .xlsx workbook with UPC values forced as Excel text.
+    Build an .xlsx workbook with one tab per vendor.
 
-    Plain CSV lets Excel coerce 12-digit UPCs into scientific notation (e.g. 6.73E+11).
-    Text format (@) keeps the full code visible with no + / hidden digits.
+    Each sheet has a UPC header. Digit-only codes are written as Excel numbers
+    with format 0 so the full value stays visible.
     """
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "UPCs"
-
-    if single_vendor:
-        ws.append(["upc"])
-        for row in rows:
-            ws.append([str(row["upc"])])
-    else:
-        ws.append(["upc", "category"])
-        for row in rows:
-            ws.append([str(row["upc"]), row["category"]])
-
-    # Column A is always UPC — lock as text (skip header row).
-    for cell in ws["A"][1:]:
-        if cell.value is None:
+    grouped: Dict[str, List[str]] = {}
+    for row in rows:
+        upc = str(row.get("upc") or "").strip()
+        if not upc:
             continue
-        cell.number_format = "@"
-        cell.value = str(cell.value)
+        cat = (row.get("category") or "").strip().lower() or "dnk"
+        grouped.setdefault(cat, []).append(upc)
 
-    ws.column_dimensions["A"].width = 18
-    if not single_vendor:
-        ws.column_dimensions["B"].width = 12
+    sheet_categories = _export_sheet_categories(rows, categories)
+    wb = Workbook()
+    used_titles = set()
+
+    for index, category in enumerate(sheet_categories):
+        title = _vendor_sheet_title(category)
+        base = title
+        suffix = 2
+        while title in used_titles:
+            tail = f" {suffix}"
+            title = (base[: 31 - len(tail)] + tail).strip()
+            suffix += 1
+        used_titles.add(title)
+
+        ws = wb.active if index == 0 else wb.create_sheet()
+        ws.title = title
+        upcs = sorted(grouped.get(category, []))
+        _write_upc_sheet(ws, upcs)
 
     buf = io.BytesIO()
     wb.save(buf)
@@ -231,16 +300,14 @@ def export_upcs(
     """
     Download UPCs as Excel (.xlsx) for all vendors or a selected subset.
 
-    Multi-vendor files include columns: upc, category.
-    Single-vendor files include a single upc column.
-    UPC cells are text-formatted so Excel does not show scientific notation.
+    The workbook has one tab per vendor. Each tab has a UPC header, and UPC
+    cells are stored as Excel numbers.
     """
     parsed = _parse_categories_csv(categories)
     upc_repo = UPCRepository(db)
     rows = upc_repo.get_all_upcs_for_export(categories=parsed)
 
-    single_vendor = parsed is not None and len(parsed) == 1
-    xlsx_bytes = _write_upc_export_workbook(rows, single_vendor=single_vendor)
+    xlsx_bytes = _write_upc_export_workbook(rows, categories=parsed)
     filename = _upc_export_filename(parsed)
     return StreamingResponse(
         io.BytesIO(xlsx_bytes),
