@@ -1,10 +1,13 @@
 /**
- * Master Sheet Trimmer — superadmin, Stephanie, and Sunshine.
+ * Master Sheet Trimmer — superadmin, Stephanie, Sunshine, Paolo, and JB.
  */
 
 export const MASTER_SHEET_TRIMMER_ALLOWED_EMAILS = [
   'stephanie@metroshoewarehouse.com',
   'sunshine@metroshoewarehouse.com',
+  'paolo@metroshoewarehouse.com',
+  'paulo@metroshoewarehouse.com',
+  'johnbernard@metroshoewarehouse.com',
 ] as const
 
 const MASTER_SHEET_TRIMMER_ALLOWED_SET = new Set(
