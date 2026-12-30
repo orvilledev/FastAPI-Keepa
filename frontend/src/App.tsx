@@ -61,6 +61,7 @@ const JobAids = lazy(() => import('./components/tools/JobAids'))
 const MicroTools = lazy(() => import('./components/tools/MicroTools'))
 const TrackingScanner = lazy(() => import('./components/scanner/TrackingScanner'))
 const ManifestGenerator = lazy(() => import('./components/tools/ManifestGenerator'))
+const PackListManifestGenerator = lazy(() => import('./components/tools/PackListManifestGenerator'))
 const ProductCatalogFormatter = lazy(() => import('./components/tools/ProductCatalogFormatter'))
 const LabelFormatChecker = lazy(() => import('./components/tools/LabelFormatChecker'))
 const LtlLabelFormatChecker = lazy(() => import('./components/tools/LtlLabelFormatChecker'))
@@ -594,6 +595,14 @@ function AppRoutes() {
             element={
               <ProtectedRoute requireUggPivotAccess={true}>
                 <UggPivot />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="pack-list-and-manifest-generator"
+            element={
+              <ProtectedRoute requirePackListManifestAccess={true}>
+                <PackListManifestGenerator />
               </ProtectedRoute>
             }
           />

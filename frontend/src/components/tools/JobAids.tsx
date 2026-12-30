@@ -205,6 +205,7 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
         <strong>FBA Order Checker</strong>,{' '}
         <strong>Product Catalog Formatter</strong>, and{' '}
         <strong>Shipment Manager</strong> for every signed-in user except those same floor stations and Hello, plus{' '}
+        <strong>Pack List and Manifest Generator</strong> for Superadmin, Stephanie, and Sunshine, plus{' '}
         <strong>Freight Class</strong> for signed-in users who are allowed that tool.{' '}
         <strong>Label Station</strong> requires Keepa access or a warehouse-only account. Warehouse-only accounts also get{' '}
         <strong>Freight Class</strong> (except hello@warehouserepublic.com).
@@ -259,6 +260,16 @@ const FAQ_ITEMS: { q: string; a: ReactNode }[] = [
         Manifest Generator turns a packing sheet into Amazon STA pack-group ZIP files for outbound shipments. Download
         the template from the tool, fill it in, then generate the pack-group archives. Available to all signed-in users
         under Tools.
+      </>
+    ),
+  },
+  {
+    q: 'What is Pack List and Manifest Generator?',
+    a: (
+      <>
+        Pack List and Manifest Generator turns the AMZ Manifest packing sheet into Amazon STA workbooks, one file per
+        Vendor, Opt/Plc, and Pack Group, packaged as <strong>AMZ MANIFEST OUTPUT.zip</strong>. Access is limited to
+        Superadmin, Stephanie, and Sunshine under BC Tools.
       </>
     ),
   },

@@ -319,6 +319,17 @@ TOOL_CATALOG: Tuple[Dict[str, Any], ...] = (
         "depends_on": ("api",),
     },
     {
+        "id": "pack-list-manifest-generator",
+        "name": "Pack List and Manifest Generator",
+        "section": "BC Tools",
+        "icon": "packListManifestGenerator",
+        "routes": ("/pack-list-and-manifest-generator",),
+        "actions": ("pack_list_manifest.",),
+        "api_prefixes": ("/api/v1/pack-list-manifest-generator",),
+        "client_side": False,
+        "depends_on": ("api", "database"),
+    },
+    {
         "id": "master-sheet-trimmer",
         "name": "Master Sheet Trimmer",
         "section": "BC Tools",

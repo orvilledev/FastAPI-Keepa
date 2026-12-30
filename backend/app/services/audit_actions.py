@@ -236,6 +236,8 @@ _ROUTES: Tuple[_Route, ...] = (
     # --- Manifest / tracking / labels -----------------------------------------
     _r("POST", r"^/api/v1/manifest-generator/generate$",
        "manifest.generate", "tool", "Generated Amazon STA manifests"),
+    _r("POST", r"^/api/v1/pack-list-manifest-generator/generate$",
+       "pack_list_manifest.generate", "tool", "Generated pack list Amazon STA manifests"),
     _r("POST", r"^/api/v1/product-catalog-formatter/format$",
        "catalog_formatter.format", "tool", "Formatted a product catalog"),
     _r("POST", r"^/api/v1/product-catalog-formatter/format-wr-sku$",

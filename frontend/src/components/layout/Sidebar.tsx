@@ -30,6 +30,7 @@ import { canAccessFreightClassCalculator } from '../../lib/freightClassAccess'
 import { canAccessDimensioner } from '../../lib/dimensionerAccess'
 import { canAccessNsTool } from '../../lib/nsToolAccess'
 import { canAccessUggPivot } from '../../lib/uggPivotAccess'
+import { canAccessPackListManifest } from '../../lib/packListManifestAccess'
 import { canAccessMasterSheetTrimmer } from '../../lib/masterSheetTrimmerAccess'
 import { canAccessToolHealth } from '../../lib/toolHealthAccess'
 import { isLabelCenterAvailable } from '../../lib/privatePath'
@@ -207,6 +208,11 @@ const Icons = {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 10h16M4 14h10M4 18h7M15 14l2 2 4-4" />
     </svg>
   ),
+  packListManifestGenerator: (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6M9 8h1m5 0h.01M7 3h8l4 4v14a2 2 0 01-2 2H7a2 2 0 01-2-2V5a2 2 0 012-2z" />
+    </svg>
+  ),
   masterSheetTrimmer: (
     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7h16M4 12h16M4 17h10" />
@@ -315,6 +321,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
   const canViewToolHealth = canAccessToolHealth(accountEmail, isSuperadmin)
   const canUseNsTool = canAccessNsTool(accountEmail, isSuperadmin)
   const canUseUggPivot = canAccessUggPivot(accountEmail, isSuperadmin)
+  const canUsePackListManifest = canAccessPackListManifest(accountEmail, isSuperadmin)
   const canUseMasterSheetTrimmer = canAccessMasterSheetTrimmer(accountEmail, isSuperadmin)
   const canUseTeamChat = canAccessTeamChat(accountEmail, isSuperadmin)
   const chatUnread = useChatUnreadCount(Boolean(authUser) && canUseTeamChat)
@@ -432,6 +439,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
       '/product-catalog-formatter': Icons.productCatalog,
       '/ns-tool': Icons.nsTool,
       '/ugg-pivot': Icons.uggPivot,
+      '/pack-list-and-manifest-generator': Icons.packListManifestGenerator,
       '/master-sheet-trimmer': Icons.masterSheetTrimmer,
       '/shipment-manager': Icons.shipmentManager,
       '/about': Icons.info,
@@ -1261,7 +1269,7 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
           )}
         </div>
 
-        {(canUseBcTools || canUseShipmentManager || canUseNsTool || canUseUggPivot || canUseStampCartonNumbers || canUseMasterSheetTrimmer) && (
+        {(canUseBcTools || canUseShipmentManager || canUseNsTool || canUseUggPivot || canUsePackListManifest || canUseStampCartonNumbers || canUseMasterSheetTrimmer) && (
           <>
             <div className="my-3 border-t border-gray-300/80" role="separator" aria-hidden="true" />
 
@@ -1297,6 +1305,14 @@ export default function Sidebar({ mobileOpen = false, onNavigate, collapsed = fa
               )}
               {canUseUggPivot && (
                 <ToolLink to="/ugg-pivot" label="UGG Pivot" icon={Icons.uggPivot} id="ugg-pivot" />
+              )}
+              {canUsePackListManifest && (
+                <ToolLink
+                  to="/pack-list-and-manifest-generator"
+                  label="Pack List and Manifest Generator"
+                  icon={Icons.packListManifestGenerator}
+                  id="pack-list-and-manifest-generator"
+                />
               )}
               {canUseMasterSheetTrimmer && (
                 <ToolLink
