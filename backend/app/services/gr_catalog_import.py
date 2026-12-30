@@ -7,21 +7,25 @@ The GRS upload file is accepted as-is. Only these columns are extracted:
   N Name (GRS header: Subitem Of)
   R Price (GRS header: MSRP)
 
-The downloadable template uses External ID, UPC Code, Vendor, Name, Price.
+The downloadable template is the same GRS workbook used for upload.
 """
 from __future__ import annotations
 
 import io
 import logging
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from openpyxl import Workbook, load_workbook
+from openpyxl import load_workbook
 
 logger = logging.getLogger(__name__)
 
 HEADERS = ("External ID", "UPC Code", "Vendor", "Name", "Price")
 TEMPLATE_FILENAME = "GR_Catalog_Template.xlsx"
+TEMPLATE_PATH = (
+    Path(__file__).resolve().parent.parent / "static" / "catalog_templates" / TEMPLATE_FILENAME
+)
 
 # 0-based indexes for the GRS workbook columns the user specified.
 _POS_EXTERNAL_ID = 0  # A
@@ -226,19 +230,7 @@ def dedupe_by_external_id(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def build_gr_catalog_template() -> bytes:
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "G&R Catalog"
-    ws.append(list(HEADERS))
-    ws.append(
-        [
-            "amzn.gr.195021736660-UG",
-            "787603634114",
-            "CHA",
-            "Footwear : Unisex : Casual : U-GRS GRADE AND RESELL SHOES 11",
-            95,
-        ]
-    )
-    buf = io.BytesIO()
-    wb.save(buf)
-    return buf.getvalue()
+    """Return the GRS workbook bytes used as the upload template."""
+    if not TEMPLATE_PATH.is_file():
+        raise FileNotFoundError(f"G&R Catalog template is missing: {TEMPLATE_PATH}")
+    return TEMPLATE_PATH.read_bytes()

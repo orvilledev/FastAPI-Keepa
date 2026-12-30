@@ -164,9 +164,9 @@ export default function GrCatalogPage() {
           G&R Catalog
         </h1>
         <p className="mt-1 text-sm text-gray-600 dark:text-content-muted">
-          Searchable Grade and Resell list. Upload the GRS workbook as-is; only External ID
-          (column A), UPC Code (column C), Vendor (column D), Name (column N), and Price
-          (column R) are extracted. You can also download the template and upload that file.
+          Searchable Grade and Resell list. Download the template — it is the same GRS workbook
+          used for upload. Upload that file as-is; only External ID (column A), UPC Code
+          (column C), Vendor (column D), Name (column N), and Price (column R) are extracted.
         </p>
       </div>
 
@@ -199,8 +199,8 @@ export default function GrCatalogPage() {
           </button>
         </div>
         <p className="mt-2 text-xs text-gray-500">
-          Extracted columns: External ID, UPC Code, Vendor, Name, Price. Import replaces all
-          existing catalog rows.
+          Template is the same GRS workbook as the upload file. Import replaces all existing
+          catalog rows.
         </p>
       </section>
 

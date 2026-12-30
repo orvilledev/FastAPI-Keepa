@@ -7,6 +7,7 @@ from openpyxl import Workbook, load_workbook
 from app.services.gr_catalog_import import (
     HEADERS,
     TEMPLATE_FILENAME,
+    TEMPLATE_PATH,
     build_gr_catalog_template,
     dedupe_by_external_id,
     parse_gr_catalog_spreadsheet,
@@ -119,14 +120,32 @@ def test_dedupe_keeps_last_external_id():
     assert unique[0]["upc_code"] == "2"
 
 
-def test_template_has_required_headers():
+def test_template_matches_grs_input_workbook():
+    assert TEMPLATE_PATH.is_file()
     content = build_gr_catalog_template()
-    wb = load_workbook(BytesIO(content), read_only=True, data_only=True)
+    assert content == TEMPLATE_PATH.read_bytes()
+    if _GRS_SAMPLE.is_file():
+        assert content == _GRS_SAMPLE.read_bytes()
+    wb = load_workbook(BytesIO(content), data_only=False)
     try:
-        ws = wb[wb.sheetnames[0]]
-        header = next(ws.iter_rows(values_only=True))
-        assert tuple(header) == HEADERS
+        assert wb.sheetnames == ["Sheet1", "VLOOKUPS", "LIST"]
+        ws = wb["Sheet1"]
+        header = [cell.value for cell in next(ws.iter_rows(min_row=1, max_row=1))]
+        assert header[0] == "External ID"
+        assert header[2] == "UPC Code"
+        assert header[3] == "Vendor"
+        assert header[13] == "Subitem Of"
+        assert header[17] == "MSRP"
+        assert ws.max_column == 98
+        parsed, invalid = parse_gr_catalog_spreadsheet(TEMPLATE_FILENAME, content)
+        assert invalid == 0
+        assert len(parsed) == 66
+        assert parsed[0]["external_id"] == "amzn.gr.195021736660-UG"
+        assert parsed[0]["upc_code"] == "787603634114"
+        assert parsed[0]["vendor"] == "CHA"
+        assert float(parsed[0]["price"]) == 95.0
         assert TEMPLATE_FILENAME == "GR_Catalog_Template.xlsx"
+        assert HEADERS == ("External ID", "UPC Code", "Vendor", "Name", "Price")
     finally:
         wb.close()
 

@@ -3,7 +3,7 @@ import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import FileResponse
 from supabase import Client
 
 from app.database import get_supabase
@@ -18,7 +18,7 @@ from app.repositories.gr_catalog_repository import GrCatalogRepository
 from app.services.gr_catalog_import import (
     HEADERS,
     TEMPLATE_FILENAME,
-    build_gr_catalog_template,
+    TEMPLATE_PATH,
     dedupe_by_external_id,
     parse_gr_catalog_spreadsheet,
 )
@@ -55,13 +55,12 @@ def download_gr_catalog_template(
     current_user: dict = Depends(get_gr_catalog_user),
 ):
     _ = current_user
-    content = build_gr_catalog_template()
-    return Response(
-        content=content,
+    if not TEMPLATE_PATH.is_file():
+        raise HTTPException(status_code=404, detail="G&R Catalog template file is missing.")
+    return FileResponse(
+        TEMPLATE_PATH,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={
-            "Content-Disposition": f'attachment; filename="{TEMPLATE_FILENAME}"',
-        },
+        filename=TEMPLATE_FILENAME,
     )
 
 
