@@ -7,6 +7,7 @@ import zipfile
 from pathlib import Path
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font, PatternFill
 
 from app.services.keepa_column_checker import (
     EXPECTED_COLUMN_COUNT,
@@ -201,3 +202,51 @@ def test_multiple_uploads_can_be_corrected_into_a_zip():
         workbook = load_workbook(io.BytesIO(archive.read("two corrected.xlsx")))
         assert workbook.active.cell(2, 1).value == "198605611698"
         assert workbook.active.cell(2, 12).value == "B0FB9R3V8B"
+
+
+def test_correction_keeps_the_original_header_format():
+    headers = list(EXPECTED_KEEPA_COLUMNS)
+    headers[2], headers[3] = headers[3], headers[2]
+    row = _sample_row()
+    row[2], row[3] = row[3], row[2]
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "2026-12-30"
+    sheet.append(headers)
+    sheet.append(row)
+    header_font = Font(name="Calibri", size=11, color="0000FF")
+    for col in range(1, len(headers) + 1):
+        sheet.cell(1, col).font = header_font
+        sheet.cell(1, col).fill = PatternFill(fill_type=None)
+    sheet.column_dimensions["C"].width = 11.33
+    sheet.column_dimensions["D"].width = 19.33
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+
+    corrected = correct_uploads([("keepa.xlsx", buffer.getvalue())])
+    out = load_workbook(io.BytesIO(corrected.content)).active
+    assert [cell.value for cell in out[1]][:63] == list(EXPECTED_KEEPA_COLUMNS)
+    assert out.cell(2, 3).value == "Sample sandal"
+    assert out.cell(2, 4).value in {None, "", row[2]}
+    assert out["A1"].font.color.rgb in {"000000FF", "FF0000FF"}
+    assert out["A1"].font.bold is False
+    assert out["A1"].fill.patternType in {None, "none"}
+    assert out.freeze_panes is None
+    assert out.auto_filter.ref is None
+    assert out.column_dimensions["C"].width == 19.33
+    assert out.column_dimensions["D"].width == 11.33
+
+
+def test_reference_fixture_keeps_header_format_after_correction():
+    original = load_workbook(FIXTURE).active
+    corrected = correct_uploads([(FIXTURE.name, FIXTURE.read_bytes())])
+    out = load_workbook(io.BytesIO(corrected.content)).active
+    assert out["A1"].value == original["A1"].value
+    assert out["A1"].font.color.rgb == original["A1"].font.color.rgb
+    assert out["A1"].font.bold == original["A1"].font.bold
+    assert out["A1"].fill.patternType == original["A1"].fill.patternType
+    assert out.freeze_panes == original.freeze_panes
+    assert bool(out.auto_filter.ref) == bool(original.auto_filter.ref)
+    assert out.column_dimensions["A"].width == original.column_dimensions["A"].width
+    assert out.cell(2, 8).number_format == original.cell(2, 8).number_format

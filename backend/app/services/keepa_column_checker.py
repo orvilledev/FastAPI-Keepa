@@ -5,6 +5,7 @@ The reference format is the 63-column Keepa workbook used by warehouse imports
 same order. Extra columns, missing columns, renamed headers, and shuffled order
 are flagged. The corrector rewrites a file so the 63 reference columns come
 first, in order; any additional columns are kept and moved to the end.
+Header and cell formatting from the uploaded workbook is preserved.
 """
 from __future__ import annotations
 
@@ -13,13 +14,14 @@ import io
 import logging
 import re
 import zipfile
+from copy import copy
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import PurePosixPath
 from typing import Any, Iterable, Optional, Sequence
 
 from openpyxl import Workbook, load_workbook
-from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.styles.cell_style import StyleArray
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
@@ -931,22 +933,190 @@ def _corrected_sheet_rows(sheet: LoadedSheet) -> tuple[list[str], list[list[Any]
     return headers, rows, formats
 
 
+@dataclass
+class _CellSnapshot:
+    value: Any = None
+    style: Any = None
+    hyperlink: Any = None
+    comment: Any = None
+
+
+def _existing_cell(worksheet: Worksheet, row: int, col: int) -> Any:
+    return worksheet._cells.get((row, col))
+
+
+def _snapshot_cell(source: Any) -> Optional[_CellSnapshot]:
+    if source is None:
+        return None
+    snap = _CellSnapshot(value=source.value)
+    if getattr(source, "has_style", False):
+        snap.style = copy(source._style)
+    if getattr(source, "hyperlink", None):
+        snap.hyperlink = copy(source.hyperlink)
+    if getattr(source, "comment", None):
+        snap.comment = copy(source.comment)
+    return snap
+
+
+def _apply_snapshot(target: Any, source: Optional[_CellSnapshot], value: Any) -> None:
+    target.value = value
+    target.hyperlink = None
+    target.comment = None
+    if source is None:
+        if getattr(target, "has_style", False):
+            target._style = StyleArray()
+        return
+    if source.style is not None:
+        target._style = copy(source.style)
+    elif getattr(target, "has_style", False):
+        target._style = StyleArray()
+    if source.hyperlink:
+        target.hyperlink = copy(source.hyperlink)
+    if source.comment:
+        target.comment = copy(source.comment)
+
+
+def _worksheet_table(worksheet: Worksheet) -> tuple[list[list[Any]], list[list[Optional[str]]]]:
+    table: list[list[Any]] = []
+    formats: list[list[Optional[str]]] = []
+    for row_index, row in enumerate(worksheet.iter_rows(), start=1):
+        if row_index > MAX_ROWS_PER_SHEET:
+            raise KeepaColumnCheckerError(
+                f'Sheet "{worksheet.title}" has more than {MAX_ROWS_PER_SHEET:,} rows.'
+            )
+        table.append([_cell_value(cell) for cell in row])
+        formats.append([getattr(cell, "number_format", None) for cell in row])
+    return table, formats
+
+
+def _correct_xlsx_preserving_format(raw: bytes) -> bytes:
+    """Rewrite .xlsx/.xlsm columns while keeping the uploaded workbook formatting."""
+    try:
+        workbook = load_workbook(io.BytesIO(raw), data_only=False)
+    except Exception as exc:  # noqa: BLE001
+        raise KeepaColumnCheckerError(f"Could not read the Excel file ({exc}).") from exc
+
+    try:
+        corrected_any = False
+        for worksheet in workbook.worksheets:
+            table, formats = _worksheet_table(worksheet)
+            loaded = _sheet_from_table(worksheet.title, table, formats)
+            if not loaded:
+                continue
+            _rewrite_worksheet_preserving_format(worksheet, loaded)
+            corrected_any = True
+        if not corrected_any:
+            raise KeepaColumnCheckerError("No readable Keepa sheet was found to correct.")
+        buffer = io.BytesIO()
+        workbook.save(buffer)
+        return buffer.getvalue()
+    finally:
+        workbook.close()
+
+
+def _rewrite_worksheet_preserving_format(worksheet: Worksheet, sheet: LoadedSheet) -> None:
+    headers, indexes = _corrected_headers_and_indexes(sheet)
+    header_row = sheet.header_row_index + 1
+    source_max_row = worksheet.max_row
+    source_max_col = max(worksheet.max_column, len(sheet.headers), 1)
+    freeze_panes = worksheet.freeze_panes
+    had_auto_filter = bool(worksheet.auto_filter.ref)
+    header_height = worksheet.row_dimensions[header_row].height
+    data_heights = {
+        row: worksheet.row_dimensions[row].height
+        for row in range(header_row + 1, source_max_row + 1)
+        if worksheet.row_dimensions[row].height is not None
+    }
+    source_widths = {
+        col: worksheet.column_dimensions[get_column_letter(col)].width
+        for col in range(1, source_max_col + 1)
+    }
+    source_hidden = {
+        col: worksheet.column_dimensions[get_column_letter(col)].hidden
+        for col in range(1, source_max_col + 1)
+    }
+    fallback_header = _snapshot_cell(_existing_cell(worksheet, header_row, 1))
+
+    snapshots: list[list[Optional[_CellSnapshot]]] = []
+    for col in range(1, source_max_col + 1):
+        snapshots.append(
+            [
+                _snapshot_cell(_existing_cell(worksheet, row, col))
+                for row in range(1, source_max_row + 1)
+            ]
+        )
+
+    dest_max_row = max(1, len(sheet.rows) + 1)
+    dest_max_col = max(len(headers), 1)
+
+    for dest_col, header in enumerate(headers, start=1):
+        source_index = indexes[dest_col - 1]
+        source_col = (source_index + 1) if source_index is not None else None
+        header_style = fallback_header
+        if source_col and source_col <= len(snapshots) and header_row <= len(snapshots[source_col - 1]):
+            header_style = snapshots[source_col - 1][header_row - 1] or fallback_header
+        _apply_snapshot(worksheet.cell(1, dest_col), header_style, header)
+
+        dest_letter = get_column_letter(dest_col)
+        if source_col:
+            width = source_widths.get(source_col)
+            if width is not None:
+                worksheet.column_dimensions[dest_letter].width = width
+            worksheet.column_dimensions[dest_letter].hidden = bool(source_hidden.get(source_col))
+
+        for data_offset, _row in enumerate(sheet.rows):
+            dest_row = data_offset + 2
+            source_row = header_row + 1 + data_offset
+            style_cell = None
+            value = None
+            if source_col and source_col <= len(snapshots) and source_row <= len(snapshots[source_col - 1]):
+                style_cell = snapshots[source_col - 1][source_row - 1]
+                value = style_cell.value if style_cell is not None else None
+            elif source_index is not None and data_offset < len(sheet.rows):
+                row_values = sheet.rows[data_offset]
+                value = row_values[source_index] if source_index < len(row_values) else None
+            _apply_snapshot(worksheet.cell(dest_row, dest_col), style_cell, value)
+
+    for col in range(dest_max_col + 1, source_max_col + 1):
+        for row in range(1, source_max_row + 1):
+            existing = _existing_cell(worksheet, row, col)
+            if existing is not None:
+                _apply_snapshot(existing, None, None)
+        leftover = get_column_letter(col)
+        if leftover in worksheet.column_dimensions:
+            del worksheet.column_dimensions[leftover]
+
+    for row in range(dest_max_row + 1, source_max_row + 1):
+        for col in range(1, dest_max_col + 1):
+            existing = _existing_cell(worksheet, row, col)
+            if existing is not None:
+                _apply_snapshot(existing, None, None)
+
+    if header_height is not None:
+        worksheet.row_dimensions[1].height = header_height
+    for source_row, height in data_heights.items():
+        dest_row = source_row - header_row + 1
+        if dest_row >= 2:
+            worksheet.row_dimensions[dest_row].height = height
+
+    worksheet.freeze_panes = freeze_panes
+    if had_auto_filter:
+        last_row = max(1, len(sheet.rows) + 1)
+        worksheet.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{last_row}"
+    else:
+        worksheet.auto_filter.ref = None
+
+
 def _write_xlsx(loaded: LoadedWorkbook) -> bytes:
     workbook = Workbook()
     default = workbook.active
     workbook.remove(default)
-    header_font = Font(bold=True, color="FFFFFF")
-    header_fill = PatternFill("solid", fgColor="404040")
-    header_align = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
     for sheet in loaded.sheets:
         headers, rows, formats = _corrected_sheet_rows(sheet)
         worksheet: Worksheet = workbook.create_sheet(title=_safe_sheet_title(sheet.name, workbook.sheetnames))
         for col, header in enumerate(headers, start=1):
-            cell = worksheet.cell(1, col, header)
-            cell.font = header_font
-            cell.fill = header_fill
-            cell.alignment = header_align
+            worksheet.cell(1, col, header)
         for row_idx, row in enumerate(rows, start=2):
             row_formats = formats[row_idx - 2] if row_idx - 2 < len(formats) else []
             for col, value in enumerate(row, start=1):
@@ -954,10 +1124,6 @@ def _write_xlsx(loaded: LoadedWorkbook) -> bytes:
                 fmt = row_formats[col - 1] if col - 1 < len(row_formats) else None
                 if fmt and fmt != "General":
                     cell.number_format = fmt
-        worksheet.freeze_panes = "A2"
-        worksheet.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{max(1, len(rows) + 1)}"
-        for col in range(1, min(len(headers), 20) + 1):
-            worksheet.column_dimensions[get_column_letter(col)].width = 18
 
     if not workbook.sheetnames:
         workbook.create_sheet("Sheet1")
@@ -1018,9 +1184,13 @@ def correct_keepa_file(filename: str, raw: bytes) -> CorrectedFile:
             content=_write_csv(loaded),
             media_type=_CSV_MEDIA,
         )
+    if loaded.file_type in {"xlsx", "xlsm"}:
+        content = _correct_xlsx_preserving_format(raw)
+    else:
+        content = _write_xlsx(loaded)
     return CorrectedFile(
         filename=corrected_filename(filename),
-        content=_write_xlsx(loaded),
+        content=content,
         media_type=_XLSX_MEDIA,
     )
 
