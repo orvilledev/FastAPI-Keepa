@@ -1,0 +1,11 @@
+MSW Overwatch 4.2.6 — desktop and web release
+
+Patch release since 4.2.5. Installers and auto-update use GitHub Releases. The desktop app checks for updates on its own (startup, every 4 hours, and after sleep) and installs a downloaded update the next time you quit. You can still use **Check for Updates** / **Install now** to apply immediately.
+
+## What's new
+- Label Station II: auto-print now sizes the 2.25" × 1.25" label from the selected Zebra's real DPI, so labels no longer print oversized and cut off
+- Label Station II: DPI is saved per printer; if the printer cannot be queried, confirm 203 / 300 / 600 dpi before scanning
+- Keepa Column Checker: corrected workbooks keep the original header and cell formatting
+
+## Upgrade from 4.2.5
+Windows desktop: open MSW Overwatch and wait a few seconds — it should find 4.2.6, download it, then prompt to install now or later. Web/PWA users get 4.2.6 on the next deploy/refresh.
