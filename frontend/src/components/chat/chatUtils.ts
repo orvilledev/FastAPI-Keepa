@@ -86,6 +86,10 @@ export function conversationKind(conversation: ChatConversation): 'direct' | 'gr
   return conversation.is_group ? 'group' : 'direct'
 }
 
+export function isSelfDirect(conversation: ChatConversation, myId: string): boolean {
+  return conversationKind(conversation) === 'direct' && otherMembers(conversation, myId).length === 0
+}
+
 export function conversationTitle(conversation: ChatConversation, myId: string): string {
   const others = otherMembers(conversation, myId)
   const kind = conversationKind(conversation)
@@ -100,7 +104,9 @@ export function conversationTitle(conversation: ChatConversation, myId: string):
     const names = others.map((m) => m.name.split(/\s+/)[0])
     return names.length <= 3 ? names.join(', ') : `${names.slice(0, 3).join(', ')} +${names.length - 3}`
   }
-  return others[0]?.name || 'Former user'
+  if (others[0]?.name) return others[0].name
+  const me = conversation.members.find((member) => member.id === myId)
+  return me?.name ? `${me.name} (You)` : 'Notes to self'
 }
 
 function isSameDay(a: Date, b: Date): boolean {

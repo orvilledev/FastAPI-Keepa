@@ -56,6 +56,7 @@ import {
   MAX_MESSAGE_LENGTH,
   conversationKind,
   conversationTitle,
+  isSelfDirect,
   dayKey,
   fileBadge,
   formatDaySeparator,
@@ -1920,7 +1921,7 @@ export function TeamChatView({
     return conversations.filter((c) => {
       if (conversationTitle(c, myId).toLowerCase().includes(searchTerm)) return true
       return c.members.some(
-        (m) => m.id !== myId && (m.name.toLowerCase().includes(searchTerm) || (m.email || '').toLowerCase().includes(searchTerm)),
+        (m) => m.name.toLowerCase().includes(searchTerm) || (m.email || '').toLowerCase().includes(searchTerm),
       )
     })
   }, [conversations, searchTerm, myId])
@@ -1937,7 +1938,12 @@ export function TeamChatView({
   const peopleMatches = useMemo(() => {
     if (!searchTerm) return []
     const directPartners = new Set(
-      conversations.filter((c) => !c.is_group).flatMap((c) => otherMembers(c, myId).map((m) => m.id)),
+      conversations
+        .filter((c) => !c.is_group)
+        .flatMap((c) => {
+          if (isSelfDirect(c, myId)) return [myId]
+          return otherMembers(c, myId).map((m) => m.id)
+        }),
     )
     return users
       .filter((u) => !directPartners.has(u.id))
@@ -2248,9 +2254,11 @@ export function TeamChatView({
                       >
                         <ChatAvatar id={u.id} name={u.name} online={u.online} />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium text-gray-900 dark:text-slate-100">{u.name}</span>
+                          <span className="block truncate text-sm font-medium text-gray-900 dark:text-slate-100">
+                            {u.id === myId ? `${u.name} (You)` : u.name}
+                          </span>
                           <span className="block truncate text-xs text-gray-500 dark:text-slate-400">
-                            {u.online ? 'Active now' : u.email || 'Offline'}
+                            {u.id === myId ? 'Message yourself' : u.online ? 'Active now' : u.email || 'Offline'}
                           </span>
                         </span>
                       </button>
@@ -2334,9 +2342,11 @@ export function TeamChatView({
           }`
         : activeConversation.is_group
           ? `${activeConversation.members.length} members${onlineOthers > 0 ? ` · ${onlineOthers} active now` : ''}`
-          : others[0]?.online
-            ? 'Active now'
-            : others[0]?.email || 'Offline'
+          : isSelfDirect(activeConversation, myId)
+            ? 'Notes to self'
+            : others[0]?.online
+              ? 'Active now'
+              : others[0]?.email || 'Offline'
     const overLimit = draft.trim().length > MAX_MESSAGE_LENGTH
     const canPost = activeConversation.can_post !== false
     const canSend = canPost && (draft.trim().length > 0 || stagedFiles.length > 0) && !overLimit
@@ -3017,6 +3027,7 @@ export function TeamChatView({
       {showNewChat && (
         <NewChatModal
           users={users}
+          myId={myId}
           usersLoading={usersLoading && users.length === 0}
           usersError={usersError}
           creating={creating}

@@ -15,6 +15,7 @@ export interface NewChatCreate {
 
 interface NewChatModalProps {
   users: ChatUser[]
+  myId: string
   usersLoading: boolean
   usersError: string | null
   creating: boolean
@@ -27,6 +28,7 @@ interface NewChatModalProps {
 
 export default function NewChatModal({
   users,
+  myId,
   usersLoading,
   usersError,
   creating,
@@ -82,28 +84,35 @@ export default function NewChatModal({
     return () => window.removeEventListener('keydown', onKey)
   }, [creating, onClose])
 
+  const selectableUsers = useMemo(
+    () => (mode === 'channel' ? users.filter((user) => user.id !== myId) : users),
+    [mode, myId, users],
+  )
+
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase()
-    if (!term) return users
-    return users.filter(
+    if (!term) return selectableUsers
+    return selectableUsers.filter(
       (u) => u.name.toLowerCase().includes(term) || (u.email || '').toLowerCase().includes(term),
     )
-  }, [users, query])
+  }, [selectableUsers, query])
 
   const selectedUsers = selected
     .map((id) => users.find((u) => u.id === id))
     .filter((u): u is ChatUser => Boolean(u))
-  const isGroup = mode === 'chat' && selected.length > 1
+  const otherSelected = selected.filter((id) => id !== myId)
+  const isSelfOnly = selected.length === 1 && selected[0] === myId
+  const isGroup = mode === 'chat' && otherSelected.length > 1
   const channelName = title.replace(/#/g, ' ').trim()
 
   const toggle = (id: string) => {
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
   }
 
-  const allPeopleSelected = users.length > 0 && users.every((user) => selected.includes(user.id))
+  const allPeopleSelected = selectableUsers.length > 0 && selectableUsers.every((user) => selected.includes(user.id))
 
   const addAllPeople = () => {
-    setSelected(users.map((user) => user.id))
+    setSelected(selectableUsers.map((user) => user.id))
   }
 
   const submit = () => {
@@ -123,7 +132,7 @@ export default function NewChatModal({
     if (selected.length === 0) return
     onCreate({
       kind: isGroup ? 'group' : 'direct',
-      memberIds: selected,
+      memberIds: isSelfOnly ? [myId] : otherSelected.length > 0 ? otherSelected : selected,
       title: isGroup ? title.trim() : '',
       icon: isGroup && !imageFile ? icon : null,
       imageFile,
@@ -179,6 +188,7 @@ export default function NewChatModal({
             type="button"
             onClick={() => {
               setMode('channel')
+              setSelected((prev) => prev.filter((id) => id !== myId))
               onModeChange?.()
             }}
             className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
@@ -224,7 +234,7 @@ export default function NewChatModal({
                       aria-label={`Remove ${u.name}`}
                     >
                       <ChatAvatar id={u.id} name={u.name} size="xs" />
-                      {u.name}
+                      {u.id === myId ? `${u.name} (You)` : u.name}
                       <span aria-hidden="true" className="text-gray-500 dark:text-slate-400">×</span>
                     </button>
                   ))}
@@ -241,7 +251,7 @@ export default function NewChatModal({
                 <button
                   type="button"
                   onClick={addAllPeople}
-                  disabled={creating || users.length === 0 || allPeopleSelected}
+                  disabled={creating || selectableUsers.length === 0 || allPeopleSelected}
                   className="shrink-0 rounded-lg border border-gray-300 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-border dark:text-slate-200 dark:hover:bg-surface-hover"
                 >
                   {allPeopleSelected ? 'All added' : 'Add all'}
@@ -261,7 +271,7 @@ export default function NewChatModal({
                       aria-label={`Remove ${u.name}`}
                     >
                       <ChatAvatar id={u.id} name={u.name} size="xs" />
-                      {u.name}
+                      {u.id === myId ? `${u.name} (You)` : u.name}
                       <span aria-hidden="true" className="text-gray-500 dark:text-slate-400">×</span>
                     </button>
                   ))}
@@ -291,7 +301,7 @@ export default function NewChatModal({
             </>
           )}
 
-          {(mode === 'channel' || isGroup || selected.length === 1) && (
+          {(mode === 'channel' || isGroup || isSelfOnly || otherSelected.length === 1) && (
             <ConversationImageField
               previewUrl={imagePreview}
               disabled={creating}
@@ -375,9 +385,11 @@ export default function NewChatModal({
                     >
                       <ChatAvatar id={u.id} name={u.name} online={u.online} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-gray-900 dark:text-slate-100">{u.name}</span>
+                        <span className="block truncate text-sm font-medium text-gray-900 dark:text-slate-100">
+                          {u.id === myId ? `${u.name} (You)` : u.name}
+                        </span>
                         <span className="block truncate text-xs text-gray-500 dark:text-slate-400">
-                          {u.online ? 'Active now' : u.email || 'Offline'}
+                          {u.id === myId ? 'Message yourself' : u.online ? 'Active now' : u.email || 'Offline'}
                         </span>
                       </span>
                       <span
@@ -417,10 +429,12 @@ export default function NewChatModal({
                   ? `Create #${channelName || 'channel'} with ${selected.length} ${selected.length === 1 ? 'person' : 'people'}`
                   : `Create #${channelName || 'channel'}`
                 : isGroup
-                  ? `Create group with ${selected.length} people`
-                  : selected.length === 1
-                    ? `Chat with ${selectedUsers[0]?.name ?? 'this person'}`
-                    : 'Select people to chat with'}
+                  ? `Create group with ${otherSelected.length + 1} people`
+                  : isSelfOnly
+                    ? 'Message yourself'
+                    : otherSelected.length === 1
+                      ? `Chat with ${users.find((u) => u.id === otherSelected[0])?.name ?? 'this person'}`
+                      : 'Select people to chat with'}
           </button>
         </div>
       </div>

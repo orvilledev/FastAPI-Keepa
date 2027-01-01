@@ -340,7 +340,7 @@ class MessengerService:
         rows = [
             self._public_person(person)
             for person in people.values()
-            if person["eligible"] and person["id"] != str(current_user_id)
+            if person["eligible"]
         ]
         rows.sort(key=lambda p: (not p["online"], p["name"].lower()))
         return rows
@@ -598,25 +598,34 @@ class MessengerService:
             )
         me = str(current_user_id)
         others: List[str] = []
+        include_self = False
         for raw in member_ids:
             uid = str(raw).strip()
-            if uid and uid != me and uid not in others:
+            if not uid:
+                continue
+            if uid == me:
+                include_self = True
+                continue
+            if uid not in others:
                 others.append(uid)
-        if not others:
+        if not others and not include_self:
             raise MessengerError(400, "Pick at least one person to chat with.")
         if len(others) + 1 > MAX_GROUP_MEMBERS:
             raise MessengerError(400, f"A group can have at most {MAX_GROUP_MEMBERS} people.")
 
         people = self._people()
         unknown = [uid for uid in others if not (people.get(uid) or {}).get("eligible")]
+        if include_self and not others and not (people.get(me) or {}).get("eligible"):
+            unknown.append(me)
         if unknown:
             raise MessengerError(400, "One or more selected people cannot be added to a chat.")
 
         clean_title = normalize_group_title(title)
         now_iso = utcnow().isoformat()
 
-        if len(others) == 1:
-            key = direct_key(me, others[0])
+        if len(others) <= 1:
+            peer = others[0] if others else me
+            key = direct_key(me, peer)
             existing = self.repo.find_direct(key)
             if existing:
                 membership = self.repo.get_membership(str(existing["id"]), me)

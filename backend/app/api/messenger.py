@@ -122,7 +122,7 @@ def list_chat_users(
     current_user: dict = Depends(get_current_user),
     db: Client = Depends(get_supabase),
 ):
-    """People the signed-in user can start a chat with."""
+    """People the signed-in user can start a chat with, including their own account."""
     with _errors("load people"):
         return {"users": _service(db).list_directory(current_user["id"])}
 

@@ -335,12 +335,12 @@ def _send(client, conversation_id, body):
 # ---------------------------------------------------------------------------
 
 
-def test_directory_lists_active_people_except_me_online_first(alice):
+def test_directory_lists_active_people_including_me_online_first(alice):
     users = alice.get("/api/v1/messenger/users").json()["users"]
     ids = [u["id"] for u in users]
-    assert ALICE not in ids
+    assert ALICE in ids
     assert PENDING not in ids
-    assert ids == [BOB, CARA]
+    assert ids == [BOB, ALICE, CARA]
     assert users[0]["online"] is True and users[0]["name"] == "Bob"
     assert users[1]["online"] is False
 
@@ -349,11 +349,11 @@ def test_directory_and_new_chats_follow_the_allowlist(alice, monkeypatch):
     monkeypatch.setattr(settings, "team_chat_allowed_emails", "alice@example.com, BOB@example.com")
     ids = [u["id"] for u in alice.get("/api/v1/messenger/users").json()["users"]]
     # Cara is not listed but is a superadmin, so she stays reachable.
-    assert ids == [BOB, CARA]
+    assert ids == [BOB, ALICE, CARA]
 
     monkeypatch.setattr(settings, "team_chat_allowed_emails", "alice@example.com")
     ids = [u["id"] for u in alice.get("/api/v1/messenger/users").json()["users"]]
-    assert ids == [CARA]
+    assert ids == [ALICE, CARA]
     response = alice.post("/api/v1/messenger/conversations", json={"member_ids": [BOB]})
     assert response.status_code == 400
 
@@ -423,6 +423,25 @@ def test_default_team_chat_allowlist_includes_floor_stations():
 # ---------------------------------------------------------------------------
 
 
+def test_can_start_a_direct_chat_with_yourself(alice, store):
+    conv = _start_direct(alice, ALICE)
+    assert conv["kind"] == "direct"
+    assert conv["is_group"] is False
+    assert [m["id"] for m in conv["members"]] == [ALICE]
+    assert store.conversations[conv["id"]]["direct_key"] == f"{ALICE}:{ALICE}"
+
+    again = _start_direct(alice, ALICE)
+    assert again["id"] == conv["id"]
+
+    message = _send(alice, conv["id"], "Note to self")
+    assert message["body"] == "Note to self"
+    assert alice.get("/api/v1/messenger/unread-count").json() == {"count": 0}
+
+    listed = alice.get("/api/v1/messenger/conversations").json()["conversations"]
+    assert listed[0]["id"] == conv["id"]
+    assert listed[0]["last_message"]["body"] == "Note to self"
+
+
 def test_direct_chat_is_reused_for_the_same_pair(alice, bob, store):
     first = _start_direct(alice, BOB)
     again = _start_direct(alice, BOB)
@@ -446,8 +465,8 @@ def test_cannot_start_chat_with_pending_or_unknown_users(alice):
         assert response.status_code == 400
 
 
-def test_cannot_start_chat_with_only_myself(alice):
-    response = alice.post("/api/v1/messenger/conversations", json={"member_ids": [ALICE]})
+def test_cannot_start_chat_with_no_members(alice):
+    response = alice.post("/api/v1/messenger/conversations", json={"member_ids": []})
     assert response.status_code == 400
 
 

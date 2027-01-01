@@ -188,13 +188,14 @@ export function ConversationAvatar({
       />
     )
   }
-  const title = others[0]?.name || 'Former user'
+  const peer = others[0] || conversation.members.find((member) => member.id === myId)
+  const title = peer?.name || 'Former user'
   return (
     <ChatAvatar
-      id={others[0]?.id || conversation.id}
+      id={peer?.id || conversation.id}
       name={title}
       size={size}
-      online={size === 'lg' ? undefined : others[0]?.online ?? false}
+      online={size === 'lg' ? undefined : peer?.online ?? false}
       imageUrl={photo}
     />
   )
