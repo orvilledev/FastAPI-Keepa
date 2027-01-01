@@ -27,6 +27,20 @@ import { ChatUploadError, uploadChatFile } from '../../lib/chatFileUpload'
 import { rememberMutedConversations, setConversationMuted } from '../../lib/teamChatPreferences'
 import AttachmentView, { FileCard } from './ChatAttachment'
 import ChatAvatar, { ConversationAvatar } from './ChatAvatar'
+import ChatMessageBody from './ChatMessageBody'
+import { ChatFormatToolbar, ChatMentionPicker } from './ChatComposerFormat'
+import {
+  FORMAT_WRAP,
+  filterMentionMembers,
+  flattenChatMarkup,
+  insertAtCursor,
+  mentionQueryAt,
+  mentionToken,
+  messageMentionsUser,
+  wrapSelection,
+  type ChatMemberRef,
+  type FormatKind,
+} from './chatMarkup'
 import { uploadConversationImage } from '../../lib/chatConversationImage'
 import ChatSettingsModal from './ChatSettingsModal'
 import EmojiPicker, { QUICK_REACTIONS } from './EmojiPicker'
@@ -51,7 +65,6 @@ import {
   formatMessageTime,
   messagePreview,
   otherMembers,
-  splitLinks,
   toTime,
 } from './chatUtils'
 
@@ -196,7 +209,7 @@ function fromRealtimeRow(row: RealtimeMessageRow): ChatMessage {
 
 function pinPreview(message: ChatMessage): string {
   if (message.deleted) return 'Message unsent'
-  const text = (message.body || '').trim()
+  const text = flattenChatMarkup((message.body || '').trim())
   if (text) return text
   if (message.attachment?.name) return message.attachment.name
   return 'Pinned message'
@@ -253,28 +266,6 @@ function applyReactionRow(
 
 function isDesktopWidth(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
-}
-
-function MessageText({ text }: { text: string }) {
-  return (
-    <>
-      {splitLinks(text).map((part, index) =>
-        part.type === 'link' ? (
-          <a
-            key={index}
-            href={part.value}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="break-all underline underline-offset-2 hover:opacity-80"
-          >
-            {part.value}
-          </a>
-        ) : (
-          <span key={index}>{part.value}</span>
-        ),
-      )}
-    </>
-  )
 }
 
 function UploadStatus({ message }: { message: UiMessage }) {
@@ -526,12 +517,17 @@ export function TeamChatView({
   const [dragActive, setDragActive] = useState(false)
   const [composerEmojiOpen, setComposerEmojiOpen] = useState(false)
   const [reactionPickerFor, setReactionPickerFor] = useState<string | null>(null)
+  const [mentionTarget, setMentionTarget] = useState<'composer' | 'edit' | null>(null)
+  const [mentionQuery, setMentionQuery] = useState('')
+  const [mentionStart, setMentionStart] = useState(0)
+  const [mentionIndex, setMentionIndex] = useState(0)
 
   const activeIdRef = useRef<string | null>(activeId)
   const threadRef = useRef<ThreadState>(thread)
   const conversationsRef = useRef<ChatConversation[]>(conversations)
   const scrollRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const editTextareaRef = useRef<HTMLTextAreaElement>(null)
   const nearBottomRef = useRef(true)
   const scrollModeRef = useRef<'instant' | 'smooth' | null>(null)
   const restoreScrollRef = useRef<{ height: number; top: number } | null>(null)
@@ -1072,6 +1068,7 @@ export function TeamChatView({
     setEditingId(null)
     setEditDraft('')
     setSavingEdit(false)
+    closeMention()
   }
 
   const saveEdit = async (message: UiMessage) => {
@@ -1202,6 +1199,146 @@ export function TeamChatView({
       el.focus()
       el.setSelectionRange(pos, pos)
     })
+  }
+
+  const closeMention = () => {
+    setMentionTarget(null)
+    setMentionQuery('')
+    setMentionStart(0)
+    setMentionIndex(0)
+  }
+
+  const mentionsEnabled = (conversationId: string | null = activeId) => {
+    const conversation = conversationsRef.current.find((item) => item.id === conversationId)
+    if (!conversation) return false
+    const kind = conversationKind(conversation)
+    return kind === 'group' || kind === 'channel'
+  }
+
+  const mentionMembers = (): ChatMemberRef[] => {
+    const conversation = conversationsRef.current.find((item) => item.id === activeId)
+    return conversation?.members ?? []
+  }
+
+  const syncMentionFrom = (target: 'composer' | 'edit', el: HTMLTextAreaElement | null) => {
+    if (!el || !mentionsEnabled()) {
+      closeMention()
+      return
+    }
+    const query = mentionQueryAt(el.value, el.selectionStart ?? el.value.length)
+    if (!query) {
+      if (mentionTarget === target) closeMention()
+      return
+    }
+    setMentionTarget(target)
+    setMentionStart(query.start)
+    setMentionQuery(query.query)
+    setMentionIndex(0)
+  }
+
+  const restoreCaret = (el: HTMLTextAreaElement | null, start: number, end = start) => {
+    requestAnimationFrame(() => {
+      if (!el) return
+      el.focus()
+      el.setSelectionRange(start, end)
+    })
+  }
+
+  const applyFormatTo = (target: 'composer' | 'edit', kind: FormatKind) => {
+    const el = target === 'edit' ? editTextareaRef.current : textareaRef.current
+    const value = target === 'edit' ? editDraft : draft
+    const start = el?.selectionStart ?? value.length
+    const end = el?.selectionEnd ?? value.length
+    const wrap = FORMAT_WRAP[kind]
+    const next = wrapSelection(value, start, end, wrap.left, wrap.right)
+    if (target === 'edit') setEditDraft(next.value)
+    else setDraft(next.value)
+    restoreCaret(el, next.start, next.end)
+  }
+
+  const insertMentionAt = (target: 'composer' | 'edit', member: ChatMemberRef) => {
+    const el = target === 'edit' ? editTextareaRef.current : textareaRef.current
+    const value = target === 'edit' ? editDraft : draft
+    const cursor = el?.selectionStart ?? value.length
+    const token = `${mentionToken(member)} `
+    const next = `${value.slice(0, mentionStart)}${token}${value.slice(cursor)}`
+    if (target === 'edit') setEditDraft(next)
+    else setDraft(next)
+    closeMention()
+    restoreCaret(el, mentionStart + token.length)
+  }
+
+  const startMention = (target: 'composer' | 'edit') => {
+    if (!mentionsEnabled()) return
+    const el = target === 'edit' ? editTextareaRef.current : textareaRef.current
+    const value = target === 'edit' ? editDraft : draft
+    const start = el?.selectionStart ?? value.length
+    const existing = mentionQueryAt(value, start)
+    if (existing) {
+      setMentionTarget(target)
+      setMentionStart(existing.start)
+      setMentionQuery(existing.query)
+      setMentionIndex(0)
+      el?.focus()
+      return
+    }
+    const end = el?.selectionEnd ?? value.length
+    const insert = start === 0 || /[\s([{]/.test(value[start - 1] ?? '') ? '@' : ' @'
+    const next = insertAtCursor(value, start, end, insert)
+    if (target === 'edit') setEditDraft(next.value)
+    else setDraft(next.value)
+    setMentionTarget(target)
+    setMentionStart(next.cursor - 1)
+    setMentionQuery('')
+    setMentionIndex(0)
+    restoreCaret(el, next.cursor)
+  }
+
+  const handleFormatKey = (event: ReactKeyboardEvent<HTMLTextAreaElement>, target: 'composer' | 'edit'): boolean => {
+    const key = event.key.toLowerCase()
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return false
+    if (key === 'b') {
+      event.preventDefault()
+      applyFormatTo(target, 'bold')
+      return true
+    }
+    if (key === 'i') {
+      event.preventDefault()
+      applyFormatTo(target, 'italic')
+      return true
+    }
+    if (key === 'u') {
+      event.preventDefault()
+      applyFormatTo(target, 'underline')
+      return true
+    }
+    return false
+  }
+
+  const handleMentionKey = (event: ReactKeyboardEvent<HTMLTextAreaElement>, target: 'composer' | 'edit'): boolean => {
+    if (mentionTarget !== target) return false
+    const choices = filterMentionMembers(mentionMembers(), mentionQuery)
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      closeMention()
+      return true
+    }
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      setMentionIndex((index) => (choices.length === 0 ? 0 : (index + 1) % choices.length))
+      return true
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      setMentionIndex((index) => (choices.length === 0 ? 0 : (index - 1 + choices.length) % choices.length))
+      return true
+    }
+    if ((event.key === 'Enter' || event.key === 'Tab') && choices.length > 0 && !event.shiftKey) {
+      event.preventDefault()
+      insertMentionAt(target, choices[Math.min(mentionIndex, choices.length - 1)])
+      return true
+    }
+    return false
   }
 
   const leaveGroup = async (conversation: ChatConversation) => {
@@ -1400,6 +1537,7 @@ export function TeamChatView({
     if (text.trim().length > MAX_MESSAGE_LENGTH) return
     if (hasText) {
       setDrafts((prev) => ({ ...prev, [activeId]: '' }))
+      closeMention()
       void sendText(text)
     }
     if (stagedFiles.length > 0) {
@@ -1470,6 +1608,7 @@ export function TeamChatView({
   }, [])
 
   const onComposerKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (handleMentionKey(event, 'composer') || handleFormatKey(event, 'composer')) return
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault()
       submitDraft()
@@ -1505,6 +1644,10 @@ export function TeamChatView({
     setDragActive(false)
     setComposerEmojiOpen(false)
     setReactionPickerFor(null)
+    setMentionTarget(null)
+    setMentionQuery('')
+    setMentionStart(0)
+    setMentionIndex(0)
     setEditingId(null)
     setEditDraft('')
     setSavingEdit(false)
@@ -2516,11 +2659,36 @@ export function TeamChatView({
                                   </div>
                                 ))}
                               {editingId === message.id ? (
-                                <div className={`w-full min-w-[14rem] rounded-2xl px-3 py-2 ${mine ? 'bg-[#404040] text-white' : 'bg-gray-100 dark:bg-slate-700'}`}>
+                                <div className={`relative w-full min-w-[14rem] rounded-2xl px-3 py-2 ${mine ? 'bg-[#404040] text-white' : 'bg-gray-100 dark:bg-slate-700'}`}>
+                                  <ChatFormatToolbar
+                                    disabled={savingEdit}
+                                    mentionsEnabled={kind === 'group' || kind === 'channel'}
+                                    onFormat={(format) => applyFormatTo('edit', format)}
+                                    onMention={() => startMention('edit')}
+                                  />
+                                  {mentionTarget === 'edit' && (
+                                    <ChatMentionPicker
+                                      members={filterMentionMembers(activeConversation.members, mentionQuery)}
+                                      activeIndex={mentionIndex}
+                                      onHover={setMentionIndex}
+                                      onPick={(member) => insertMentionAt('edit', member)}
+                                    />
+                                  )}
                                   <textarea
+                                    ref={editTextareaRef}
                                     value={editDraft}
-                                    onChange={(e) => setEditDraft(e.target.value)}
+                                    onChange={(e) => {
+                                      setEditDraft(e.target.value)
+                                      syncMentionFrom('edit', e.target)
+                                    }}
+                                    onClick={(e) => syncMentionFrom('edit', e.currentTarget)}
+                                    onKeyUp={(e) => {
+                                      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') {
+                                        syncMentionFrom('edit', e.currentTarget)
+                                      }
+                                    }}
                                     onKeyDown={(event) => {
+                                      if (handleMentionKey(event, 'edit') || handleFormatKey(event, 'edit')) return
                                       if (event.key === 'Escape') {
                                         event.preventDefault()
                                         cancelEdit()
@@ -2561,7 +2729,11 @@ export function TeamChatView({
                                     mine
                                       ? `bg-[#404040] text-white ${message.pending ? 'opacity-70' : ''} ${message.failed ? 'opacity-60 ring-2 ring-red-400' : ''}`
                                       : 'bg-gray-100 text-gray-900 dark:bg-slate-700 dark:text-slate-100'
-                                  } ${message.pinned ? 'ring-1 ring-[#81B81D]/70' : ''}`}
+                                  } ${message.pinned ? 'ring-1 ring-[#81B81D]/70' : ''} ${
+                                    !mine && messageMentionsUser(message.body, myId, memberById.get(myId)?.name)
+                                      ? 'ring-2 ring-[#F97316]/70'
+                                      : ''
+                                  }`}
                                   title={formatFullTimestamp(message.created_at)}
                                 >
                                   {message.pinned && (
@@ -2569,7 +2741,12 @@ export function TeamChatView({
                                       Pinned
                                     </p>
                                   )}
-                                  <MessageText text={message.body} />
+                                  <ChatMessageBody
+                                    text={message.body}
+                                    members={activeConversation.members}
+                                    myId={myId}
+                                    mine={mine}
+                                  />
                                 </div>
                               ) : null}
                               {(message.reactions?.length ?? 0) > 0 && (
@@ -2711,6 +2888,12 @@ export function TeamChatView({
               ))}
             </ul>
           )}
+          <ChatFormatToolbar
+            disabled={composerDisabled}
+            mentionsEnabled={kind === 'group' || kind === 'channel'}
+            onFormat={(format) => applyFormatTo('composer', format)}
+            onMention={() => startMention('composer')}
+          />
           <form
             className="flex items-end gap-2"
             onSubmit={(e) => {
@@ -2759,19 +2942,38 @@ export function TeamChatView({
                 onPick={insertComposerEmoji}
               />
             </div>
-            <textarea
-              ref={textareaRef}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={onComposerKeyDown}
-              onPaste={onComposerPaste}
-              rows={1}
-              maxLength={MAX_MESSAGE_LENGTH + 200}
-              disabled={composerDisabled}
-              placeholder={canPost ? `Message ${title}` : 'Only admins can post in this channel'}
-              aria-label="Type a message"
-              className="max-h-40 min-h-[2.5rem] flex-1 resize-none rounded-2xl border border-transparent bg-gray-100 px-4 py-2 text-[0.9375rem] leading-snug text-gray-900 placeholder:text-gray-500 focus:border-gray-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#81B81D]/40 disabled:opacity-60 dark:bg-surface-muted dark:text-slate-100 dark:placeholder:text-slate-500"
-            />
+            <div className="relative min-w-0 flex-1">
+              {mentionTarget === 'composer' && (
+                <ChatMentionPicker
+                  members={filterMentionMembers(activeConversation.members, mentionQuery)}
+                  activeIndex={mentionIndex}
+                  onHover={setMentionIndex}
+                  onPick={(member) => insertMentionAt('composer', member)}
+                />
+              )}
+              <textarea
+                ref={textareaRef}
+                value={draft}
+                onChange={(e) => {
+                  setDraft(e.target.value)
+                  syncMentionFrom('composer', e.target)
+                }}
+                onClick={(e) => syncMentionFrom('composer', e.currentTarget)}
+                onKeyUp={(e) => {
+                  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') {
+                    syncMentionFrom('composer', e.currentTarget)
+                  }
+                }}
+                onKeyDown={onComposerKeyDown}
+                onPaste={onComposerPaste}
+                rows={1}
+                maxLength={MAX_MESSAGE_LENGTH + 200}
+                disabled={composerDisabled}
+                placeholder={canPost ? `Message ${title}` : 'Only admins can post in this channel'}
+                aria-label="Type a message"
+                className="max-h-40 min-h-[2.5rem] w-full resize-none rounded-2xl border border-transparent bg-gray-100 px-4 py-2 text-[0.9375rem] leading-snug text-gray-900 placeholder:text-gray-500 focus:border-gray-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#81B81D]/40 disabled:opacity-60 dark:bg-surface-muted dark:text-slate-100 dark:placeholder:text-slate-500"
+              />
+            </div>
             <button
               type="submit"
               disabled={!canSend}
@@ -2784,7 +2986,7 @@ export function TeamChatView({
           </form>
           <div className="mt-1 flex justify-between px-1 text-[10px] text-gray-400 dark:text-slate-500">
             <span className={compact || fillWindow ? 'hidden' : 'hidden sm:inline'}>
-              Enter to send · Shift+Enter for a new line · Drop or paste files (up to {formatFileSize(MAX_FILE_BYTES)})
+              Enter to send · Shift+Enter for a new line · @ to mention · Ctrl+B / I / U to format · Drop or paste files (up to {formatFileSize(MAX_FILE_BYTES)})
             </span>
             {draft.length > MAX_MESSAGE_LENGTH - 500 && (
               <span className={overLimit ? 'font-semibold text-red-600' : ''}>

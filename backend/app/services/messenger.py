@@ -172,8 +172,30 @@ def direct_key(user_a: str, user_b: str) -> str:
     return f"{first}:{second}"
 
 
+_PREVIEW_MENTION = re.compile(
+    r"@\[([^\]]{1,80})\]\([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\)"
+)
+_PREVIEW_MARKS = (
+    re.compile(r"\*\*(.+?)\*\*", re.S),
+    re.compile(r"__(.+?)__", re.S),
+    re.compile(r"==(.+?)==", re.S),
+    re.compile(r"~~(.+?)~~", re.S),
+    re.compile(r"(?<!\*)\*(?!\s)(.+?)(?<!\s)\*(?!\*)", re.S),
+)
+
+
+def _plain_preview(body: str) -> str:
+    text = _PREVIEW_MENTION.sub(r"@\1", body or "")
+    previous = None
+    while previous != text:
+        previous = text
+        for pattern in _PREVIEW_MARKS:
+            text = pattern.sub(r"\1", text)
+    return text
+
+
 def _preview(body: str) -> str:
-    flat = " ".join((body or "").split())
+    flat = " ".join(_plain_preview(body).split())
     if len(flat) <= PREVIEW_LENGTH:
         return flat
     return flat[: PREVIEW_LENGTH - 1].rstrip() + "…"

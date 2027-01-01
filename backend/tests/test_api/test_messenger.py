@@ -491,6 +491,16 @@ def test_sending_updates_preview_and_unread_counts(alice, bob):
     assert alice.get("/api/v1/messenger/unread-count").json() == {"count": 0}
 
 
+def test_preview_strips_mentions_and_formatting(alice, bob):
+    conv = _start_direct(alice, BOB)
+    body = f"**Hello** @[Bob]({BOB}) ==today=="
+    message = _send(alice, conv["id"], body)
+    assert message["body"] == body
+    bob_view = bob.get("/api/v1/messenger/conversations").json()["conversations"][0]
+    assert bob_view["last_message"]["body"] == "Hello @Bob today"
+    assert bob_view["last_message"]["sender_id"] == ALICE
+
+
 def test_mark_read_clears_unread_and_sets_receipt(alice, bob):
     conv = _start_direct(alice, BOB)
     sent = _send(alice, conv["id"], "Ping")

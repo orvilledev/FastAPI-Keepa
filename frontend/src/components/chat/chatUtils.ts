@@ -1,4 +1,5 @@
 import type { ChatAttachment, ChatConversation, ChatMember, ChatMessage } from '../../services/api'
+import { flattenChatMarkup } from './chatMarkup'
 
 export const MAX_MESSAGE_LENGTH = 4000
 /** Matches MAX_FILE_BYTES in the API and the team-chat-files bucket limit. */
@@ -34,7 +35,7 @@ export function fileBadge(name: string): string {
 
 /** Conversation-list preview text for a message (file messages have no body). */
 export function messagePreview(message: Pick<ChatMessage, 'body' | 'attachment'>): string {
-  if (message.body) return message.body
+  if (message.body) return flattenChatMarkup(message.body)
   return message.attachment ? `📎 ${message.attachment.name}` : ''
 }
 /** Consecutive messages from one sender within this window share a bubble group. */
