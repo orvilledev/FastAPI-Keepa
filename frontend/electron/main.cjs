@@ -29,14 +29,14 @@ let lastUpdateStatus = { phase: 'idle' }
 
 const UPDATE_CACHE_TTL_MS = 15 * 60 * 1000
 
-function resolveRawPrintScriptPath() {
+function resolveElectronScriptPath(fileName) {
   const candidates = [
-    path.join(__dirname, 'raw-print.ps1').replace('app.asar', 'app.asar.unpacked'),
-    path.join(__dirname, 'raw-print.ps1'),
+    path.join(__dirname, fileName).replace('app.asar', 'app.asar.unpacked'),
+    path.join(__dirname, fileName),
   ]
   if (app.isPackaged && process.resourcesPath) {
     candidates.push(
-      path.join(process.resourcesPath, 'app.asar.unpacked', 'electron', 'raw-print.ps1')
+      path.join(process.resourcesPath, 'app.asar.unpacked', 'electron', fileName)
     )
   }
   for (const candidate of candidates) {
@@ -46,12 +46,20 @@ function resolveRawPrintScriptPath() {
 }
 
 let cachedRawPrintScriptPath = null
+let cachedQueryDpiScriptPath = null
 
 function getRawPrintScriptPath() {
   if (!cachedRawPrintScriptPath || !fs.existsSync(cachedRawPrintScriptPath)) {
-    cachedRawPrintScriptPath = resolveRawPrintScriptPath()
+    cachedRawPrintScriptPath = resolveElectronScriptPath('raw-print.ps1')
   }
   return cachedRawPrintScriptPath
+}
+
+function getQueryDpiScriptPath() {
+  if (!cachedQueryDpiScriptPath || !fs.existsSync(cachedQueryDpiScriptPath)) {
+    cachedQueryDpiScriptPath = resolveElectronScriptPath('query-printer-dpi.ps1')
+  }
+  return cachedQueryDpiScriptPath
 }
 
 function updateCachePath() {
@@ -625,12 +633,86 @@ ipcMain.handle('printer:list', async () => {
       printers: printers.map((p) => ({
         name: p.name,
         displayName: p.displayName || p.name,
+        description: p.description || '',
         isDefault: Boolean(p.isDefault),
       })),
     }
   } catch (err) {
     return { ok: false, message: err?.message || 'Failed to list printers.', printers: [] }
   }
+})
+
+/**
+ * Ask a Windows-installed Zebra for its print-head DPI. Used by Label Station II
+ * so auto-print sizes the 2.25" × 1.25" label to the printer, not a leftover setting.
+ */
+ipcMain.handle('printer:getDpi', async (_event, payload) => {
+  const printerName = String(payload?.printerName || '').trim()
+  if (!printerName) {
+    return { ok: false, dpi: null, source: 'unknown', raw: '', message: 'Select a printer first.' }
+  }
+  if (process.platform !== 'win32') {
+    return {
+      ok: false,
+      dpi: null,
+      source: 'unknown',
+      raw: '',
+      message: 'Printer resolution lookup is only supported on Windows.',
+    }
+  }
+
+  let scriptPath = getQueryDpiScriptPath()
+  if (!fs.existsSync(scriptPath)) {
+    cachedQueryDpiScriptPath = null
+    scriptPath = getQueryDpiScriptPath()
+    if (!fs.existsSync(scriptPath)) {
+      return {
+        ok: false,
+        dpi: null,
+        source: 'unknown',
+        raw: '',
+        message: `Printer query script not found: ${scriptPath}`,
+      }
+    }
+  }
+
+  return new Promise((resolve) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
+      {
+        windowsHide: true,
+        timeout: 8000,
+        env: { ...process.env, ZPL_PRINTER: printerName },
+      },
+      (err, stdout, stderr) => {
+        const text = String(stdout || '').trim()
+        if (text) {
+          try {
+            const parsed = JSON.parse(text)
+            resolve({
+              ok: Boolean(parsed.ok),
+              dpi: parsed.dpi == null ? null : Number(parsed.dpi),
+              source: parsed.source || 'unknown',
+              raw: parsed.raw || '',
+              message: parsed.message || '',
+            })
+            return
+          } catch {
+            // Fall through to the error result.
+          }
+        }
+        const detail = String(stderr || err?.message || '').trim()
+        resolve({
+          ok: false,
+          dpi: null,
+          source: 'unknown',
+          raw: '',
+          message: detail || 'Could not read this printer\'s resolution.',
+        })
+      }
+    )
+  })
 })
 
 /**

@@ -11,13 +11,16 @@ import {
   buildLabelStation2Zpl,
   computeLabelStation2ScanStatus,
   getLabelStation2Dpi,
+  getLabelStation2DpiForPrinter,
   getLabelStation2PrintMode,
   getLabelStation2Printer,
   LABEL_STATION2_BATCH_PDF_FILENAME,
   LABEL_STATION2_TEMPLATE_FILENAME,
   LS2_LABEL_HEIGHT_IN,
   LS2_LABEL_WIDTH_IN,
+  labelStation2PrinterDpiHint,
   labelStation2ScanStatusLabel,
+  parseZebraPrinterDpi,
   renderLabelStation2Canvas,
   saveLabelStation2Dpi,
   saveLabelStation2PrintMode,
@@ -172,8 +175,63 @@ export default function LabelStation2() {
   const [printers, setPrinters] = useState<DesktopPrinter[]>([])
   const [selectedPrinter, setSelectedPrinter] = useState('')
   const [selectedDpi, setSelectedDpi] = useState<LabelDpi>(getLabelStation2Dpi())
+  const selectedDpiRef = useRef<LabelDpi>(getLabelStation2Dpi())
+  const [dpiConfirmed, setDpiConfirmed] = useState(false)
+  const dpiConfirmedRef = useRef(false)
+  const [dpiStatus, setDpiStatus] = useState<'idle' | 'detecting' | 'detected' | 'saved' | 'unknown'>('idle')
   const [loadingPrinters, setLoadingPrinters] = useState(false)
   const isElectron = Boolean(window.desktop?.isElectron)
+
+  const markDpiConfirmed = (confirmed: boolean) => {
+    dpiConfirmedRef.current = confirmed
+    setDpiConfirmed(confirmed)
+  }
+
+  const applySelectedDpi = (dpi: LabelDpi) => {
+    selectedDpiRef.current = dpi
+    setSelectedDpi(dpi)
+  }
+
+  const applyPrinterDpi = useCallback(async (printer: DesktopPrinter | undefined, printerName: string) => {
+    const name = printerName.trim()
+    if (!name) {
+      markDpiConfirmed(false)
+      setDpiStatus('unknown')
+      return
+    }
+    markDpiConfirmed(false)
+    setDpiStatus('detecting')
+    let detected: LabelDpi | null = null
+    if (window.desktop?.getPrinterDpi) {
+      try {
+        const result = await window.desktop.getPrinterDpi({ printerName: name })
+        detected =
+          parseZebraPrinterDpi(result.raw) ||
+          (result.dpi === 203 || result.dpi === 300 || result.dpi === 600 ? result.dpi : null)
+      } catch {
+        detected = null
+      }
+    }
+    if (!detected) {
+      detected = detectPrinterDpi(labelStation2PrinterDpiHint(printer || { name }))
+    }
+    if (detected) {
+      applySelectedDpi(detected)
+      saveLabelStation2Dpi(detected, name)
+      markDpiConfirmed(true)
+      setDpiStatus('detected')
+      return
+    }
+    const saved = getLabelStation2DpiForPrinter(name)
+    if (saved) {
+      applySelectedDpi(saved)
+      markDpiConfirmed(true)
+      setDpiStatus('saved')
+      return
+    }
+    markDpiConfirmed(false)
+    setDpiStatus('unknown')
+  }, [])
 
   const refreshPrinters = useCallback(async (): Promise<string> => {
     if (!window.desktop?.listPrinters) return ''
@@ -196,17 +254,15 @@ export default function LabelStation2() {
 
       if (chosen) saveLabelStation2Printer(chosen)
       setSelectedPrinter(chosen)
-
-      const detected = detectPrinterDpi(found.find((p) => p.name === chosen)?.displayName || chosen)
-      if (detected) {
-        setSelectedDpi(detected)
-        saveLabelStation2Dpi(detected)
-      }
+      await applyPrinterDpi(
+        found.find((p) => p.name === chosen),
+        chosen,
+      )
       return chosen
     } finally {
       setLoadingPrinters(false)
     }
-  }, [selectedPrinter])
+  }, [selectedPrinter, applyPrinterDpi])
 
   useEffect(() => {
     setSelectedPrinter(getLabelStation2Printer())
@@ -310,6 +366,14 @@ export default function LabelStation2() {
     scanInputRef.current?.focus()
   }
 
+  const requireConfirmedDpi = useCallback(() => {
+    if (!dpiConfirmedRef.current) {
+      throw new Error(
+        'Confirm this printer\'s Print resolution (203, 300, or 600 dpi) before printing.',
+      )
+    }
+  }, [])
+
   /** Send ZPL to the selected Zebra (re-detecting once if none is selected). Returns the printer used. */
   const sendZpl = useCallback(
     async (zpl: string): Promise<string> => {
@@ -318,11 +382,12 @@ export default function LabelStation2() {
       if (!printerName || !window.desktop?.printZpl) {
         throw new Error('No printer selected. Connect a Zebra printer and pick it below.')
       }
+      requireConfirmedDpi()
       const result = await window.desktop.printZpl({ printerName, zpl })
       if (!result.ok) throw new Error(result.message || 'Print failed')
       return printerName
     },
-    [selectedPrinter, refreshPrinters],
+    [selectedPrinter, refreshPrinters, requireConfirmedDpi],
   )
 
   const printProduct = useCallback(
@@ -334,7 +399,11 @@ export default function LabelStation2() {
       setMessage(null)
       try {
         if (isElectron) {
-          const printerName = await sendZpl(buildLabelStation2Zpl(item, quantity, selectedDpi))
+          if (!selectedPrinter.trim()) await refreshPrinters()
+          requireConfirmedDpi()
+          const printerName = await sendZpl(
+            buildLabelStation2Zpl(item, quantity, selectedDpiRef.current),
+          )
           setMessage(`Sent ${quantity} label(s) to ${printerName}.`)
           auditAction(
             'label_station_2.print',
@@ -362,7 +431,7 @@ export default function LabelStation2() {
         scanInputRef.current?.focus()
       }
     },
-    [quantity, selectedDpi, isElectron, sendZpl, clearScan],
+    [quantity, isElectron, sendZpl, clearScan, selectedPrinter, refreshPrinters, requireConfirmedDpi],
   )
 
   const printQueue = useCallback(async () => {
@@ -377,7 +446,11 @@ export default function LabelStation2() {
     const upcs = items.map((item) => item.product.upc)
     try {
       if (isElectron) {
-        const printerName = await sendZpl(buildLabelStation2BatchZpl(items, selectedDpi))
+        if (!selectedPrinter.trim()) await refreshPrinters()
+        requireConfirmedDpi()
+        const printerName = await sendZpl(
+          buildLabelStation2BatchZpl(items, selectedDpiRef.current),
+        )
         setMessage(`Sent ${totalLabels} label(s) from ${items.length} product(s) to ${printerName}.`)
         auditAction(
           'label_station_2.print_queue',
@@ -409,7 +482,7 @@ export default function LabelStation2() {
       setPrinting(false)
       scanInputRef.current?.focus()
     }
-  }, [queue, selectedDpi, isElectron, sendZpl, clearScan])
+  }, [queue, isElectron, sendZpl, clearScan, selectedPrinter, refreshPrinters, requireConfirmedDpi])
 
   const lookupScan = useCallback(
     async (raw: string) => {
@@ -547,16 +620,17 @@ export default function LabelStation2() {
   const handleSelectPrinter = (name: string) => {
     setSelectedPrinter(name)
     saveLabelStation2Printer(name)
-    const detected = detectPrinterDpi(printers.find((p) => p.name === name)?.displayName || name)
-    if (detected) {
-      setSelectedDpi(detected)
-      saveLabelStation2Dpi(detected)
-    }
+    void applyPrinterDpi(
+      printers.find((p) => p.name === name),
+      name,
+    )
   }
 
   const handleSelectDpi = (dpi: LabelDpi) => {
-    setSelectedDpi(dpi)
-    saveLabelStation2Dpi(dpi)
+    applySelectedDpi(dpi)
+    saveLabelStation2Dpi(dpi, selectedPrinter)
+    markDpiConfirmed(true)
+    setDpiStatus('saved')
   }
 
   const handleImport = async (file: File) => {
@@ -750,7 +824,7 @@ export default function LabelStation2() {
           {printMode === 'queue' ? (
             <button
               type="button"
-              disabled={status !== 'ready' || printing || !product}
+              disabled={status !== 'ready' || printing || !product || (isElectron && !dpiConfirmed)}
               onClick={handleAddToQueue}
               className="rounded-lg bg-[#404040] px-4 py-2 text-sm font-medium text-white hover:bg-[#2d2d2d] disabled:opacity-40"
             >
@@ -759,7 +833,7 @@ export default function LabelStation2() {
           ) : (
             <button
               type="button"
-              disabled={status !== 'ready' || printing || !product}
+              disabled={status !== 'ready' || printing || !product || (isElectron && !dpiConfirmed)}
               onClick={() => void handlePrint()}
               className="rounded-lg bg-[#404040] px-4 py-2 text-sm font-medium text-white hover:bg-[#2d2d2d] disabled:opacity-40"
             >
@@ -812,7 +886,7 @@ export default function LabelStation2() {
               </button>
               <button
                 type="button"
-                disabled={queue.length === 0 || printing}
+                disabled={queue.length === 0 || printing || (isElectron && !dpiConfirmed)}
                 onClick={() => void printQueue()}
                 className="rounded-lg bg-[#404040] px-4 py-2 text-sm font-medium text-white hover:bg-[#2d2d2d] disabled:opacity-40"
               >
@@ -942,10 +1016,14 @@ export default function LabelStation2() {
               <label className="text-sm">
                 <span className="block text-gray-600 mb-1">Print resolution</span>
                 <select
-                  value={selectedDpi}
-                  onChange={(e) => handleSelectDpi(Number(e.target.value) as LabelDpi)}
+                  value={dpiConfirmed ? selectedDpi : ''}
+                  onChange={(e) => {
+                    const next = Number(e.target.value)
+                    if (next === 203 || next === 300 || next === 600) handleSelectDpi(next)
+                  }}
                   className="rounded border border-gray-300 px-3 py-2 text-sm w-40 bg-white"
                 >
+                  {!dpiConfirmed && <option value="">Confirm dpi…</option>}
                   {SUPPORTED_DPIS.map((dpi) => (
                     <option key={dpi} value={dpi}>
                       {dpi} dpi
@@ -963,10 +1041,30 @@ export default function LabelStation2() {
               </button>
             </div>
             <p className="text-xs text-gray-500">
-              Match this to your printer&apos;s print head (e.g. ZD420-203 = 203 dpi, ZD420-300 = 300
-              dpi). It&apos;s auto-detected from the printer name when possible; set it manually if the
-              label prints too small or gets cut off.
+              Label Station II reads this printer&apos;s resolution so auto-print stays 2.25&quot; ×
+              1.25&quot;. If the printer cannot be queried, confirm 203, 300, or 600 dpi here before
+              scanning.
             </p>
+            {dpiStatus === 'detecting' && (
+              <p className="text-xs text-gray-600">Reading this printer&apos;s resolution…</p>
+            )}
+            {dpiStatus === 'detected' && (
+              <p className="text-xs text-emerald-700">
+                Using {selectedDpi} dpi from this printer. Auto-print will size the label to that
+                resolution.
+              </p>
+            )}
+            {dpiStatus === 'saved' && dpiConfirmed && (
+              <p className="text-xs text-gray-600">
+                Using the saved {selectedDpi} dpi setting for this printer.
+              </p>
+            )}
+            {dpiStatus === 'unknown' && (
+              <p className="text-xs text-amber-800">
+                This printer&apos;s resolution could not be read. Choose 203, 300, or 600 dpi before
+                auto-print.
+              </p>
+            )}
           </>
         ) : (
           <p className="text-xs text-gray-600">

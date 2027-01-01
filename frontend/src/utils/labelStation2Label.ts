@@ -5,7 +5,6 @@ import {
   DEFAULT_LABEL_DPI,
   DEFAULT_LABEL_PRINT_MODE,
   LABEL_PRINT_MODES,
-  PRINTER_DPI_KEY,
   PRINTER_NAME_KEY,
   SUPPORTED_DPIS,
   type LabelDpi,
@@ -697,10 +696,12 @@ export function buildLabelStation2TemplateBlob(): Blob {
 
 // --- Saved station settings ------------------------------------------------
 // Kept apart from Label Station's keys so changing one page never changes the other.
-// Printer and dpi fall back to Label Station's saved choice the first time.
+// Printer name may fall back to Label Station's saved printer the first time.
+// DPI is stored per printer and is never inherited from Label Station.
 
 const LS2_PRINTER_NAME_KEY = 'label_station2_printer_name'
 const LS2_PRINTER_DPI_KEY = 'label_station2_printer_dpi'
+const LS2_PRINTER_DPI_MAP_KEY = 'label_station2_printer_dpi_by_name'
 const LS2_PRINT_MODE_KEY = 'label_station2_print_mode'
 
 function readKey(key: string): string | null {
@@ -727,12 +728,81 @@ export function saveLabelStation2Printer(name: string): void {
   writeKey(LS2_PRINTER_NAME_KEY, name.trim())
 }
 
-export function getLabelStation2Dpi(): LabelDpi {
-  return normalizeDpi(Number(readKey(LS2_PRINTER_DPI_KEY) ?? readKey(PRINTER_DPI_KEY)))
+function isSupportedDpi(value: number): value is LabelDpi {
+  return (SUPPORTED_DPIS as readonly number[]).includes(value)
 }
 
-export function saveLabelStation2Dpi(dpi: number): void {
-  writeKey(LS2_PRINTER_DPI_KEY, String(normalizeDpi(dpi)))
+function readDpiMap(): Record<string, LabelDpi> {
+  try {
+    const raw = readKey(LS2_PRINTER_DPI_MAP_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as Record<string, unknown>
+    const map: Record<string, LabelDpi> = {}
+    for (const [name, value] of Object.entries(parsed || {})) {
+      const dpi = Number(value)
+      if (name.trim() && isSupportedDpi(dpi)) map[name] = dpi
+    }
+    return map
+  } catch {
+    return {}
+  }
+}
+
+function writeDpiMap(map: Record<string, LabelDpi>): void {
+  writeKey(LS2_PRINTER_DPI_MAP_KEY, JSON.stringify(map))
+}
+
+/** Parse a Zebra SGD or ~HI response into 203 / 300 / 600 dpi. */
+export function parseZebraPrinterDpi(raw: string | null | undefined): LabelDpi | null {
+  const text = String(raw || '')
+    .replace(/["']/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!text) return null
+  const dpiMatch = text.match(/\b(203|300|600)\b/)
+  if (dpiMatch) return Number(dpiMatch[1]) as LabelDpi
+  const dpmmMatch = text.match(/\b(8|12|24)\s*(?:dpmm|dots\/mm)\b/i)
+  if (dpmmMatch) {
+    if (dpmmMatch[1] === '8') return 203
+    if (dpmmMatch[1] === '12') return 300
+    if (dpmmMatch[1] === '24') return 600
+  }
+  const hostId = text.match(/,[^,]+,\s*(8|12|24)\s*,/)
+  if (hostId) {
+    if (hostId[1] === '8') return 203
+    if (hostId[1] === '12') return 300
+    if (hostId[1] === '24') return 600
+  }
+  return null
+}
+
+export function getLabelStation2DpiForPrinter(printerName: string): LabelDpi | null {
+  const name = printerName.trim()
+  if (!name) return null
+  return readDpiMap()[name] ?? null
+}
+
+export function getLabelStation2Dpi(): LabelDpi {
+  const printer = getLabelStation2Printer()
+  return getLabelStation2DpiForPrinter(printer) ?? DEFAULT_LABEL_DPI
+}
+
+export function saveLabelStation2Dpi(dpi: number, printerName = getLabelStation2Printer()): void {
+  const normalized = normalizeDpi(dpi)
+  writeKey(LS2_PRINTER_DPI_KEY, String(normalized))
+  const name = printerName.trim()
+  if (!name) return
+  const map = readDpiMap()
+  map[name] = normalized
+  writeDpiMap(map)
+}
+
+export function labelStation2PrinterDpiHint(printer: {
+  name?: string
+  displayName?: string
+  description?: string
+}): string {
+  return [printer.displayName, printer.description, printer.name].filter(Boolean).join(' ')
 }
 
 export function getLabelStation2PrintMode(): LabelPrintMode {

@@ -42,6 +42,15 @@ interface DesktopBridge {
     message?: string
     printers: DesktopPrinter[]
   }>
+  getPrinterDpi?: (payload: {
+    printerName: string
+  }) => Promise<{
+    ok: boolean
+    dpi: number | null
+    source?: string
+    raw?: string
+    message?: string
+  }>
   printZpl?: (payload: {
     printerName: string
     zpl: string
@@ -69,6 +78,7 @@ interface DesktopBridge {
 interface DesktopPrinter {
   name: string
   displayName: string
+  description?: string
   isDefault: boolean
 }
 

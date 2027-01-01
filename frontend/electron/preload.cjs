@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('desktop', {
     return () => ipcRenderer.removeListener('app:update-status', handler)
   },
   listPrinters: () => ipcRenderer.invoke('printer:list'),
+  getPrinterDpi: (payload) => ipcRenderer.invoke('printer:getDpi', payload),
   printZpl: (payload) => ipcRenderer.invoke('printer:printZpl', payload),
   showCapybaraReminder: (payload) => ipcRenderer.invoke('capybara:show', payload),
   onCapybaraDismissed: (callback) => {
